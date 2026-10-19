@@ -1,0 +1,7 @@
+# One SlidePix environment per line.
+#   <name>        no network access out of the container
+#   <name> net    adds outbound network access (git push, live collaboration)
+# Names match ^[a-z][a-z0-9-]{0,31}$. Copy this file to "users" and edit it,
+# or let add-user.sh maintain it.
+# alice
+# bob net

@@ -1,0 +1,35 @@
+{
+	auto_https off
+	admin off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	route {
+		# Drop any identity header a client sends before Authelia is consulted,
+		# so only the response of forward_auth can set them.
+		request_header -Remote-User
+		request_header -Remote-Groups
+		request_header -Remote-Email
+		request_header -Remote-Name
+
+		handle /slidepix-auth* {
+			reverse_proxy authelia:9091
+		}
+
+		handle /slidepix-dev* {
+			forward_auth authelia:9091 {
+				uri /slidepix-auth/api/authz/forward-auth
+				copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+			}
+			import users.caddy
+			@unknown expression `{slidepix_upstream} == ""`
+			respond @unknown "No SlidePix environment for this account." 403
+			reverse_proxy {slidepix_upstream}
+		}
+
+		respond 404
+	}
+}

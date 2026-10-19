@@ -1,12 +1,15 @@
 #!/bin/sh
 set -eu
 
-token_file=/run/slidepix/connection-token
-if [ ! -s "${token_file}" ]; then
-  echo "Refusing to start: ${token_file} is missing or empty." >&2
-  echo "Write a secret to deploy/slidepix-dev/connection-token before docker compose up." >&2
+# Authentication is delegated to Authelia. Caddy is the only process that can
+# reach this container, because each user's network is internal and shared
+# with Caddy alone. Refuse to start any other way.
+if [ "${SLIDEPIX_AUTH:-}" != "proxy" ]; then
+  echo "Refusing to start: this image only runs behind the authenticated Caddy proxy (set SLIDEPIX_AUTH=proxy)." >&2
   exit 1
 fi
+
+mkdir -p /home/workspace/decks
 
 exec "${OPENVSCODE_SERVER_ROOT}/bin/openvscode-server" \
   --host 0.0.0.0 \
@@ -14,5 +17,5 @@ exec "${OPENVSCODE_SERVER_ROOT}/bin/openvscode-server" \
   --server-base-path /slidepix-dev \
   --default-folder /home/workspace/decks \
   --extensions-dir /opt/slidepix/extensions \
-  --connection-token-file "${token_file}" \
+  --without-connection-token \
   "$@"

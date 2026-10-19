@@ -1,0 +1,78 @@
+# SlidePix Authelia configuration.
+# Copy of this file is created as configuration.yml by init-secrets.sh.
+# Replace every example.org with the public domain of the existing HTTPS vhost.
+theme: auto
+
+server:
+  address: 'tcp://:9091/slidepix-auth'
+
+log:
+  level: info
+
+totp:
+  issuer: 'SlidePix'
+  algorithm: sha1
+  digits: 6
+  period: 30
+  skew: 1
+
+webauthn:
+  disable: false
+  display_name: 'SlidePix'
+
+authentication_backend:
+  password_reset:
+    disable: true
+  file:
+    path: /config/users_database.yml
+    watch: true
+    password:
+      algorithm: argon2
+
+access_control:
+  default_policy: deny
+  rules:
+    - domain: 'example.org'
+      resources:
+        - '^/slidepix-dev([/?].*)?$'
+      policy: two_factor
+
+session:
+  name: slidepix_session
+  inactivity: 2h
+  expiration: 12h
+  remember_me: -1
+  cookies:
+    - domain: 'example.org'
+      authelia_url: 'https://example.org/slidepix-auth'
+      default_redirection_url: 'https://example.org/slidepix-dev/'
+
+regulation:
+  max_retries: 5
+  find_time: 2m
+  ban_time: 15m
+
+storage:
+  local:
+    path: /config/data/db.sqlite3
+
+# Secrets are supplied as files through environment variables set in
+# docker-compose.yml:
+#   AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE=/config/secrets/jwt
+#   AUTHELIA_SESSION_SECRET_FILE=/config/secrets/session
+#   AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE=/config/secrets/storage
+
+# The filesystem notifier writes identity-verification codes to a file that the
+# administrator reads and hands to the user. To send them by email instead,
+# replace this block with the one below and also attach the authelia service to
+# the edge network so it can reach the mail server.
+notifier:
+  filesystem:
+    filename: /config/data/notification.txt
+
+# notifier:
+#   smtp:
+#     address: 'smtp://mail.example.org:587'
+#     username: 'slidepix@example.org'
+#     password: 'smtp-password'
+#     sender: 'SlidePix <slidepix@example.org>'

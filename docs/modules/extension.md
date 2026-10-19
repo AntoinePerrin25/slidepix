@@ -266,7 +266,9 @@ the extension, MCP server, and standalone semantic merge-driver bundles.
 once, then each other target is a copy with a different iroh binary and
 manifest `TargetPlatform`. `scripts/publish-all.mjs` uploads those VSIXes
 concurrently. See the script table in root [architecture.md](../../architecture.md)
-before altering build outputs. Browser deployment is [docs/slidepix-dev.md](../slidepix-dev.md).
+before altering build outputs. Browser deployment runs one OpenVSCode Server instance
+per user behind Authelia, which owns authentication; see
+[docs/slidepix-dev.md](../slidepix-dev.md).
 
 The Explorer context menu contributes **SlidePix: Create Deck** so the selected
 file or folder URI can be used as the creation location without opening a
