@@ -5,6 +5,12 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+
+if [[ "$(id -u)" -eq 0 ]]; then
+  echo "Run init-secrets.sh as the account that owns the deployment, without sudo." >&2
+  exit 1
+fi
+
 umask 077
 
 mkdir -p authelia/secrets authelia/data
@@ -27,10 +33,6 @@ fi
 if [[ ! -f authelia/users_database.yml ]]; then
   printf 'users: {}\n' > authelia/users_database.yml
   echo "Created authelia/users_database.yml"
-fi
-
-if [[ "$(id -u)" -eq 0 ]]; then
-  chown -R 0:0 authelia
 fi
 
 echo "Edit authelia/configuration.yml: replace example.org with your domain."

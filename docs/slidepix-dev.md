@@ -7,7 +7,7 @@ their own editor, with their own files, Git, and terminal.
 
 ```text
 browser ── Apache (TLS, existing vhost) ── Caddy (127.0.0.1:3010)
-                                            ├── /slidepix-auth ── Authelia
+                                            ├── /slidepixauth ── Authelia
                                             └── /slidepix-dev  ── openvscode-<user>
 ```
 
@@ -84,7 +84,7 @@ untouched. The first run stops after creating the Authelia files when
 For nginx instead of Apache, add
 [nginx-slidepix-dev.conf](../deploy/slidepix-dev/nginx-slidepix-dev.conf) to
 the existing TLS server. Both proxies must forward `/slidepix-dev` and
-`/slidepix-auth` unchanged and must send `X-Forwarded-Proto: https` with the
+`/slidepixauth` unchanged and must send `X-Forwarded-Proto: https` with the
 original `Host`. Authelia rebuilds the requested URL from those headers.
 
 `ProxyPreserveHost On` in the Apache block applies to the whole virtual host.
@@ -178,7 +178,7 @@ Two settings on the Docker daemon reduce what a container escape could reach:
 ## Check the page
 
 1. `curl -I https://<domain>/slidepix-dev/` answers with a redirect to
-   `/slidepix-auth/`.
+   `/slidepixauth/`.
 2. After the password and the second factor, the Explorer shows
    `/home/workspace/decks`.
 3. Source Control is available. Initialize or clone a Git repository inside

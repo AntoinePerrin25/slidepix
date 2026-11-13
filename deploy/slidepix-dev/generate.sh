@@ -5,6 +5,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+if [[ "$(id -u)" -eq 0 ]]; then
+  echo "Run generate.sh as the account that owns the deployment, without sudo." >&2
+  exit 1
+fi
+
 MEM_LIMIT=768m
 CPUS=1.0
 PIDS_LIMIT=256
@@ -123,6 +128,7 @@ EOF
 mv "${compose}" docker-compose.users.yml
 mv "${caddy}" caddy/users.caddy
 printf 'COMPOSE_FILE=docker-compose.yml:docker-compose.users.yml\n' > .env
+chmod 644 docker-compose.users.yml caddy/users.caddy .env
 
 echo "Generated $(echo "${names}" | wc -w | tr -d ' ') environment(s): ${names}"
 echo "Next: docker compose up -d --remove-orphans"

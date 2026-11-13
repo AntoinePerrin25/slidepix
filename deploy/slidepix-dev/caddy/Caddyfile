@@ -15,19 +15,24 @@
 		request_header -Remote-Email
 		request_header -Remote-Name
 
-		handle /slidepix-auth* {
+		handle /slidepixauth* {
 			reverse_proxy authelia:9091
 		}
 
 		handle /slidepix-dev* {
 			forward_auth authelia:9091 {
-				uri /slidepix-auth/api/authz/forward-auth
+				uri /slidepixauth/api/authz/forward-auth
 				copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
 			}
 			import users.caddy
 			@unknown expression `{slidepix_upstream} == ""`
 			respond @unknown "No SlidePix environment for this account." 403
-			reverse_proxy {slidepix_upstream}
+			# Keep the public host. Caddy otherwise sends the container address,
+			# and the workbench then looks up files under the wrong remote name.
+			reverse_proxy {slidepix_upstream} {
+				header_up Host {http.request.host}
+				header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}
+			}
 		}
 
 		respond 404

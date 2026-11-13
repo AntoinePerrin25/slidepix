@@ -1,7 +1,7 @@
 #!/bin/bash
 # Adds one SlidePix account: an Authelia user, a line in "users", and a
-# regenerated environment. The password is typed into the Authelia container
-# and never appears in the process arguments.
+# regenerated environment. The password is read by this script and forwarded
+# on the container's stdin, so it never appears in the process arguments.
 # Usage: ./add-user.sh [--totp] <name> <email>
 set -euo pipefail
 
@@ -31,8 +31,22 @@ if user_defined "${name}"; then
   exit 1
 fi
 
-digest="$(docker run --rm -it authelia/authelia:4.39 \
-  authelia crypto hash generate argon2 | sed -n 's/^Digest: //p' | tr -d '\r')"
+# Prompt here. Piping `docker run -it` hides the Authelia prompts and leaves
+# the hash command waiting on a terminal it does not have.
+read -r -s -p "Password: " password
+echo
+read -r -s -p "Confirm password: " confirm
+echo
+if [[ -z "${password}" || "${password}" != "${confirm}" ]]; then
+  echo "Passwords do not match." >&2
+  exit 1
+fi
+unset confirm
+
+digest="$(printf '%s\n' "${password}" | docker run --rm -i authelia/authelia:4.39 \
+  sh -c 'IFS= read -r password && authelia crypto hash generate argon2 --no-confirm --password "$password"' \
+  | sed -n 's/^Digest: //p' | tr -d '\r')"
+unset password
 if [[ -z "${digest}" ]]; then
   echo "Authelia did not return a password digest." >&2
   exit 1

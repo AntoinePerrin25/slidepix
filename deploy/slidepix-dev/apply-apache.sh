@@ -1,5 +1,5 @@
 #!/bin/bash
-# Inserts, or replaces, the /slidepix-dev and /slidepix-auth proxy in the
+# Inserts, or replaces, the /slidepix-dev and /slidepixauth proxy in the
 # existing HTTPS virtual host, then reloads Apache.
 set -euo pipefail
 
@@ -9,8 +9,8 @@ block=$(cat <<'EOF'
     # slidepix-dev
     ProxyPreserveHost On
     RequestHeader set X-Forwarded-Proto "https"
-    ProxyPass        /slidepix-auth http://127.0.0.1:3010/slidepix-auth
-    ProxyPassReverse /slidepix-auth http://127.0.0.1:3010/slidepix-auth
+    ProxyPass        /slidepixauth http://127.0.0.1:3010/slidepixauth
+    ProxyPassReverse /slidepixauth http://127.0.0.1:3010/slidepixauth
     ProxyPass        /slidepix-dev  http://127.0.0.1:3010/slidepix-dev upgrade=websocket
     ProxyPassReverse /slidepix-dev  http://127.0.0.1:3010/slidepix-dev
 EOF

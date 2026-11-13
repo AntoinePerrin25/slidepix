@@ -3,6 +3,11 @@
 
 users_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+if [[ "$(id -u)" -eq 0 ]]; then
+  echo "Run this script as the account that owns the deployment, without sudo." >&2
+  exit 1
+fi
+
 # A username is also an Authelia username, a Compose service suffix, and a
 # Caddy map key, so it stays strictly lowercase.
 valid_name() {
@@ -10,8 +15,15 @@ valid_name() {
 }
 
 require_authelia_files() {
-  if [[ ! -f "${users_dir}/authelia/users_database.yml" ]]; then
+  local database="${users_dir}/authelia/users_database.yml"
+  if [[ ! -f "${database}" ]]; then
     echo "Missing authelia/users_database.yml. Run ./init-secrets.sh first." >&2
+    exit 1
+  fi
+  if [[ ! -r "${database}" || ! -w "${database}" || ! -w "${users_dir}/authelia" ]]; then
+    echo "Cannot update ${database}: it is not writable by $(id -un)." >&2
+    echo "On the Pi, give this account the deployment files:" >&2
+    echo "  docker run --rm -v ${users_dir}:/work alpine chown -R $(id -u):$(id -g) /work/authelia" >&2
     exit 1
   fi
 }
