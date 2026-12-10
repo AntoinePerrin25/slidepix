@@ -10,7 +10,7 @@ host="${SLIDEPIX_HOST:-antoinep@raspi}"
 remote_dir="${SLIDEPIX_DEST:-slidepix-dev}"
 
 version="$(node -p "require('${root}/packages/extension/package.json').version")"
-vsix="${root}/packages/extension/slidepix-linux-arm64-${version}.vsix"
+vsix="${root}/packages/extension/slidepix-deck-linux-arm64-${version}.vsix"
 if [[ ! -f "${vsix}" ]]; then
   echo "Missing ${vsix}." >&2
   echo "Build it with: pnpm package:all" >&2

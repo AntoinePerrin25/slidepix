@@ -36,13 +36,13 @@ pnpm package:all
 VSIX per target. Copy the arm64 file next to the Docker build:
 
 ```sh
-cp packages/extension/slidepix-linux-arm64-0.1.0.vsix \
+cp packages/extension/slidepix-deck-linux-arm64-0.3.0.vsix \
   deploy/slidepix-dev/slidepix-linux-arm64.vsix
 ```
 
 The version in the filename follows `packages/extension/package.json`. The
-Docker build expects the stable name `slidepix-linux-arm64.vsix`. That file
-is gitignored.
+packaged name is `slidepix-deck-linux-arm64-<version>.vsix`. The Docker build
+expects the stable name `slidepix-linux-arm64.vsix`. That file is gitignored.
 
 ## First deployment
 
