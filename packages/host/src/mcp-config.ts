@@ -7,7 +7,7 @@ export type McpProcess = {
 };
 
 export type McpTarget = {
-  id: "cursor" | "vscode" | "codex" | "claude-code" | "claude-desktop";
+  id: "cursor" | "vscode" | "codex" | "claude-code" | "claude-desktop" | "junie";
   filePath: string;
   format: "mcpServers" | "vscode" | "codex";
 };
@@ -18,6 +18,13 @@ export function slidepixMcpProcess(command: string, serverPath: string): McpProc
     args: [serverPath],
     env: { ELECTRON_RUN_AS_NODE: "1" }
   };
+}
+
+/** Junie reads this file. It is not one of the VS Code or Cursor targets. */
+export function jetbrainsMcpTargets(home: string): McpTarget[] {
+  return [
+    { id: "junie", filePath: path.join(home, ".junie", "mcp.json"), format: "mcpServers" }
+  ];
 }
 
 export function mcpTargets(home: string, userDirectory: string, platform: NodeJS.Platform): McpTarget[] {

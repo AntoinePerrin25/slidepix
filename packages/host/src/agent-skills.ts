@@ -19,6 +19,12 @@ export function skillSourceCandidates(extensionPath: string): string[] {
   ];
 }
 
+/** Junie skill folder. Configuring MCP from JetBrains installs here and does not rewrite Cursor, VS Code, or Claude folders. */
+export function jetbrainsSkillInstallations(home: string): { name: string; destination: string }[] {
+  const root = path.join(home, ".junie", "skills");
+  return installedAgentSkills.map((name) => ({ name, destination: path.join(root, name) }));
+}
+
 export function skillInstallations(home: string): { name: string; destination: string }[] {
   return skillInstallRoots(home).flatMap((root) => installedAgentSkills.map((name) => ({
     name,

@@ -11,6 +11,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@slidepix\/core\/assets$/, replacement: `${core}assets.ts` },
+      { find: /^@slidepix\/core\/manim$/, replacement: `${core}manim.ts` },
       { find: /^@slidepix\/core$/, replacement: `${core}index.ts` }
     ]
   }

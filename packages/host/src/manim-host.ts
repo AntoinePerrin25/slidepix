@@ -1,8 +1,7 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, unlink, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import * as vscode from "vscode";
 import {
   DEFAULT_MANIM_SCENE_NAME,
   MANIM_STARTER_SCRIPT,
@@ -264,7 +263,7 @@ function stopManim(child: ReturnType<typeof spawn>): void {
 
 async function pathExists(target: string): Promise<boolean> {
   try {
-    await vscode.workspace.fs.stat(vscode.Uri.file(target));
+    await stat(target);
     return true;
   } catch {
     return false;
@@ -273,14 +272,14 @@ async function pathExists(target: string): Promise<boolean> {
 
 export async function createStarterScript(deckPath: string): Promise<{ absolutePath: string; reference: string; scene: string; scenes: string[] }> {
   const absolutePath = await uniqueManimScriptPath(deckPath);
-  await vscode.workspace.fs.writeFile(vscode.Uri.file(absolutePath), new TextEncoder().encode(MANIM_STARTER_SCRIPT));
+  await writeFile(absolutePath, MANIM_STARTER_SCRIPT, "utf8");
   const reference = relativeDeckReference(deckPath, absolutePath);
   const scenes = discoverManimScenes(MANIM_STARTER_SCRIPT);
   return { absolutePath, reference, scene: DEFAULT_MANIM_SCENE_NAME, scenes };
 }
 
 export async function deleteManimScript(absolutePath: string): Promise<void> {
-  await vscode.workspace.fs.delete(vscode.Uri.file(absolutePath), { recursive: false, useTrash: false });
+  await unlink(absolutePath);
 }
 
 export function applyManimRender(deck: Deck, elementId: string, embeddedReference: string): Deck {

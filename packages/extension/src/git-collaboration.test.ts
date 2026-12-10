@@ -17,7 +17,7 @@ beforeAll(async () => {
   directory = await mkdtemp(path.join(tmpdir(), "slidepix git driver "));
   driver = path.join(directory, "merge-driver.cjs");
   await build({
-    entryPoints: [path.resolve("src/merge-driver.ts")],
+    entryPoints: [path.resolve("../host/src/merge-driver.ts")],
     bundle: true,
     platform: "node",
     format: "cjs",

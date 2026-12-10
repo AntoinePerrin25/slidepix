@@ -1,6 +1,6 @@
 # Live collaboration
 
-Package: `slidepix-deck` (`src/live/`)
+Package: `@slidepix/host` (`packages/host/src/live/`). VS Code adapts it in `packages/extension/src/live/`. JetBrains calls the same coordinator through the stdio engine.
 
 Purpose: let several people edit one deck at the same time without a SlidePix server. The host's file stays the only saved document.
 
@@ -10,7 +10,7 @@ Changing invitations, peer connection, live merge, guest files, or presence.
 
 ## Ownership
 
-The host extension owns the deck file and the order of accepted edits. Guests edit a `slidepix-live:` document backed by a mirror. `@slidepix/core` owns `mergeDecksLive`. The webview only sends presence and normal document edits.
+`LiveCoordinator` owns the session. The IDE owns the deck document and applies accepted edits through it. VS Code guests use a `slidepix-live:` document. JetBrains guests use an in-memory file until **Save a copy**. `@slidepix/core` owns `mergeDecksLive`. The webview only sends presence and normal document edits. Guest folder choices are stored in `~/.slidepix/guest-places.json`.
 
 ## Behavior
 
@@ -26,12 +26,12 @@ The first time a guest opens a deck, SlidePix asks for a folder. Leaving that em
 
 | File | Role |
 | --- | --- |
-| `manager.ts` | Commands, status bar, approval, settings |
-| `transport.ts` | iroh QUIC endpoint, loaded only when a session starts |
-| `sync.ts` | Host sequencer and guest client, with no VS Code or network |
-| `host-session.ts` / `guest-session.ts` | Frame handling, reconnect, media transfer |
-| `live-fs.ts` | `slidepix-live:` documents |
-| `asset-mirror.ts` | Guest copies and path checks |
+| `packages/host/src/live/coordinator.ts` | Session lifecycle, approval, invites, guest places |
+| `packages/host/src/live/transport.ts` | iroh QUIC endpoint, loaded only when a session starts |
+| `packages/host/src/live/sync.ts` | Host sequencer and guest client, with no IDE or network |
+| `packages/host/src/live/host-session.ts` / `guest-session.ts` | Frame handling, reconnect, media transfer |
+| `packages/extension/src/live/live-fs.ts` | VS Code `slidepix-live:` documents |
+| `packages/host/src/live/asset-mirror.ts` | Guest copies and path checks |
 
 Settings: `slidepix.live.displayName`, `slidepix.live.relayMode` (`default`, `custom`, `disabled`), `slidepix.live.relayUrls`, `slidepix.live.requireApproval`.
 
@@ -40,9 +40,9 @@ Settings: `slidepix.live.displayName`, `slidepix.live.relayMode` (`default`, `cu
 | To change... | Start with... | Verify with... |
 | --- | --- | --- |
 | Merge rules | `packages/core/src/merge.ts` | `merge.test.ts`, `sync.test.ts` |
-| Wire format | `src/live/wire.ts` | `wire.test.ts` |
-| Connection | `src/live/transport.ts` | `pnpm test:live` |
-| Editor commands | `src/live/manager.ts`, `src/editor.ts` | Extension host, two windows |
+| Wire format | `packages/host/src/live/wire.ts` | `wire.test.ts` |
+| Connection | `packages/host/src/live/transport.ts` | `pnpm test:live` |
+| Editor commands | `packages/host/src/live/coordinator.ts`, `packages/extension/src/live/manager.ts` | Extension host, two windows |
 
 ## Dependencies
 

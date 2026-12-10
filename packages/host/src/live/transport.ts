@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import * as path from "node:path";
+import { moduleDirectory, moduleRequire } from "../module-path.js";
 import { LIVE_LIMITS } from "./limits";
 import { decodeFrame, encodeFrame, type ControlFrame } from "./wire";
+
+const require = moduleRequire();
+const moduleDir = moduleDirectory();
 
 const ALPN = [...Buffer.from("slidepix/live/1")];
 
@@ -102,7 +106,7 @@ export function sha256(bytes: Uint8Array): string {
 }
 
 function loadIroh(): IrohModule {
-  const staged = path.join(__dirname, "native", "iroh");
+  const staged = path.join(moduleDir, "native", "iroh");
   try {
     return require(staged) as IrohModule;
   } catch {
