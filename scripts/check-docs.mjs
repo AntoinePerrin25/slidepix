@@ -13,6 +13,8 @@ const documents = [
   "docs/modules/core.md",
   "docs/modules/webview.md",
   "docs/modules/extension.md",
+  "docs/modules/host.md",
+  "docs/modules/jetbrains.md",
   "docs/modules/mcp.md",
   ".cursor/rules/slidepix-development.mdc",
   ".cursor/rules/slidepix-mcp.mdc",

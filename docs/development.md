@@ -73,6 +73,7 @@ new `dist/extension.cjs`.
 | Rendering/motion | previous checks plus `node scripts/render-smoke.mjs`; inspect the contact sheet, PDF, and `slides/` exact-size PNG frames |
 | Presentation/export | previous checks plus audience/presenter and PDF/PNG/PPTX/Web manual smoke tests; inspect native PPTX object editability and motion in PowerPoint, with LibreOffice as an additional compatibility check |
 | MCP | `pnpm test`, `pnpm typecheck`, build, start bundled stdio server, and render one/many slides |
+| JetBrains plugin | `pnpm build`, then `jetbrains/gradlew :bridge:test :plugin:buildPlugin` |
 | Release | all checks on the target OS, then `pnpm package` and install the produced VSIX. Publish with `pnpm publish:all`. |
 
 ## Package a VSIX

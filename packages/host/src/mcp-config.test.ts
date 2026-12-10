@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mcpTargets, mergeMcpTarget, slidepixMcpProcess } from "./mcp-config";
+import { jetbrainsMcpTargets, mcpTargets, mergeMcpTarget, slidepixMcpProcess } from "./mcp-config";
 
 const server = slidepixMcpProcess("/usr/bin/cursor", "/ext/dist/mcp.cjs");
 
@@ -59,6 +59,12 @@ describe("mergeMcpTarget", () => {
     expect(merged).not.toContain("command = \"old\"");
     expect(merged).toContain("command = \"/usr/bin/cursor\"");
     expect(merged.split("[mcp_servers.slidepix.env]")[1]).toBe("\nELECTRON_RUN_AS_NODE = \"1\"\n");
+  });
+
+  it("registers Junie without the VS Code or Cursor paths", () => {
+    expect(jetbrainsMcpTargets("/home/pix")).toEqual([
+      { id: "junie", filePath: "/home/pix/.junie/mcp.json", format: "mcpServers" }
+    ]);
   });
 
   it("refuses a malformed server map", () => {

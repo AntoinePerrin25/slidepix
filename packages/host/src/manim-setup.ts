@@ -1,10 +1,18 @@
 import { spawn } from "node:child_process";
+import { stat } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import * as vscode from "vscode";
 import { formatManimLogChunk, resolveManimLaunch, uvInstallCommand, venvManimCandidates, type ManimLaunch } from "./manim-render.js";
 
-export async function ensureManimLaunch(deckPath: string, configuredExecutable: string, log: (text: string) => void): Promise<ManimLaunch | undefined> {
+export interface ManimSetupUi {
+  choose(title: string, placeholder: string, items: { id: string; label: string; description?: string }[]): Promise<string | undefined>;
+  confirm(message: string, button: string): Promise<boolean>;
+  browseExecutable(): Promise<string | undefined>;
+  saveExecutable(executable: string): Promise<void>;
+  info(message: string): void;
+}
+
+export async function ensureManimLaunch(deckPath: string, configuredExecutable: string, log: (text: string) => void, ui: ManimSetupUi): Promise<ManimLaunch | undefined> {
   const resolved = resolveManimLaunch(deckPath, configuredExecutable);
   log(`Checking Manim: ${resolved.command} ${resolved.args.join(" ")}${resolved.cwd ? ` (cwd ${resolved.cwd})` : ""}\n`);
   if (await manimLaunchWorks(resolved)) {
@@ -12,70 +20,53 @@ export async function ensureManimLaunch(deckPath: string, configuredExecutable: 
     return resolved;
   }
   log("Manim was not found. Opening setup.\n");
-  return promptManimSetup(deckPath, log);
+  return promptManimSetup(deckPath, log, ui);
 }
 
 let setupInFlight: Promise<ManimLaunch | undefined> | undefined;
 
-export async function promptManimSetup(deckPath: string, log: (text: string) => void): Promise<ManimLaunch | undefined> {
+export async function promptManimSetup(deckPath: string, log: (text: string) => void, ui: ManimSetupUi): Promise<ManimLaunch | undefined> {
   if (setupInFlight) return setupInFlight;
-  setupInFlight = openManimSetup(deckPath, log).finally(() => { setupInFlight = undefined; });
+  setupInFlight = openManimSetup(deckPath, log, ui).finally(() => { setupInFlight = undefined; });
   return setupInFlight;
 }
 
-async function openManimSetup(deckPath: string, log: (text: string) => void): Promise<ManimLaunch | undefined> {
-  const choice = await vscode.window.showQuickPick(
-    [
-      { label: "Find Manim…", description: "Browse, or use .venv/bin/manim or .venv/Scripts/manim.exe" },
-      { label: "Create a virtualenv", description: "uv venv -p 3.12 next to the deck, then uv pip install manim" },
-      { label: "Install Manim", description: "Install uv if needed, then uv tool install manim" },
-      { label: "Install uv", description: "Install Astral uv" }
-    ],
-    { title: "Set up Manim", placeHolder: "Choose how SlidePix should find Manim Community", ignoreFocusOut: true }
-  );
-  log(`Manim setup choice: ${choice?.label ?? "dismissed"}\n`);
-  if (choice?.label === "Find Manim…") return chooseManimExecutable(deckPath);
-  if (choice?.label === "Create a virtualenv") return installManimVenv(deckPath, log);
-  if (choice?.label === "Install uv") {
-    await installUv(log, false);
+async function openManimSetup(deckPath: string, log: (text: string) => void, ui: ManimSetupUi): Promise<ManimLaunch | undefined> {
+  const choice = await ui.choose("Set up Manim", "Choose how SlidePix should find Manim Community", [
+    { id: "find", label: "Find Manim…", description: "Browse, or use .venv/bin/manim or .venv/Scripts/manim.exe" },
+    { id: "venv", label: "Create a virtualenv", description: "uv venv -p 3.12 next to the deck, then uv pip install manim" },
+    { id: "install", label: "Install Manim", description: "Install uv if needed, then uv tool install manim" },
+    { id: "uv", label: "Install uv", description: "Install Astral uv" }
+  ]);
+  log(`Manim setup choice: ${choice ?? "dismissed"}\n`);
+  if (choice === "find") return chooseManimExecutable(deckPath, ui);
+  if (choice === "venv") return installManimVenv(deckPath, log, ui);
+  if (choice === "uv") {
+    await installUv(log, false, ui);
     return undefined;
   }
-  if (choice?.label === "Install Manim") return installManim(deckPath, log);
+  if (choice === "install") return installManim(deckPath, log, ui);
   return undefined;
 }
 
-async function chooseManimExecutable(deckPath: string): Promise<ManimLaunch | undefined> {
+async function chooseManimExecutable(deckPath: string, ui: ManimSetupUi): Promise<ManimLaunch | undefined> {
   const searched = await searchNearbyManim(path.dirname(deckPath));
   const picks = [
-    ...searched.map((candidate) => ({ label: candidate, description: "Found near the deck" })),
-    { label: "Browse…", description: "Select manim or manim.exe" }
+    ...searched.map((candidate) => ({ id: candidate, label: candidate, description: "Found near the deck" })),
+    { id: "browse", label: "Browse…", description: "Select manim or manim.exe" }
   ];
-  const picked = await vscode.window.showQuickPick(picks, { title: "Select Manim", placeHolder: "SlidePix looks for .venv/bin/manim and .venv/Scripts/manim.exe" });
+  const picked = await ui.choose("Select Manim", "SlidePix looks for .venv/bin/manim and .venv/Scripts/manim.exe", picks);
   if (!picked) return undefined;
-  const executable = picked.label === "Browse…" ? await browseForManim() : picked.label;
+  const executable = picked === "browse" ? await ui.browseExecutable() : picked;
   if (!executable) return undefined;
-  await saveManimExecutable(executable);
+  await ui.saveExecutable(executable);
   return { command: executable, args: [] };
 }
 
-async function browseForManim(): Promise<string | undefined> {
-  const picked = await vscode.window.showOpenDialog({
-    canSelectFiles: true,
-    canSelectFolders: false,
-    canSelectMany: false,
-    title: "Select the Manim executable"
-  });
-  return picked?.[0]?.fsPath;
-}
-
-async function installManim(deckPath: string, log: (text: string) => void): Promise<ManimLaunch | undefined> {
-  const confirmed = await vscode.window.showWarningMessage(
-    "Install uv from Astral if it is missing, then install Manim Community with uv tool install manim?",
-    { modal: true },
-    "Install"
-  );
-  if (confirmed !== "Install") return undefined;
-  const uv = await uvExecutable() ?? await installUv(log, true);
+async function installManim(deckPath: string, log: (text: string) => void, ui: ManimSetupUi): Promise<ManimLaunch | undefined> {
+  const confirmed = await ui.confirm("Install uv from Astral if it is missing, then install Manim Community with uv tool install manim?", "Install");
+  if (!confirmed) return undefined;
+  const uv = await uvExecutable() ?? await installUv(log, true, ui);
   if (!uv) return undefined;
   log(`\n$ ${uv} tool install manim\n`);
   await runLogged(uv, ["tool", "install", "manim"], log);
@@ -85,19 +76,15 @@ async function installManim(deckPath: string, log: (text: string) => void): Prom
   if (!(await pathExists(manim)) && manim !== manimName) {
     throw new Error("uv installed Manim, but SlidePix could not locate the manim executable.");
   }
-  await saveManimExecutable(manim);
-  void vscode.window.showInformationMessage(`Manim is ready: ${manim}`);
+  await ui.saveExecutable(manim);
+  ui.info(`Manim is ready: ${manim}`);
   return { command: manim, args: [] };
 }
 
-async function installManimVenv(deckPath: string, log: (text: string) => void): Promise<ManimLaunch | undefined> {
-  const confirmed = await vscode.window.showWarningMessage(
-    "Create .venv next to the deck with uv (Python 3.12) and install Manim Community into it?",
-    { modal: true },
-    "Create"
-  );
-  if (confirmed !== "Create") return undefined;
-  const uv = await uvExecutable() ?? await installUv(log, true);
+async function installManimVenv(deckPath: string, log: (text: string) => void, ui: ManimSetupUi): Promise<ManimLaunch | undefined> {
+  const confirmed = await ui.confirm("Create .venv next to the deck with uv (Python 3.12) and install Manim Community into it?", "Create");
+  if (!confirmed) return undefined;
+  const uv = await uvExecutable() ?? await installUv(log, true, ui);
   if (!uv) return undefined;
   const deckDir = path.dirname(deckPath);
   log(`\n$ ${uv} venv -p 3.12\n`);
@@ -112,31 +99,27 @@ async function installManimVenv(deckPath: string, log: (text: string) => void): 
     }
   }
   if (!manim) throw new Error("The virtualenv was created, but SlidePix could not find manim inside .venv.");
-  await saveManimExecutable(manim);
-  void vscode.window.showInformationMessage(`Manim is ready: ${manim}`);
+  await ui.saveExecutable(manim);
+  ui.info(`Manim is ready: ${manim}`);
   return { command: manim, args: [] };
 }
 
-async function installUv(log: (text: string) => void, alreadyConfirmed: boolean): Promise<string | undefined> {
+async function installUv(log: (text: string) => void, alreadyConfirmed: boolean, ui: ManimSetupUi): Promise<string | undefined> {
   const existing = await uvExecutable();
   if (existing) {
-    void vscode.window.showInformationMessage(`uv is already available: ${existing}`);
+    ui.info(`uv is already available: ${existing}`);
     return existing;
   }
   if (!alreadyConfirmed) {
-    const confirmed = await vscode.window.showWarningMessage(
-      "Install uv from Astral (https://astral.sh/uv)?",
-      { modal: true },
-      "Install"
-    );
-    if (confirmed !== "Install") return undefined;
+    const confirmed = await ui.confirm("Install uv from Astral (https://astral.sh/uv)?", "Install");
+    if (!confirmed) return undefined;
   }
   const command = uvInstallCommand(process.platform);
   log(`\n$ ${command.command} ${command.args.join(" ")}\n`);
   await runLogged(command.command, command.args, log);
   const installed = await uvExecutable();
   if (!installed) throw new Error("The uv installer finished, but SlidePix could not find uv. Open a new terminal and check that ~/.local/bin is on PATH.");
-  void vscode.window.showInformationMessage(`uv is ready: ${installed}`);
+  ui.info(`uv is ready: ${installed}`);
   return installed;
 }
 
@@ -173,11 +156,6 @@ async function searchNearbyManim(startDirectory: string): Promise<string[]> {
     directory = parent;
   }
   return found;
-}
-
-async function saveManimExecutable(executable: string): Promise<void> {
-  const target = vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-  await vscode.workspace.getConfiguration("slidepix").update("manim.executable", executable, target);
 }
 
 export async function manimLaunchWorks(launch: ManimLaunch): Promise<boolean> {
@@ -242,7 +220,7 @@ function capture(command: string, args: string[]): Promise<string> {
 
 async function pathExists(target: string): Promise<boolean> {
   try {
-    await vscode.workspace.fs.stat(vscode.Uri.file(target));
+    await stat(target);
     return true;
   } catch {
     return false;

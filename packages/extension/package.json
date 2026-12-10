@@ -219,8 +219,8 @@
   },
   "scripts": {
     "generate-schema": "node ./scripts/generate-schema.mjs",
-    "build": "pnpm generate-schema && node ./scripts/copy-skills.mjs && esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --external:@number0/iroh --outfile=dist/extension.cjs --sourcemap && esbuild src/merge-driver.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/merge-driver.cjs && esbuild ../mcp/src/server.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/mcp.cjs --banner:js=\"#!/usr/bin/env node\" && node ./scripts/stage-native.mjs",
-    "test:live": "vitest run --config vitest.live.config.ts",
+    "build": "pnpm generate-schema && node ./scripts/copy-skills.mjs && esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --external:@number0/iroh --outfile=dist/extension.cjs --sourcemap && esbuild ../host/src/merge-driver.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/merge-driver.cjs && esbuild ../mcp/src/server.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/mcp.cjs --banner:js=\"#!/usr/bin/env node\" && node ./scripts/stage-native.mjs",
+    "test:live": "pnpm --dir ../host test:live",
     "dev": "pnpm build --watch",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -232,6 +232,7 @@
     "@modelcontextprotocol/server": "^2.0.0",
     "@number0/iroh": "1.1.0",
     "@slidepix/core": "workspace:*",
+    "@slidepix/host": "workspace:*",
     "jszip": "3.10.2",
     "pptxgenjs": "4.0.1",
     "ws": "^8.18.3",

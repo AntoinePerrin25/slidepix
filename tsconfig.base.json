@@ -6,7 +6,9 @@
     "moduleResolution": "Bundler",
     "paths": {
       "@slidepix/core": ["./packages/core/src/index.ts"],
-      "@slidepix/core/assets": ["./packages/core/src/assets.ts"]
+      "@slidepix/core/assets": ["./packages/core/src/assets.ts"],
+      "@slidepix/core/manim": ["./packages/core/src/manim.ts"],
+      "@slidepix/host": ["./packages/host/src/index.ts"]
     },
     "strict": true,
     "skipLibCheck": true,

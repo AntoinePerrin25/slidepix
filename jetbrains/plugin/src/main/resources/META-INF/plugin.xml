@@ -1,0 +1,66 @@
+<idea-plugin>
+    <id>com.slidepix.deck</id>
+    <name>SlidePix</name>
+    <vendor>SlidePix</vendor>
+    <description><![CDATA[
+        Visual editor for *.slidepix.json decks. JetBrains hosts the same SlidePix engine,
+        webview, and exporters as VS Code, so a project exported from either editor is the same tree.
+    ]]></description>
+    <depends>com.intellij.modules.platform</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <fileEditorProvider implementation="com.slidepix.intellij.SlidePixFileEditorProvider"/>
+        <applicationService serviceImplementation="com.slidepix.intellij.SlidePixSettings"/>
+        <applicationService serviceImplementation="com.slidepix.intellij.SlidePixEngine"/>
+        <applicationConfigurable instance="com.slidepix.intellij.SlidePixConfigurable"
+                                 id="slidepix.settings"
+                                 displayName="SlidePix"/>
+        <toolWindow id="SlidePix" anchor="bottom" factoryClass="com.slidepix.intellij.SlidePixLogToolWindow"/>
+    </extensions>
+    <actions>
+        <action id="slidepix.showLog" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Show Log"/>
+        <action id="slidepix.createDeck" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Create Deck"/>
+        <action id="slidepix.exportPdf" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Export PDF"/>
+        <action id="slidepix.exportPng" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Export PNG"/>
+        <action id="slidepix.exportPptx" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Export PowerPoint"/>
+        <action id="slidepix.exportWeb" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Export Web"/>
+        <action id="slidepix.exportProject" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Export Project"/>
+        <action id="slidepix.present" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Present"/>
+        <action id="slidepix.presenter" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Presenter View"/>
+        <action id="slidepix.configureMcp" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Configure MCP"/>
+        <action id="slidepix.configureGitCollaboration" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Configure Git Collaboration"/>
+        <action id="slidepix.removeGitCollaboration" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Remove Git Collaboration"/>
+        <action id="slidepix.resolveGitConflict" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Resolve Git Conflict"/>
+        <action id="slidepix.startLive" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Start Live Collaboration"/>
+        <action id="slidepix.joinLive" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Join Live Collaboration"/>
+        <action id="slidepix.copyLiveInvite" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Copy Live Invitation"/>
+        <action id="slidepix.stopLive" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Stop Live Collaboration"/>
+        <action id="slidepix.saveLiveCopy" class="com.slidepix.intellij.SlidePixCommandAction" text="SlidePix: Save Live Copy"/>
+        <action id="slidepix.openAsText" class="com.slidepix.intellij.OpenAsTextAction" text="Open as Text">
+            <add-to-group group-id="EditorTabPopupMenu" anchor="last"/>
+        </action>
+        <group id="slidepix.group" text="SlidePix" popup="true">
+            <reference ref="slidepix.createDeck"/>
+            <reference ref="slidepix.present"/>
+            <reference ref="slidepix.presenter"/>
+            <separator/>
+            <reference ref="slidepix.exportPdf"/>
+            <reference ref="slidepix.exportPng"/>
+            <reference ref="slidepix.exportPptx"/>
+            <reference ref="slidepix.exportWeb"/>
+            <reference ref="slidepix.exportProject"/>
+            <separator/>
+            <reference ref="slidepix.startLive"/>
+            <reference ref="slidepix.joinLive"/>
+            <reference ref="slidepix.copyLiveInvite"/>
+            <reference ref="slidepix.stopLive"/>
+            <reference ref="slidepix.saveLiveCopy"/>
+            <separator/>
+            <reference ref="slidepix.configureMcp"/>
+            <reference ref="slidepix.configureGitCollaboration"/>
+            <reference ref="slidepix.removeGitCollaboration"/>
+            <reference ref="slidepix.resolveGitConflict"/>
+            <reference ref="slidepix.showLog"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </group>
+    </actions>
+</idea-plugin>
