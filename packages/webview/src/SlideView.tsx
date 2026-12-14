@@ -18,6 +18,7 @@ type Props = {
   onChromeCommit?: () => void;
   onSelectElement?: (id?: string, additive?: boolean) => void;
   onEditText?: (id: string) => void;
+  onEditSlot?: (id: string, kind: "text" | "image" | "other") => void;
   onEditImage?: (id: string) => void;
   onEditComponent?: (componentId: string) => void;
   onEditChart?: (id: string) => void;
@@ -40,6 +41,7 @@ export function SlideView({
   onChromeCommit,
   onSelectElement,
   onEditText,
+  onEditSlot,
   onEditImage,
   onEditComponent,
   onEditChart,
@@ -86,7 +88,10 @@ export function SlideView({
             event.stopPropagation();
             onSelectElement?.(`slot:${element.id}`, event.shiftKey);
           }}
-          onDoubleClick={() => undefined}
+          onDoubleClick={() => {
+            if (!interactive || !element.placeholder) return;
+            onEditSlot?.(element.id, element.type === "image" ? "image" : element.type === "text" ? "text" : "other");
+          }}
         />
       ))}
       {[...slide.elements].sort((a, b) => a.z - b.z).map((element) => (

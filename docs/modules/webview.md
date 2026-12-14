@@ -94,7 +94,8 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   the element name only when copying to a different slide in the same deck.
 - Double-clicking a text element, pressing `Enter`/`F2`, or inserting a new
   text box opens an in-place Markdown textarea at the element's logical
-  geometry. A small **editing...** badge marks inline Markdown editing versus
+  geometry. Double-clicking a layout text placeholder focuses its text in
+  the inspector. Double-clicking an image placeholder opens the image picker. A small **editing...** badge marks inline Markdown editing versus
   the rendered slide. Moveable forwards its intercepted double-click before
   pausing while editing is active. `Escape` and `Ctrl/Cmd+Enter` finish; the
   optional **Advanced editor** retains the larger source and live shared-renderer
@@ -129,7 +130,20 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   or drop a CSV, TSV, or XLSX file, and mark each column as categories, a series,
   or ignored. A linked file can be refreshed. Dragging a bar or a point changes
   that cell. A chart can still read a table on the same slide.
-  **Group** wraps the selection; groups can contain groups. **Component**
+  **Template** inserts a ready-made layout: a title, text, and image
+  placeholders such as two pictures on the left and text on the right. An
+  empty slide receives that layout; a slide that already has objects gets a
+  new slide after it. Choosing the same template again reuses the layout of
+  that name, so a later layout edit is shared, while each slide fills its own
+  placeholders. **Group** wraps the selection; groups can contain groups.
+  **Repeat**, beside Duplicate, lays the selection out in columns and rows.
+  **Keep size** uses the selection’s box plus a gap and grows the grid.
+  **Fit in a frame** takes a frame size, an optional inner padding, and the
+  gap, then sizes every copy — including the original, which stays in the
+  first cell — to fill that frame. Several selected objects repeat as one
+  tile, and each extra tile is grouped. A ghost grid previews the result
+  before it is applied. Across and down each run from 1 to 16, with at most
+  64 cells. **Component**
   saves the selection as a reusable object or inserts one. Slide properties
   can save the current slide as a layout and later slides can use it.
   Editing a layout or a component replaces the canvas until **Done**.
