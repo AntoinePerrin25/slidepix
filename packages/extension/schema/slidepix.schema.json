@@ -4521,6 +4521,14 @@
             "default": false,
             "type": "boolean"
           },
+          "orientation": {
+            "default": "landscape",
+            "type": "string",
+            "enum": [
+              "landscape",
+              "portrait"
+            ]
+          },
           "transition": {
             "default": {
               "type": "none",
@@ -6622,6 +6630,7 @@
           "hidden",
           "bibliography",
           "hidePageNumber",
+          "orientation",
           "transition",
           "timeline",
           "slots",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import path from "node:path";
-import { createDeck, duplicateElementOntoFollowingSlides, duplicateSlide, fitAspectBoxInSlide, morphMatchToken, parseDeckText, serializeDeck } from "./schema.js";
+import { createDeck, duplicateElementOntoFollowingSlides, duplicateSlide, fitAspectBoxInSlide, fitChromeBox, morphMatchToken, parseDeckText, serializeDeck, slideSize } from "./schema.js";
 import { renderDeckDocument, renderMarkdown } from "./render.js";
 import { resolveAssetPath, resolveMediaPath } from "./assets.js";
 
@@ -238,6 +238,30 @@ describe("deck schema", () => {
 
   it("renders LaTeX as portable MathML", () => {
     expect(renderMarkdown("$x^2$")).toContain("<math");
+  });
+
+  it("defaults orientation to landscape and swaps a portrait page", () => {
+    const deck = createDeck();
+    expect(deck.slides[0]!.orientation).toBe("landscape");
+    expect(slideSize(deck.size, "landscape")).toEqual({ width: 1920, height: 1080 });
+    expect(slideSize(deck.size, "portrait")).toEqual({ width: 1080, height: 1920 });
+    const numbers = fitChromeBox(deck.pageNumbers, deck.size, slideSize(deck.size, "portrait"));
+    expect(numbers).toMatchObject({ x: 680, y: 1852, width: 368, height: 48 });
+    const progress = fitChromeBox(
+      { x: deck.pageNumbers.progress.x, y: deck.pageNumbers.progress.y, width: deck.pageNumbers.progress.width, height: deck.pageNumbers.progress.thickness },
+      deck.size,
+      slideSize(deck.size, "portrait")
+    );
+    expect(progress).toEqual({ x: 64, y: 1904, width: 952, height: 8 });
+    const raw = JSON.parse(serializeDeck(deck)) as { slides: { orientation?: string }[] };
+    delete raw.slides[0]!.orientation;
+    const missing = parseDeckText(JSON.stringify(raw));
+    expect(missing.ok && missing.deck.slides[0]!.orientation).toBe("landscape");
+    deck.slides[0]!.orientation = "portrait";
+    const parsed = parseDeckText(serializeDeck(deck));
+    expect(parsed.ok && parsed.deck.slides[0]!.orientation).toBe("portrait");
+    raw.slides[0]!.orientation = "square";
+    expect(parseDeckText(JSON.stringify(raw)).ok).toBe(false);
   });
 
   it("emits syntactically valid presentation runtime code", () => {

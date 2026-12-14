@@ -1,4 +1,4 @@
-import { bibliographyBody, chartMarkup, expandCitationMarkers, formatPageLabel, isPlaceholderImage, manimScriptFileLabel, paintLayoutElements, renderMarkdown, roundedEdgeFadeMask, vectorMarkup, type Citation, type Deck, type MediaStorage, type Slide, type SlideElement } from "@slidepix/core";
+import { bibliographyBody, chartMarkup, expandCitationMarkers, fitChromeBox, formatPageLabel, isPlaceholderImage, manimScriptFileLabel, paintLayoutElements, renderMarkdown, roundedEdgeFadeMask, slideSize, vectorMarkup, type Citation, type Deck, type MediaStorage, type Slide, type SlideElement } from "@slidepix/core";
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { coveredBySelectedGroup } from "./selection";
 
@@ -51,6 +51,7 @@ export function SlideView({
   const background = slide.background ?? layout?.background ?? deck.theme.background;
   const backgroundSource = slide.backgroundImage ?? layout?.backgroundImage;
   const backgroundImage = backgroundSource ? `url("${resolveAsset(backgroundSource.src, backgroundSource.storage)}")` : undefined;
+  const page = slideSize(deck.size, slide.orientation);
   const visibleSlides = deck.slides.filter((item) => !item.hidden);
   const pageIndex = visibleSlides.findIndex((item) => item.id === slide.id);
   const emphasized = new Set(emphasizedIds);
@@ -64,7 +65,7 @@ export function SlideView({
     <div
       className="slide"
       data-slide-id={slide.id}
-      style={{ width: deck.size.width, height: deck.size.height, backgroundColor: background, backgroundImage, backgroundSize: "100% 100%", backgroundRepeat: "no-repeat", transform: `scale(${scale})` }}
+      style={{ width: page.width, height: page.height, backgroundColor: background, backgroundImage, backgroundSize: "100% 100%", backgroundRepeat: "no-repeat", transform: `scale(${scale})` }}
       onMouseDown={() => interactive && onSelectElement?.()}
     >
       {paintLayoutElements(slide, layout, interactive ? "prompt" : "blank").sort((a, b) => a.z - b.z).map((element) => (
@@ -399,6 +400,9 @@ function SlideChrome({ deck, slide, pageIndex, total, citations, interactive, on
     }, 5000);
   };
   const chromeState = (kind: ChromeKind): "visible" | "fade" | "armed" | "idle" => pinned === kind || hovered === kind ? "visible" : fadeRun === kind ? "fade" : fading === kind ? "armed" : "idle";
+  const page = slideSize(deck.size, slide.orientation);
+  const editable = interactive && page.width === deck.size.width && page.height === deck.size.height;
+  const place = <T extends { x: number; y: number; width: number; height: number }>(box: T): T => fitChromeBox(box, deck.size, page);
   const showPage = pageIndex >= 0 && !slide.hidePageNumber && deck.pageNumbers.enabled;
   const ratio = Math.min(1, Math.max(0, (pageIndex + 1) / Math.max(1, total)));
   const bibliography = deck.bibliography;
@@ -406,13 +410,19 @@ function SlideChrome({ deck, slide, pageIndex, total, citations, interactive, on
     ? bibliographyBody(citations, bibliography.format, bibliography.indent, Boolean(bibliography.file.trim() || bibliography.source.trim()))
     : "";
   const change = (kind: ChromeKind) => (box: ChromeBox) => onChromeGeometry?.(kind, box);
+  const header = place(deck.header);
+  const footer = place(deck.footer);
+  const numbers = place(deck.pageNumbers);
+  const progress = place({ x: deck.pageNumbers.progress.x, y: deck.pageNumbers.progress.y, width: deck.pageNumbers.progress.width, height: deck.pageNumbers.progress.thickness });
+  const titleBox = place(bibliography.titleBox);
+  const listBox = place(bibliography.listBox);
   return <>
-    {deck.header.enabled && (interactive || deck.header.text) && <EditableChrome label={chromeNames.header} className="slide-header" box={deck.header} textStyle={chromeStyle(deck.header)} interactive={interactive} slideWidth={deck.size.width} frame={chromeState("header")} onArm={() => show("header")} onRelease={() => hide("header")} onPin={() => setPinned("header")} onChange={change("header")} onCommit={onChromeCommit}>{deck.header.text}</EditableChrome>}
-    {deck.footer.enabled && (interactive || deck.footer.text) && <EditableChrome label={chromeNames.footer} className="slide-footer" box={deck.footer} textStyle={chromeStyle(deck.footer)} interactive={interactive} slideWidth={deck.size.width} frame={chromeState("footer")} onArm={() => show("footer")} onRelease={() => hide("footer")} onPin={() => setPinned("footer")} onChange={change("footer")} onCommit={onChromeCommit}>{deck.footer.text}</EditableChrome>}
-    {showPage && <div className="page-number" style={chromeStyle(deck.pageNumbers)}>{formatPageLabel(deck.pageNumbers.format, pageIndex, total)}</div>}
-    {showPage && deck.pageNumbers.progress.enabled && <div className="slide-progress" style={{ left: deck.pageNumbers.progress.x, top: deck.pageNumbers.progress.y, width: deck.pageNumbers.progress.width, height: deck.pageNumbers.progress.thickness }}><div className="slide-progress-fill" style={{ width: `${ratio * 100}%`, background: deck.pageNumbers.progress.color }} /></div>}
-    {slide.bibliography && <EditableChrome label={chromeNames.bibliography} className="slide-bibliography" box={bibliography.titleBox} textStyle={{ ...boxStyle(bibliography.titleBox), color: deck.theme.foreground, fontFamily: deck.theme.fontFamily, fontSize: 48, fontWeight: 700, textAlign: "left" }} interactive={interactive} slideWidth={deck.size.width} frame={chromeState("bibliography")} onArm={() => show("bibliography")} onRelease={() => hide("bibliography")} onPin={() => setPinned("bibliography")} onChange={change("bibliography")} onCommit={onChromeCommit}>{bibliography.title || "Bibliography"}</EditableChrome>}
-    {slide.bibliography && <EditableChrome label={chromeNames.citations} className="slide-citations" box={bibliography.listBox} textStyle={{ ...boxStyle(bibliography.listBox), color: deck.theme.foreground, fontFamily: deck.theme.fontFamily, fontSize: 28, textAlign: "left" }} interactive={interactive} slideWidth={deck.size.width} frame={chromeState("citations")} onArm={() => show("citations")} onRelease={() => hide("citations")} onPin={() => setPinned("citations")} onChange={change("citations")} onCommit={onChromeCommit}>{body}</EditableChrome>}
+    {deck.header.enabled && (interactive || deck.header.text) && <EditableChrome label={chromeNames.header} className="slide-header" box={header} textStyle={chromeStyle(header)} interactive={editable} slideWidth={page.width} frame={chromeState("header")} onArm={() => show("header")} onRelease={() => hide("header")} onPin={() => setPinned("header")} onChange={change("header")} onCommit={onChromeCommit}>{deck.header.text}</EditableChrome>}
+    {deck.footer.enabled && (interactive || deck.footer.text) && <EditableChrome label={chromeNames.footer} className="slide-footer" box={footer} textStyle={chromeStyle(footer)} interactive={editable} slideWidth={page.width} frame={chromeState("footer")} onArm={() => show("footer")} onRelease={() => hide("footer")} onPin={() => setPinned("footer")} onChange={change("footer")} onCommit={onChromeCommit}>{deck.footer.text}</EditableChrome>}
+    {showPage && <div className="page-number" style={chromeStyle(numbers)}>{formatPageLabel(numbers.format, pageIndex, total)}</div>}
+    {showPage && deck.pageNumbers.progress.enabled && <div className="slide-progress" style={{ left: progress.x, top: progress.y, width: progress.width, height: progress.height }}><div className="slide-progress-fill" style={{ width: `${ratio * 100}%`, background: deck.pageNumbers.progress.color }} /></div>}
+    {slide.bibliography && <EditableChrome label={chromeNames.bibliography} className="slide-bibliography" box={titleBox} textStyle={{ ...boxStyle(titleBox), color: deck.theme.foreground, fontFamily: deck.theme.fontFamily, fontSize: 48, fontWeight: 700, textAlign: "left" }} interactive={editable} slideWidth={page.width} frame={chromeState("bibliography")} onArm={() => show("bibliography")} onRelease={() => hide("bibliography")} onPin={() => setPinned("bibliography")} onChange={change("bibliography")} onCommit={onChromeCommit}>{bibliography.title || "Bibliography"}</EditableChrome>}
+    {slide.bibliography && <EditableChrome label={chromeNames.citations} className="slide-citations" box={listBox} textStyle={{ ...boxStyle(listBox), color: deck.theme.foreground, fontFamily: deck.theme.fontFamily, fontSize: 28, textAlign: "left" }} interactive={editable} slideWidth={page.width} frame={chromeState("citations")} onArm={() => show("citations")} onRelease={() => hide("citations")} onPin={() => setPinned("citations")} onChange={change("citations")} onCommit={onChromeCommit}>{body}</EditableChrome>}
   </>;
 }
 

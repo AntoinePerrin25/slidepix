@@ -42,6 +42,7 @@ export function createEditor(initial: Deck): SlidepixEditor {
       title: slide.title,
       hidden: slide.hidden,
       bibliography: slide.bibliography,
+      orientation: slide.orientation,
       elementCount: slide.elements.length
     })),
     slide: (ref: unknown) => viewSlide(deck, resolveSlide(deck, ref)),
@@ -101,6 +102,12 @@ export function createEditor(initial: Deck): SlidepixEditor {
   return { api, snapshot: () => cloneDeck(deck) };
 }
 
+function slideOrientation(value: unknown): Slide["orientation"] {
+  if (value === undefined || value === "landscape") return "landscape";
+  if (value === "portrait") return "portrait";
+  throw new Error("Slide orientation must be landscape or portrait.");
+}
+
 function addSlide(deck: Deck, input: Record<string, unknown>): { id: string; index: number } {
   const created: Slide = {
     id: randomUUID(),
@@ -109,6 +116,7 @@ function addSlide(deck: Deck, input: Record<string, unknown>): { id: string; ind
     hidden: false,
     bibliography: input.bibliography === true,
     hidePageNumber: false,
+    orientation: slideOrientation(input.orientation),
     transition: { type: "none", durationMs: 500, easing: "ease-in-out", ...(input.transition && typeof input.transition === "object" ? input.transition as Slide["transition"] : {}) },
     timeline: [],
     slots: {},
@@ -122,8 +130,9 @@ function addSlide(deck: Deck, input: Record<string, unknown>): { id: string; ind
 
 function updateSlide(deck: Deck, ref: unknown, patch: Record<string, unknown>): { id: string } {
   const slide = resolveSlide(deck, ref);
-  const { transition, backgroundImage, layout, ...rest } = pick(patch, ["title", "notes", "hidden", "bibliography", "hidePageNumber", "background", "backgroundImage", "transition", "layout"]);
+  const { transition, backgroundImage, layout, orientation, ...rest } = pick(patch, ["title", "notes", "hidden", "bibliography", "hidePageNumber", "background", "backgroundImage", "transition", "layout", "orientation"]);
   Object.assign(slide, rest);
+  if (orientation !== undefined) slide.orientation = slideOrientation(orientation);
   if (transition !== undefined) slide.transition = { ...slide.transition, ...object(transition, "transition") };
   if (backgroundImage === null) delete slide.backgroundImage;
   else if (backgroundImage !== undefined) slide.backgroundImage = object(backgroundImage, "backgroundImage") as Slide["backgroundImage"];
@@ -270,6 +279,7 @@ function viewSlide(deck: Deck, slide: Slide) {
     id: slide.id,
     index: deck.slides.findIndex((item) => item.id === slide.id) + 1,
     title: slide.title,
+    orientation: slide.orientation,
     notes: slide.notes,
     hidden: slide.hidden,
     bibliography: slide.bibliography,

@@ -15,6 +15,8 @@ cross-process message types, and shared DOM/HTML rendering semantics.
 | `parseDeckText(text)` | Parses JSON, rejects unsupported future versions, validates the full model, and returns a discriminated success/error result instead of throwing. |
 | `serializeDeck(deck)` | Revalidates a deck and returns stable two-space JSON with a final newline. Throws on invalid in-memory data. |
 | `createDeck(title?)` | Creates one valid 1920×1080 light-theme deck with a centered dark title using a portable system-font stack. |
+| `slideSize(size, orientation?)` | Returns the deck page, or width and height swapped when `orientation` is `portrait`. |
+| `fitChromeBox(box, from, to)` | Moves header, footer, page number, progress, and bibliography boxes onto another page size by keeping their edge insets. A box at least half the source page wide or tall stretches between those insets. |
 | `duplicateSlide(slide)` | Deep-copies the slide, creates new slide/element IDs, preserves element names and morph keys, and clears the timeline. |
 | `duplicateElementOntoFollowingSlides(deck, slideId, elementId, every?)` | Copies one element onto every later slide. With `every`, copies onto every nth later slide counted from the current one, keeping its name and morph key. |
 | `parseBibliography`, `citedEntries`, `bibliographyBody`, `formatCitation`, `expandCitationMarkers`, `mergeBibliographySources` | BibTeX parsing, citation formatting, and entry merge in `src/bibliography.ts`. `citedEntries` keeps referenced keys in first-appearance order. `#indent` inserts the configured spaces. `[@key]` uses `citationFormat`. `@number` is the key's first appearance from the top of each visible slide downward, and the bibliography lists only those keys in that order. `@shortauthor` is the family name and `@author` is the name as written. `#sup{...}` and `#small{...}` mark a small superscript or smaller text in slide text. Entries added on either side are kept; the same key changed on both sides is a conflict. |
@@ -108,7 +110,10 @@ show MathML and hide the unstyled HTML fallback so equations are not duplicated.
 markup is replaced by the core's current direct KaTeX renderer so the editor's
 bundled stylesheet and generated HTML always use the same version.
 Header, footer, page number, and progress bar share one chrome renderer.
-A page number can be turned off for the deck or for one slide. `{n}` and
+A page number can be turned off for the deck or for one slide. A slide
+`orientation` of `portrait` paints that page at `slideSize`. Print uses a named
+`@page` for each distinct page size. Present and frame mode read `data-width`
+and `data-height` so each slide letterboxes from its own page. `{n}` and
 `{total}` are the only format tokens. A bibliography slide uses `bibliography.format`. `[@key]` markers use
 `bibliography.citationFormat`. Both use the reference text passed as
 `bibliographySource`; the core package does not read that file. Tables render cell Markdown through the

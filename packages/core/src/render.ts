@@ -20,7 +20,7 @@ import { bibliographyBody, citedEntries, expandCitationMarkers, parseBibliograph
 import { manimScriptFileLabel } from "./manim.js";
 import { isPlaceholderImage, paintLayoutElements, vectorsForPaint } from "./compose.js";
 import { chartMarkup } from "./charts.js";
-import { morphMatchToken, type Deck, type ImageElement, type ManimElement, type MediaStorage, type Slide, type SlideElement } from "./schema.js";
+import { fitChromeBox, morphMatchToken, slideSize, type Deck, type ImageElement, type ManimElement, type MediaStorage, type Slide, type SlideElement } from "./schema.js";
 import { morphColorRuntime } from "./color.js";
 import { vectorMarkup } from "./vector.js";
 
@@ -383,7 +383,8 @@ export function renderSlideMarkup(
     : "";
   const total = deck.slides.filter((item) => !item.hidden).length;
   const chrome = renderChrome(deck, slide, visibleIndex, total, citations);
-  return `<section class="slidepix-slide" data-slide-id="${attr(slide.id)}" style="${attr(`width:${deck.size.width}px;height:${deck.size.height}px;background-color:${css(background)}${backgroundImage}`)}">${elements}${chrome}</section>`;
+  const page = slideSize(deck.size, slide.orientation);
+  return `<section class="slidepix-slide" data-slide-id="${attr(slide.id)}" data-width="${page.width}" data-height="${page.height}" data-orientation="${attr(slide.orientation)}" style="${attr(`page:slidepix-${page.width}x${page.height};width:${page.width}px;height:${page.height}px;background-color:${css(background)}${backgroundImage}`)}">${elements}${chrome}</section>`;
 }
 
 export function renderDeckDocument(
@@ -406,24 +407,29 @@ export function renderDeckDocument(
 }
 
 function renderChrome(deck: Deck, slide: Slide, visibleIndex: number, total: number, citations: readonly Citation[]): string {
+  const page = slideSize(deck.size, slide.orientation);
+  const place = <T extends { x: number; y: number; width: number; height: number }>(box: T): T => fitChromeBox(box, deck.size, page);
   const parts: string[] = [];
-  if (deck.header.enabled && deck.header.text) parts.push(chromeText("header", deck.header));
-  if (deck.footer.enabled && deck.footer.text) parts.push(chromeText("footer", deck.footer));
+  if (deck.header.enabled && deck.header.text) parts.push(chromeText("header", place(deck.header)));
+  if (deck.footer.enabled && deck.footer.text) parts.push(chromeText("footer", place(deck.footer)));
   if (visibleIndex >= 0 && !slide.hidePageNumber && deck.pageNumbers.enabled) {
-    const page = deck.pageNumbers;
-    parts.push(`<div class="slidepix-page-number" style="${attr(chromeBox(page, page.color, page.fontSize, page.align))}">${escapeHtml(formatPageLabel(page.format, visibleIndex, total))}</div>`);
-    if (page.progress.enabled && page.progress.thickness > 0 && page.progress.width > 0) {
+    const numbers = place(deck.pageNumbers);
+    parts.push(`<div class="slidepix-page-number" style="${attr(chromeBox(numbers, numbers.color, numbers.fontSize, numbers.align))}">${escapeHtml(formatPageLabel(numbers.format, visibleIndex, total))}</div>`);
+    const bar = deck.pageNumbers.progress;
+    if (bar.enabled && bar.thickness > 0 && bar.width > 0) {
       const ratio = Math.min(1, Math.max(0, (visibleIndex + 1) / Math.max(1, total)));
-      const bar = page.progress;
-      parts.push(`<div class="slidepix-progress" style="${attr(`left:${bar.x}px;top:${bar.y}px;width:${bar.width}px;height:${bar.thickness}px`)}"><div class="slidepix-progress-fill" style="${attr(`width:${ratio * 100}%;background:${css(bar.color)}`)}"></div></div>`);
+      const fitted = place({ x: bar.x, y: bar.y, width: bar.width, height: bar.thickness });
+      parts.push(`<div class="slidepix-progress" style="${attr(`left:${fitted.x}px;top:${fitted.y}px;width:${fitted.width}px;height:${fitted.height}px`)}"><div class="slidepix-progress-fill" style="${attr(`width:${ratio * 100}%;background:${css(bar.color)}`)}"></div></div>`);
     }
   }
   if (slide.bibliography) {
     const bibliography = deck.bibliography;
     const body = bibliographyBody(citations, bibliography.format, bibliography.indent, Boolean(bibliography.file.trim() || bibliography.source.trim()));
     const paint = `color:${css(deck.theme.foreground)};font-family:${css(deck.theme.fontFamily)}`;
-    parts.push(`<div class="slidepix-bibliography" style="${attr(`${chromeBox(bibliography.titleBox, deck.theme.foreground, 48, "left")};font-weight:700;${paint}`)}">${escapeHtml(bibliography.title || "Bibliography")}</div>`);
-    parts.push(`<div class="slidepix-citations" style="${attr(`${chromeBox(bibliography.listBox, deck.theme.foreground, 28, "left")};${paint}`)}">${escapeHtml(body)}</div>`);
+    const title = place(bibliography.titleBox);
+    const list = place(bibliography.listBox);
+    parts.push(`<div class="slidepix-bibliography" style="${attr(`${chromeBox(title, deck.theme.foreground, 48, "left")};font-weight:700;${paint}`)}">${escapeHtml(bibliography.title || "Bibliography")}</div>`);
+    parts.push(`<div class="slidepix-citations" style="${attr(`${chromeBox(list, deck.theme.foreground, 28, "left")};${paint}`)}">${escapeHtml(body)}</div>`);
   }
   return parts.join("");
 }
@@ -561,7 +567,7 @@ main{${contact ? `display:grid;grid-template-columns:repeat(${columns},${deck.si
 .slidepix-bibliography,.slidepix-citations{justify-content:flex-start;line-height:1.35}
 .slidepix-progress{position:absolute;z-index:2147483646;background:#e2e8f0;pointer-events:none;overflow:hidden}
 .slidepix-progress-fill{height:100%}
-@page{size:${deck.size.width}px ${deck.size.height}px;margin:0}
+${pageStyleRules(deck)}
 @media print{html,body{background:transparent}.slidepix-slide{margin:0}}
 	html.mode-present,html.mode-frame,body.mode-present,body.mode-frame{background:#000}
 	.mode-present .slidepix-stage,.mode-frame .slidepix-stage{position:absolute;overflow:hidden;left:0;top:0}
@@ -571,10 +577,20 @@ main{${contact ? `display:grid;grid-template-columns:repeat(${columns},${deck.si
 	`;
 }
 
+function pageStyleRules(deck: Deck): string {
+  const sizes = new Map<string, { width: number; height: number }>();
+  for (const slide of deck.slides) {
+    const size = slideSize(deck.size, slide.orientation);
+    sizes.set(`${size.width}x${size.height}`, size);
+  }
+  const named = [...sizes].map(([key, size]) => `@page slidepix-${key}{size:${size.width}px ${size.height}px;margin:0}`).join("");
+  return `@page{size:${deck.size.width}px ${deck.size.height}px;margin:0}${named}`;
+}
+
 function frameScript(deck: Deck): string {
   return `<script>(function(){
 const slide=document.querySelector('.slidepix-slide'),stage=document.querySelector('.slidepix-stage');
-function fit(){if(!slide)return;const k=Math.min(innerWidth/${deck.size.width},innerHeight/${deck.size.height}),w=${deck.size.width}*k,h=${deck.size.height}*k;if(stage){stage.style.width=w+'px';stage.style.height=h+'px';stage.style.left=(innerWidth-w)/2+'px';stage.style.top=(innerHeight-h)/2+'px'}slide.style.transform='scale('+k+')';slide.style.left='0px';slide.style.top='0px'}
+function fit(){if(!slide)return;const w=Number(slide.dataset.width)||${deck.size.width},h=Number(slide.dataset.height)||${deck.size.height};const k=Math.min(innerWidth/w,innerHeight/h),sw=w*k,sh=h*k;if(stage){stage.style.width=sw+'px';stage.style.height=sh+'px';stage.style.left=(innerWidth-sw)/2+'px';stage.style.top=(innerHeight-sh)/2+'px'}slide.style.transform='scale('+k+')';slide.style.left='0px';slide.style.top='0px'}
 addEventListener('resize',fit);fit()
 })();</script>`;
 }
@@ -584,7 +600,8 @@ function presentationScript(deck: Deck): string {
   const timelines = JSON.stringify(deck.slides.filter((slide) => !slide.hidden).map((slide) => slide.timeline));
   return `<script>(function(){
 const slides=[...document.querySelectorAll('.slidepix-slide')],transitions=${transitions},timelines=${timelines};let index=0,step=0,transitionRun=0;
-function fit(){const k=Math.min(innerWidth/${deck.size.width},innerHeight/${deck.size.height}),w=${deck.size.width}*k,h=${deck.size.height}*k,stage=document.querySelector('.slidepix-stage');if(stage){stage.style.width=w+'px';stage.style.height=h+'px';stage.style.left=(innerWidth-w)/2+'px';stage.style.top=(innerHeight-h)/2+'px'}for(const s of slides)if(s.classList.contains('active')||s.classList.contains('transitioning')){s.style.transform='scale('+k+')';s.style.left='0px';s.style.top='0px'}}
+function pageOf(node){const w=Number(node.dataset.width)||${deck.size.width},h=Number(node.dataset.height)||${deck.size.height};return {w,h}}
+function fit(){const active=slides.find(s=>s.classList.contains('active'))||slides[0];if(!active)return;const size=pageOf(active),k=Math.min(innerWidth/size.w,innerHeight/size.h),w=size.w*k,h=size.h*k,stage=document.querySelector('.slidepix-stage');if(stage){stage.style.width=w+'px';stage.style.height=h+'px';stage.style.left=(innerWidth-w)/2+'px';stage.style.top=(innerHeight-h)/2+'px'}for(const s of slides)if(s.classList.contains('active')||s.classList.contains('transitioning')){const own=pageOf(s),sk=Math.min(innerWidth/own.w,innerHeight/own.h);s.style.transform='scale('+sk+')';s.style.left='0px';s.style.top='0px'}}
 function rotation(e){const m=e.style.transform.match(/rotate\\(([-\\d.]+)deg\\)/);return Number(m?.[1]||0)}
 ${morphColorRuntime()}
 function snapshot(slide){const map=new Map;if(!slide)return map;for(const e of slide.querySelectorAll('[data-morph-key]')){const image=e.querySelector('img'),clip=e.querySelector('.slidepix-image-clip');map.set(e.dataset.morphKey,{x:e.offsetLeft,y:e.offsetTop,width:e.offsetWidth,height:e.offsetHeight,rotation:rotation(e),opacity:getComputedStyle(e).opacity,image:image?{width:image.style.width,height:image.style.height,left:image.style.left,top:image.style.top}:null,radius:clip?.style.borderRadius,paint:readPaint(e)})}return map}

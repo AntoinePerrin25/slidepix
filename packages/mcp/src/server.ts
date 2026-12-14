@@ -24,7 +24,7 @@ function buildServer(): McpServer {
     return { content: [{ type: "text", text: JSON.stringify({
       title: deck.metadata.title,
       dimensions: deck.size,
-      slides: deck.slides.map((slide, index) => ({ id: slide.id, index: index + 1, title: slide.title, hidden: slide.hidden, hasNotes: Boolean(slide.notes.trim()) }))
+      slides: deck.slides.map((slide, index) => ({ id: slide.id, index: index + 1, title: slide.title, hidden: slide.hidden, orientation: slide.orientation, hasNotes: Boolean(slide.notes.trim()) }))
     }, null, 2) }] };
   });
 
@@ -38,6 +38,7 @@ function buildServer(): McpServer {
       id: slide.id,
       index: deck.slides.findIndex((item) => item.id === slide.id) + 1,
       title: slide.title,
+      orientation: slide.orientation,
       notes: slide.notes,
       transition: slide.transition,
       timeline: slide.timeline,

@@ -13,7 +13,8 @@ export type PptxExportWarningCode =
   | "morph-match-ambiguous"
   | "manim-not-rendered"
   | "drawn-as-svg"
-  | "missing-component";
+  | "missing-component"
+  | "mixed-page-size";
 
 export interface PptxExportWarning {
   code: PptxExportWarningCode;

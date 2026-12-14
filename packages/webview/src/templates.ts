@@ -1,4 +1,4 @@
-import { elementSchema, type Deck, type Slide, type SlideElement } from "@slidepix/core";
+import { elementSchema, slideSize, type Deck, type Slide, type SlideElement } from "@slidepix/core";
 
 export const templateReference = { width: 1920, height: 1080 };
 
@@ -227,10 +227,12 @@ export function applySlideTemplate(deck: Deck, slideId: string, templateId: stri
   const index = deck.slides.findIndex((item) => item.id === slideId);
   const current = index < 0 ? undefined : deck.slides[index];
   if (!current) return { error: "That slide is no longer in the deck." };
-  let layoutId = Object.entries(deck.layouts).find(([, layout]) => layout.name === template.name)?.[0];
+  const page = slideSize(deck.size, current.orientation);
+  const layoutName = current.orientation === "portrait" ? `${template.name} portrait` : template.name;
+  let layoutId = Object.entries(deck.layouts).find(([, layout]) => layout.name === layoutName)?.[0];
   if (!layoutId) {
     layoutId = ids();
-    deck.layouts[layoutId] = { name: template.name, elements: buildTemplateElements(template, deck.theme, deck.size, ids) };
+    deck.layouts[layoutId] = { name: layoutName, elements: buildTemplateElements(template, deck.theme, page, ids) };
   }
   const layout = deck.layouts[layoutId]!;
   const slotId = layout.elements.find((element) => element.placeholder?.role === "title")?.id ?? layout.elements.find((element) => element.type === "text")?.id;
@@ -247,6 +249,7 @@ export function applySlideTemplate(deck: Deck, slideId: string, templateId: stri
     hidden: false,
     bibliography: false,
     hidePageNumber: false,
+    orientation: current.orientation,
     transition: { type: "none", durationMs: 500, easing: "ease-in-out" },
     timeline: [],
     slots: {},

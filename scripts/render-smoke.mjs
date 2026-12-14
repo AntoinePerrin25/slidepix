@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseDeckText, renderDeckDocument } from "../packages/core/dist/index.js";
+import { parseDeckText, renderDeckDocument, slideSize } from "../packages/core/dist/index.js";
 import { resolveMediaPath } from "../packages/core/dist/assets.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -31,27 +31,34 @@ await renderHtml(browser, renderDeckDocument(parsed.deck, asset, { mode: "print"
   pdf: resolve(output, "deck.pdf")
 });
 const visibleSlides = parsed.deck.slides.filter((slide) => !slide.hidden);
+const pageOf = (slide) => slideSize(parsed.deck.size, slide.orientation ?? "landscape");
 const contactColumns = 2;
 const contactRows = Math.max(1, Math.ceil(visibleSlides.length / contactColumns));
 const contactGap = 32;
 const contactPad = 32;
+let contactHeight = contactPad * 2 + contactGap * Math.max(0, contactRows - 1);
+for (let row = 0; row < contactRows; row += 1) {
+  const rowSlides = visibleSlides.slice(row * contactColumns, (row + 1) * contactColumns);
+  contactHeight += rowSlides.length ? Math.max(...rowSlides.map((slide) => pageOf(slide).height)) : parsed.deck.size.height;
+}
 await renderHtml(browser, renderDeckDocument(parsed.deck, asset, { mode: "contact", columns: contactColumns }), {
   screenshot: resolve(output, "contact.png"),
   width: parsed.deck.size.width * contactColumns + contactGap * (contactColumns - 1) + contactPad * 2,
-  height: parsed.deck.size.height * contactRows + contactGap * (contactRows - 1) + contactPad * 2
+  height: contactHeight
 });
 for (const [index, slide] of visibleSlides.entries()) {
   const slidePath = resolve(output, "slides", `slide-${String(index + 1).padStart(2, "0")}.png`);
+  const page = pageOf(slide);
   await renderHtml(browser, renderDeckDocument(parsed.deck, asset, { mode: "frame", selectedSlideIds: [slide.id] }), {
     screenshot: slidePath,
-    width: parsed.deck.size.width,
-    height: parsed.deck.size.height
+    width: page.width,
+    height: page.height
   });
   if (index === Math.min(1, visibleSlides.length - 1)) {
     await renderHtml(browser, renderDeckDocument(parsed.deck, asset, { mode: "frame", selectedSlideIds: [slide.id] }), {
       screenshot: resolve(output, "single-slide.png"),
-      width: parsed.deck.size.width,
-      height: parsed.deck.size.height
+      width: page.width,
+      height: page.height
     });
   }
 }
