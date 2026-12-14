@@ -55,6 +55,9 @@ import {
 import { SlideView, type ChromeBox, type ChromeKind } from "./SlideView";
 import { clamp, cropBoxByEdges, localPointerDelta, panCrop, type CropBox } from "./geometry";
 import { applyAlign, applyDistribute, type AlignAction, type AlignRelativeTo, type DistributeAction } from "./align";
+import { RepeatControl, TemplateMenu } from "./insert-ui";
+import { applyRepeat, planRepeat, type RepeatGrid } from "./repeat";
+import { applySlideTemplate } from "./templates";
 import { coveredBySelectedGroup, keepsCurrentSelection } from "./selection";
 import { peerBoxes, resizeEdges, snapMove, snapResize, snapThreshold, type SnapGuide } from "./snap";
 import { railDropIndex } from "./rail";
@@ -103,6 +106,7 @@ export default function App() {
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [batchShapeEdit, setBatchShapeEdit] = useState(false);
+  const [repeatGhost, setRepeatGhost] = useState<RepeatGrid>();
   const [selectionHighlight, setSelectionHighlight] = useState<SelectionHighlight>("dim-and-blink");
   const [bibliographySource, setBibliographySource] = useState("");
   const inlineTextEditor = useRef<InlineTextEditorHandle>(null);
@@ -563,6 +567,51 @@ export default function App() {
       if (batchShapeEdit) for (const start of dragOrigins.current) syncNamedShapes(draft, slide.id, start.id);
     });
   };
+  const repeatMembers = selectedElements.length ? collectMembers(activeElements, selectedElements.map((item) => item.id)) : [];
+  const repeatBox = repeatMembers.length ? unionBox(repeatMembers) : undefined;
+  const repeatTileCount = repeatBox ? topLevelIds(activeElements, selectedElements.map((item) => item.id)).length : 0;
+  const insertTemplate = (templateId: string) => {
+    let applied: ReturnType<typeof applySlideTemplate> | undefined;
+    store.mutate((draft) => { applied = applySlideTemplate(draft, slide.id, templateId); });
+    if (!applied || "error" in applied) {
+      if (applied && "error" in applied) showError(applied.error);
+      return;
+    }
+    const placed = applied;
+    flushSync(() => {
+      store.selectSlide(placed.slideId);
+      if (placed.slotId) store.selectElement(`slot:${placed.slotId}`);
+      setInspectorCollapsed(false);
+      setTab("properties");
+    });
+    document.querySelector<HTMLTextAreaElement>("[data-slot-text]")?.select();
+  };
+  const repeatSelection = (spec: Parameters<typeof planRepeat>[2]) => {
+    const ids = selectedElements.map((item) => item.id);
+    const plan = planRepeat(activeElements, ids, spec);
+    if ("error" in plan) {
+      showError(plan.error);
+      return false;
+    }
+    if (!plan.scaled && plan.copyCount === 0) return true;
+    let added: string[] = [];
+    let failure: string | undefined;
+    store.mutate((draft) => {
+      const result = applyRepeat(hostElements(draft, slide.id), ids, spec);
+      if ("error" in result) failure = result.error;
+      else added = result.addedIds;
+    });
+    if (failure) {
+      showError(failure);
+      return false;
+    }
+    const select = [...topLevelIds(activeElements, ids), ...added];
+    if (select[0]) {
+      store.selectElement(select[0]);
+      for (const id of select.slice(1)) store.selectElement(id, true);
+    }
+    return true;
+  };
 
   return (
     <div className={`app${railCollapsed ? " rail-collapsed" : ""}${inspectorCollapsed ? " inspector-collapsed" : ""}${liveOn ? " live-on" : ""}`} onCopy={(event) => copyElement(event)} onCut={(event) => copyElement(event, true)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
@@ -681,6 +730,12 @@ export default function App() {
           copies.slice(1).forEach((item) => store.selectElement(item.id, true));
         }}
         deleteSelected={() => deleteElements(slide.id, selectedElements.map((item) => item.id), store.mutate, store.selectElement)}
+        insertTemplate={insertTemplate}
+        templateLocked={Boolean(designTarget)}
+        templateBlank={slide.elements.length === 0 && !slide.layout}
+        repeatTarget={repeatBox ? { ...repeatBox, pageWidth: deck.size.width, pageHeight: deck.size.height, tileCount: repeatTileCount } : undefined}
+        onRepeatGhosts={setRepeatGhost}
+        onRepeat={repeatSelection}
         manimLocked={guest}
         sharing={collaboration.status === "hosting"}
       />
@@ -726,6 +781,26 @@ export default function App() {
                   store.selectElement(id, additive);
                 }}
                 onEditText={(id) => beginTextEditing(id)}
+                onEditSlot={(id, kind) => {
+                  if (kind === "image") {
+                    pendingSlot.current = id;
+                    store.selectElement(`slot:${id}`);
+                    setInspectorCollapsed(false);
+                    setTab("properties");
+                    requestMedia("image");
+                    return;
+                  }
+                  if (kind !== "text") {
+                    store.selectElement(`slot:${id}`);
+                    return;
+                  }
+                  flushSync(() => {
+                    store.selectElement(`slot:${id}`);
+                    setInspectorCollapsed(false);
+                    setTab("properties");
+                  });
+                  document.querySelector<HTMLTextAreaElement>("[data-slot-text]")?.select();
+                }}
                 onEditImage={setCroppingId}
                 onEditComponent={(componentId) => store.setDesignTarget({ kind: "component", id: componentId })}
                 onEditChart={(id) => { setChartSheetId(id); setChartFocus(undefined); }}
@@ -752,6 +827,10 @@ export default function App() {
                   });
                 }}
               />
+              {repeatGhost && <div className="repeat-overlay" aria-hidden="true">
+                <div className="repeat-frame" style={{ left: repeatGhost.frame.x, top: repeatGhost.frame.y, width: repeatGhost.frame.width, height: repeatGhost.frame.height }} />
+                {repeatGhost.cells.map((cell, index) => <div key={`${cell.x}-${cell.y}-${index}`} className={`repeat-ghost${index === 0 ? " origin" : ""}`} style={{ left: cell.x, top: cell.y, width: cell.width, height: cell.height }} />)}
+              </div>}
               {dragTarget && (groupMove || target) && !cropping && editingTextId !== dragTarget.id && (
                 <Moveable
                   ref={moveableRef}
@@ -929,7 +1008,7 @@ export default function App() {
   );
 }
 
-function Toolbar({ slide, element, selectedElements, addText, addShape, addVector, addChart, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, manimLocked, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection }: {
+function Toolbar({ slide, element, selectedElements, addText, addShape, addVector, addChart, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection }: {
   slide: Slide;
   element?: SlideElement;
   selectedElements: SlideElement[];
@@ -958,6 +1037,12 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
   distribute(action: DistributeAction): void;
   duplicateElement(): void;
   deleteSelected(): void;
+  insertTemplate(id: string): void;
+  templateLocked: boolean;
+  templateBlank: boolean;
+  repeatTarget?: { x: number; y: number; width: number; height: number; pageWidth: number; pageHeight: number; tileCount: number };
+  onRepeatGhosts(grid: RepeatGrid | undefined): void;
+  onRepeat(spec: Parameters<typeof planRepeat>[2]): boolean;
   manimLocked: boolean;
   sharing: boolean;
   components: { id: string; name: string }[];
@@ -1066,6 +1151,7 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
         <RibbonButton icon="file-media" label="Image" onClick={chooseImage} />
         <RibbonButton icon="device-camera-video" label="Video" onClick={chooseVideo} />
         <RibbonButton icon="table" label="Table" onClick={addTable} />
+        <TemplateMenu disabled={templateLocked} blankSlide={templateBlank} onPick={insertTemplate} />
         <RibbonMenu icon="symbol-structure" label="Shape" items={[
           { icon: "symbol-structure", label: "Rectangle", onClick: () => addShape("rectangle") },
           { icon: "circle-large-outline", label: "Circle", onClick: () => addShape("ellipse") },
@@ -1123,6 +1209,7 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
       {selectedElements.length > 0 && <AlignControls count={selectedElements.length} unlocked={selectedElements.filter((item) => !item.locked).length} align={align} distribute={distribute} />}
       {element && <div className="context-arrange">
         <ContextIcon icon="copy" label="Duplicate" onClick={duplicateElement} />
+        {repeatTarget && <RepeatControl x={repeatTarget.x} y={repeatTarget.y} width={repeatTarget.width} height={repeatTarget.height} pageWidth={repeatTarget.pageWidth} pageHeight={repeatTarget.pageHeight} tileCount={repeatTarget.tileCount} onGhosts={onRepeatGhosts} onApply={onRepeat} />}
         {selectedElements.length > 1 && <ContextIcon icon="group-by-ref-type" label="Group" onClick={groupSelection} />}
         {element?.type === "group" && <ContextIcon icon="ungroup-by-ref-type" label="Ungroup" onClick={ungroupSelection} />}
         <ContextIcon icon="arrow-up" label="Bring forward" onClick={() => updateElement((target) => { target.z += 1; })} />
@@ -2421,7 +2508,7 @@ function SlotFields({ slide, element, mutate, preview, scheduleCommit, commit, c
   if (element.type === "text") {
     return <>
       <p className="panel-help">{element.placeholder?.prompt || "This text comes from the layout until you replace it on this slide."}</p>
-      <label>Text<textarea value={slot?.markdown ?? element.markdown} onChange={(event) => { preview((draft) => { const target = draft.slides.find((item) => item.id === slide.id); if (target) target.slots[element.id] = { ...target.slots[element.id], markdown: event.target.value }; }); scheduleCommit(); }} onBlur={commit} /></label>
+      <label>Text<textarea data-slot-text placeholder={element.placeholder?.prompt || "Edit text"} value={slot?.markdown ?? element.markdown} onChange={(event) => { preview((draft) => { const target = draft.slides.find((item) => item.id === slide.id); if (target) target.slots[element.id] = { ...target.slots[element.id], markdown: event.target.value }; }); scheduleCommit(); }} onBlur={commit} /></label>
     </>;
   }
   if (element.type === "image") {
@@ -2463,7 +2550,7 @@ function LayoutFields({ deck, slide, mutate, setDesignTarget }: { deck: Deck; sl
       if (event.target.value) target.layout = event.target.value;
       else delete target.layout;
     })}><option value="">None</option>{Object.entries(deck.layouts).map(([id, layout]) => <option key={id} value={id}>{layout.name}</option>)}</select></label>
-    <p className="panel-help">A layout paints behind this slide. Text and image placeholders can be filled per slide.</p>
+    <p className="panel-help">A layout paints behind this slide. Text and image placeholders can be filled per slide. Insert → Template adds a ready-made layout.</p>
     <button className="edit-text-button" onClick={() => mutate((draft) => {
       const source = draft.slides.find((item) => item.id === slide.id);
       if (!source) return;
