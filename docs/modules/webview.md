@@ -135,7 +135,8 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   empty slide receives that layout; a slide that already has objects gets a
   new slide after it. Choosing the same template again reuses the layout of
   that name, so a later layout edit is shared, while each slide fills its own
-  placeholders. **Group** wraps the selection; groups can contain groups.
+  placeholders. A portrait slide uses a separate layout built for the swapped
+  page. **Group** wraps the selection; groups can contain groups.
   **Repeat**, beside Duplicate, lays the selection out in columns and rows.
   **Keep size** uses the selection’s box plus a gap and grows the grid.
   **Fit in a frame** takes a frame size, an optional inner padding, and the
@@ -216,6 +217,12 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   the deck-wide box, so every slide uses the new place.
   Header, Footer, and Pagination start collapsed; the heading arrow opens them.
   **Hide pagination on this slide** suppresses the number and the bar.
+  Slide properties include **Format**: Landscape or Portrait. Portrait swaps
+  the page. Objects keep their coordinates. Header, footer, page numbers, and
+  the progress bar follow the page edges and stay non-interactive there, because
+  their stored boxes remain in deck coordinates. A new blank slide copies the
+  orientation of the selected slide, or of the slide above an insertion gap.
+  A template applied on a portrait slide builds its layout at that page size.
   Text renders past its box; the slide still clips at the page edge.
 - **Element name** is the morph link. The same name on both slides morphs
   that object. A blank name, or the same name twice on one slide, does not.

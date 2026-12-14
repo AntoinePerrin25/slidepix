@@ -7,12 +7,14 @@ import {
   chartMarkup,
   citedEntries,
   expandCitationMarkers,
+  fitChromeBox,
   formatPageLabel,
   isPlaceholderImage,
   morphMatchToken,
   paintLayoutElements,
   parseBibliography,
   parsePresentationMarkdown,
+  slideSize,
   syncVectors,
   vectorMarkup,
   vectorsForPaint,
@@ -52,6 +54,7 @@ interface BuildContext {
   nativeObjectCount: number;
   mathSequence: number;
   citations: readonly Citation[];
+  page: { width: number; height: number; mixed: boolean };
 }
 
 export async function buildPptxExport(
@@ -65,9 +68,11 @@ export async function buildPptxExport(
   await validateMedia(deck, deckPath, allowedLinkedRoots);
 
   const citations = citedEntries(deck.slides, parseBibliography(await readDeckBibliography(deckPath, deck.bibliography, allowedLinkedRoots)));
-  const context: BuildContext = { deck, deckPath, allowedLinkedRoots, warnings: [], nativeObjectCount: 0, mathSequence: 0, citations };
+  const page = presentationPage(deck, visibleSlides);
+  const context: BuildContext = { deck, deckPath, allowedLinkedRoots, warnings: [], nativeObjectCount: 0, mathSequence: 0, citations, page };
+  if (page.mixed) addPptxWarning(context.warnings, "mixed-page-size", "PowerPoint uses one page size. This deck mixes landscape and portrait slides, so the file keeps the deck page and leaves out anything outside it.");
   addFontWarnings(context);
-  const pptx = createPresentation(deck);
+  const pptx = createPresentation(deck, page);
   const patches: PptxSlidePatch[] = [];
 
   for (let visibleIndex = 0; visibleIndex < visibleSlides.length; visibleIndex += 1) {
@@ -81,8 +86,8 @@ export async function buildPptxExport(
         path: resolveMediaPath(deckPath, backgroundImage.src, backgroundImage.storage, allowedLinkedRoots),
         x: 0,
         y: 0,
-        w: inches(deck.size.width),
-        h: inches(deck.size.height)
+        w: inches(context.page.width),
+        h: inches(context.page.height)
       });
     }
     if (sourceSlide.notes) slide.addNotes(sourceSlide.notes);
@@ -112,9 +117,23 @@ export async function buildPptxExport(
   return { slideCount: visibleSlides.length, nativeObjectCount: context.nativeObjectCount, warnings: context.warnings };
 }
 
-function createPresentation(deck: Deck): PptxGenJS {
+function presentationPage(deck: Deck, slides: readonly Slide[]): { width: number; height: number; mixed: boolean } {
+  const sizes = slides.map((slide) => slideSize(deck.size, slide.orientation));
+  const first = sizes[0] ?? { width: deck.size.width, height: deck.size.height };
+  const mixed = sizes.some((size) => size.width !== first.width || size.height !== first.height);
+  if (mixed) return { width: deck.size.width, height: deck.size.height, mixed: true };
+  return { width: first.width, height: first.height, mixed: false };
+}
+
+function placedChrome<T extends { x: number; y: number; width: number; height: number }>(box: T, slide: Slide, context: BuildContext): T {
+  const slidePage = slideSize(context.deck.size, slide.orientation);
+  if (slidePage.width !== context.page.width || slidePage.height !== context.page.height) return box;
+  return fitChromeBox(box, context.deck.size, slidePage);
+}
+
+function createPresentation(deck: Deck, page: { width: number; height: number }): PptxGenJS {
   const pptx = new PptxGenJS();
-  pptx.defineLayout({ name: "SLIDEPIX", width: inches(deck.size.width), height: inches(deck.size.height) });
+  pptx.defineLayout({ name: "SLIDEPIX", width: inches(page.width), height: inches(page.height) });
   pptx.layout = "SLIDEPIX";
   pptx.author = deck.metadata.author;
   pptx.title = deck.metadata.title;
@@ -370,16 +389,17 @@ async function addVideo(slide: PptxGenJS.Slide, element: VideoElement, name: str
 }
 
 function addPageNumber(slide: PptxGenJS.Slide, deck: Deck, sourceSlide: Slide, visibleIndex: number, total: number, context: BuildContext): void {
-  if (deck.header.enabled && deck.header.text) addChromeText(slide, deck.header, deck.header.text, "SlidePix header", sourceSlide, context);
-  if (deck.footer.enabled && deck.footer.text) addChromeText(slide, deck.footer, deck.footer.text, "SlidePix footer", sourceSlide, context);
+  if (deck.header.enabled && deck.header.text) addChromeText(slide, placedChrome(deck.header, sourceSlide, context), deck.header.text, "SlidePix header", sourceSlide, context);
+  if (deck.footer.enabled && deck.footer.text) addChromeText(slide, placedChrome(deck.footer, sourceSlide, context), deck.footer.text, "SlidePix footer", sourceSlide, context);
   if (sourceSlide.hidePageNumber || !deck.pageNumbers.enabled) return;
-  const page = deck.pageNumbers;
+  const page = placedChrome(deck.pageNumbers, sourceSlide, context);
   addChromeText(slide, page, formatPageLabel(page.format, visibleIndex, total), `SlidePix page number ${visibleIndex + 1}`, sourceSlide, context);
   if (!page.progress.enabled || page.progress.thickness <= 0 || page.progress.width <= 0) return;
   const paint = pptxColor(page.progress.color, 1, context.warnings, sourceSlide.id);
   const ratio = Math.min(1, Math.max(0, (visibleIndex + 1) / Math.max(1, total)));
+  const bar = placedChrome({ x: page.progress.x, y: page.progress.y, width: page.progress.width, height: page.progress.thickness }, sourceSlide, context);
   slide.addShape("rect", {
-    x: inches(page.progress.x), y: inches(page.progress.y), w: inches(page.progress.width * ratio), h: inches(page.progress.thickness),
+    x: inches(bar.x), y: inches(bar.y), w: inches(bar.width * ratio), h: inches(bar.height),
     fill: { color: paint.color, transparency: paint.transparency }, line: { type: "none" }, objectName: "SlidePix progress"
   });
   context.nativeObjectCount += 1;
@@ -401,12 +421,14 @@ function addBibliography(slide: PptxGenJS.Slide, deck: Deck, sourceSlide: Slide,
   const body = bibliographyBody(context.citations, bibliography.format, bibliography.indent, Boolean(bibliography.file.trim() || bibliography.source.trim()));
   const paint = pptxColor(deck.theme.foreground, 1, context.warnings, sourceSlide.id);
   const shared = { margin: 0, align: "left" as const, valign: "top" as const, fontFace: fontFace(deck.theme.fontFamily), color: paint.color, transparency: paint.transparency };
+  const title = placedChrome(bibliography.titleBox, sourceSlide, context);
+  const list = placedChrome(bibliography.listBox, sourceSlide, context);
   slide.addText(bibliography.title || "Bibliography", {
-    x: inches(bibliography.titleBox.x), y: inches(bibliography.titleBox.y), w: inches(bibliography.titleBox.width), h: inches(bibliography.titleBox.height),
+    x: inches(title.x), y: inches(title.y), w: inches(title.width), h: inches(title.height),
     ...shared, fontSize: points(48), bold: true, objectName: "SlidePix bibliography"
   });
   slide.addText(body, {
-    x: inches(bibliography.listBox.x), y: inches(bibliography.listBox.y), w: inches(bibliography.listBox.width), h: inches(bibliography.listBox.height),
+    x: inches(list.x), y: inches(list.y), w: inches(list.width), h: inches(list.height),
     ...shared, fontSize: points(28), objectName: "SlidePix citations"
   });
   context.nativeObjectCount += 2;

@@ -5,6 +5,7 @@ export const codemodeCatalog = {
     x: "right",
     y: "down",
     defaultSize: { width: 1920, height: 1080 },
+    orientation: "landscape keeps deck.size. portrait swaps that slide's width and height. Objects keep their coordinates.",
     margin: 96
   },
   citations: {
@@ -16,10 +17,10 @@ export const codemodeCatalog = {
   morph: "Set the same unique element name on both slides. A blank name does not morph. The same name twice on one slide does not morph. A name repeated on a later slide, including a small kicker, links those objects.",
   operations: [
     { name: "deck", signature: "slidepix.deck()", returns: "title, size, theme, counts" },
-    { name: "slides", signature: "slidepix.slides()", returns: "id, 1-based index, title, hidden, element count" },
+    { name: "slides", signature: "slidepix.slides()", returns: "id, 1-based index, title, hidden, orientation, element count" },
     { name: "slide", signature: "slidepix.slide(ref)", returns: "slide fields and a compact element list" },
-    { name: "addSlide", signature: "slidepix.addSlide({ title, after, notes, bibliography, transition })", returns: "id and 1-based index" },
-    { name: "updateSlide", signature: "slidepix.updateSlide(ref, patch)", patch: ["title", "notes", "hidden", "bibliography", "hidePageNumber", "background", "backgroundImage", "transition"] },
+    { name: "addSlide", signature: "slidepix.addSlide({ title, after, notes, bibliography, orientation, transition })", returns: "id and 1-based index" },
+    { name: "updateSlide", signature: "slidepix.updateSlide(ref, patch)", patch: ["title", "notes", "hidden", "bibliography", "hidePageNumber", "orientation", "background", "backgroundImage", "transition"] },
     { name: "removeSlide", signature: "slidepix.removeSlide(ref)", note: "the last slide cannot be removed" },
     { name: "addElement", signature: "slidepix.addElement(ref, input)", note: "input.type is required; omitted geometry and style fields receive defaults" },
     { name: "updateElement", signature: "slidepix.updateElement(ref, elementId, patch)", note: "nested style, crop, border, shadow, and playback objects merge" },

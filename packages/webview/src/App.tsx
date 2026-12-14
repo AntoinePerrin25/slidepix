@@ -31,6 +31,7 @@ import {
   unionBox,
   elementSchema,
   fitAspectBoxInSlide,
+  slideSize,
   fitLockedAspectBox,
   heightForLockedAspect,
   renderMarkdown,
@@ -135,6 +136,9 @@ export default function App() {
   const citations = useMemo(() => deck ? citedEntries(deck.slides, parseBibliography(bibliographySource)) : [], [deck, bibliographySource]);
   const slide = deck?.slides.find((item) => item.id === store.selectedSlideId) ?? deck?.slides[0];
   const designTarget = deck && store.designTarget && ((store.designTarget.kind === "layout" && deck.layouts[store.designTarget.id]) || (store.designTarget.kind === "component" && deck.components[store.designTarget.id])) ? store.designTarget : undefined;
+  const page = deck
+    ? slideSize(deck.size, designTarget?.kind === "component" ? "landscape" : (slide?.orientation ?? "landscape"))
+    : { width: 1920, height: 1080 };
   const activeElements = !deck || !slide ? [] : designTarget?.kind === "layout" ? deck.layouts[designTarget.id]!.elements : designTarget?.kind === "component" ? deck.components[designTarget.id]!.elements : slide.elements;
   const selectedElements = activeElements.filter((item) => store.selectedElementIds.includes(item.id));
   const selected = selectedElements.find((item) => item.id === store.selectedElementId) ?? selectedElements[0];
@@ -254,7 +258,7 @@ export default function App() {
   if (!deck || !slide) return <div className="loading">Opening SlidePix…</div>;
   const editorSlide: Slide = !designTarget ? slide : designTarget.kind === "layout"
     ? { ...slide, elements: deck.layouts[designTarget.id]!.elements, background: deck.layouts[designTarget.id]!.background ?? slide.background, backgroundImage: deck.layouts[designTarget.id]!.backgroundImage, layout: undefined }
-    : { ...slide, elements: deck.components[designTarget.id]!.elements, background: deck.theme.background, backgroundImage: undefined, layout: undefined };
+    : { ...slide, orientation: "landscape" as const, elements: deck.components[designTarget.id]!.elements, background: deck.theme.background, backgroundImage: undefined, layout: undefined };
   const slotElement = slotId ? deck.layouts[slide.layout ?? ""]?.elements.find((item) => item.id === slotId) : undefined;
 
   const assetUrl = (reference: string, storage: MediaStorage) => {
@@ -419,15 +423,15 @@ export default function App() {
     style: { fontFamily: deck.theme.fontFamily, fontSize: 30, fontWeight: 400, color: deck.theme.foreground, headerFill: "#e0e7ff", cellFill: "#ffffff", borderColor: "#94a3b8", borderWidth: 2, textAlign: "left", verticalAlign: "middle", padding: 10 }
   }));
   const addManim = (output: "image" | "video") => {
-    const width = deck.size.width / 2;
+    const width = page.width / 2;
     const height = width * 9 / 16;
     const common = baseElement(activeElements.length, "manim");
     store.mutate((draft) => {
       hostElements(draft, slide.id).push({
         ...common,
         type: "manim",
-        x: (deck.size.width - width) / 2,
-        y: (deck.size.height - height) / 2,
+        x: (page.width - width) / 2,
+        y: (page.height - height) / 2,
         width,
         height,
         output,
@@ -536,7 +540,7 @@ export default function App() {
       ? snapMove(
         { x: left, y: top, width: dragTarget.width, height: dragTarget.height },
         snapPeers.current,
-        deck.size,
+        page,
         snapThreshold(store.zoom),
       )
       : { x: left, y: top, guides: [] as SnapGuide[] };
@@ -708,7 +712,7 @@ export default function App() {
         formatText={applyTextFormat}
         selectedElements={selectedElements}
         align={(action, relativeTo) => {
-          const next = applyAlign(selectedElements, action, relativeTo, deck.size);
+          const next = applyAlign(selectedElements, action, relativeTo, page);
           flushSync(() => {
             store.mutate((draft) => moveAligned(hostElements(draft, slide.id), next));
           });
@@ -733,7 +737,7 @@ export default function App() {
         insertTemplate={insertTemplate}
         templateLocked={Boolean(designTarget)}
         templateBlank={slide.elements.length === 0 && !slide.layout}
-        repeatTarget={repeatBox ? { ...repeatBox, pageWidth: deck.size.width, pageHeight: deck.size.height, tileCount: repeatTileCount } : undefined}
+        repeatTarget={repeatBox ? { ...repeatBox, pageWidth: page.width, pageHeight: page.height, tileCount: repeatTileCount } : undefined}
         onRepeatGhosts={setRepeatGhost}
         onRepeat={repeatSelection}
         manimLocked={guest}
@@ -753,10 +757,10 @@ export default function App() {
           event.preventDefault();
           store.setZoom(store.zoom * Math.exp(-event.deltaY * 0.002));
         }}>
-          <div className="canvas-frame" style={{ width: deck.size.width * store.zoom, height: deck.size.height * store.zoom }}>
+          <div className="canvas-frame" style={{ width: page.width * store.zoom, height: page.height * store.zoom }}>
             <div
               className="canvas-scale"
-              style={{ width: deck.size.width, height: deck.size.height, zoom: store.zoom }}
+              style={{ width: page.width, height: page.height, zoom: store.zoom }}
             >
               {designTarget && <div className="design-banner"><span>Editing {designTarget.kind === "layout" ? `layout “${deck.layouts[designTarget.id]?.name ?? ""}”` : `component “${deck.components[designTarget.id]?.name ?? ""}”`}. Changes apply everywhere it is used.</span><button type="button" onClick={() => store.setDesignTarget(undefined)}>Done</button></div>}
               <SlideView citations={citations}
@@ -897,7 +901,7 @@ export default function App() {
                       ? snapResize(
                         { x: drag.left, y: drag.top, width, height },
                         snapPeers.current,
-                        deck.size,
+                        page,
                         snapThreshold(store.zoom),
                         edges,
                         snapHold.current,
@@ -998,11 +1002,14 @@ export default function App() {
       {store.mergeState && <MergeConflictDialog conflict={store.mergeState.conflicts[0]} resolve={store.resolveMergeConflict} useLatest={store.useLatestDeck} />}
       <ToastStack />
       <div id="hidden-export-container" aria-hidden="true" style={{ position: "fixed", left: -10000, top: 0, zIndex: -1, pointerEvents: "none" }}>
-        {deck.slides.map((s) => (
-          <div key={s.id} id={`export-slide-${s.id}`} style={{ width: deck.size.width, height: deck.size.height, overflow: "hidden", position: "relative", flexShrink: 0 }}>
-            <SlideView deck={deck} slide={s} citations={citations} resolveAsset={assetUrl} />
-          </div>
-        ))}
+        {deck.slides.map((s) => {
+          const exportPage = slideSize(deck.size, s.orientation);
+          return (
+            <div key={s.id} id={`export-slide-${s.id}`} style={{ width: exportPage.width, height: exportPage.height, overflow: "hidden", position: "relative", flexShrink: 0 }}>
+              <SlideView deck={deck} slide={s} citations={citations} resolveAsset={assetUrl} />
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -1083,7 +1090,8 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
         const restoreVideos = await inlineVideos(node);
         const restoreImages = await inlineImages(node);
         try {
-          const dataUrl = await captureSlidePng(node, deck.size.width, deck.size.height);
+          const pngPage = slideSize(deck.size, slide.orientation);
+          const dataUrl = await captureSlidePng(node, pngPage.width, pngPage.height);
           postMessage({ type: "saveExport", format: "png", data: dataUrl });
         } finally { restoreImages(); restoreVideos(); }
       } else if (command === "exportPdf") {
@@ -1091,18 +1099,19 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
         if (!deck) throw new Error("No deck");
         const visibleSlides = deck.slides.filter(s => !s.hidden);
         if (visibleSlides.length === 0) throw new Error("No visible slides to export");
-        const wPt = deck.size.width * 0.75;
-        const hPt = deck.size.height * 0.75;
-        const orientation = deck.size.width >= deck.size.height ? "landscape" : "portrait";
-        const pdf = new jsPDF({ orientation, unit: "pt", format: [wPt, hPt], compress: true });
+        const firstPage = slideSize(deck.size, visibleSlides[0]!.orientation);
+        const pdf = new jsPDF({ orientation: firstPage.width >= firstPage.height ? "landscape" : "portrait", unit: "pt", format: [firstPage.width * 0.75, firstPage.height * 0.75], compress: true });
         for (const [i, s] of visibleSlides.entries()) {
           const node = document.getElementById(`export-slide-${s.id}`);
           if (!node) throw new Error(`DOM node not found for slide ${i + 1}. Try re-opening the editor.`);
           const restoreVideos = await inlineVideos(node);
           const restoreImages = await inlineImages(node);
           try {
-            const dataUrl = await captureSlidePng(node, deck.size.width, deck.size.height);
-            if (i > 0) pdf.addPage([wPt, hPt], orientation);
+            const pdfPage = slideSize(deck.size, s.orientation);
+            const wPt = pdfPage.width * 0.75;
+            const hPt = pdfPage.height * 0.75;
+            const dataUrl = await captureSlidePng(node, pdfPage.width, pdfPage.height);
+            if (i > 0) pdf.addPage([wPt, hPt], pdfPage.width >= pdfPage.height ? "landscape" : "portrait");
             pdf.addImage(dataUrl, "PNG", 0, 0, wPt, hPt, undefined, "FAST");
           } finally { restoreImages(); restoreVideos(); }
         }
@@ -1303,7 +1312,10 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
   const addSlide = (index?: number) => {
     const id = crypto.randomUUID();
     mutate((draft) => {
-      const slide = { id, title: `Slide ${draft.slides.length + 1}`, notes: "", hidden: false, bibliography: false, hidePageNumber: false, transition: { type: "none" as const, durationMs: 500, easing: "ease-in-out" }, timeline: [], slots: {}, elements: [] };
+      const source = index === undefined
+        ? draft.slides.find((item) => item.id === selectedId) ?? draft.slides.at(-1)
+        : draft.slides[Math.max(0, index - 1)] ?? draft.slides[index];
+      const slide = { id, title: `Slide ${draft.slides.length + 1}`, notes: "", hidden: false, bibliography: false, hidePageNumber: false, orientation: source?.orientation ?? "landscape" as const, transition: { type: "none" as const, durationMs: 500, easing: "ease-in-out" }, timeline: [], slots: {}, elements: [] };
       if (index === undefined) draft.slides.push(slide);
       else draft.slides.splice(index, 0, slide);
     });
@@ -1363,12 +1375,15 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
       </button>
     </div>
     <div className="rail-scroll" ref={listRef}>
-      {deck.slides.map((slide, index) => <div key={slide.id} className={`rail-entry${drag?.id === slide.id ? " dragging" : ""}${marker === index ? " drop-before" : ""}${marker === deck.slides.length && index === deck.slides.length - 1 ? " drop-after" : ""}`} style={drag?.id === slide.id ? { transform: `translateY(${drag.dy}px)` } : undefined}>
+      {deck.slides.map((slide, index) => {
+        const thumbPage = slideSize(deck.size, slide.orientation);
+        const thumbScale = Math.min(192 / thumbPage.width, 108 / thumbPage.height);
+        return <div key={slide.id} className={`rail-entry${drag?.id === slide.id ? " dragging" : ""}${marker === index ? " drop-before" : ""}${marker === deck.slides.length && index === deck.slides.length - 1 ? " drop-after" : ""}`} style={drag?.id === slide.id ? { transform: `translateY(${drag.dy}px)` } : undefined}>
         {index > 0 && <div className="transition-row"><button type="button" className="insert-slide" title="Insert blank slide here" aria-label="Insert blank slide here" onClick={() => addSlide(index)}><span className="codicon codicon-add" /></button><button className={`transition-gap ${transitionSlideId === slide.id ? "active" : ""} ${slide.transition.type !== "none" ? "has-transition" : ""}`} title="Edit incoming transition" onClick={() => setTransitionSlideId((current) => current === slide.id ? undefined : slide.id)}><span className="codicon codicon-arrow-swap" /> <span>{slide.transition.type === "none" ? "Add transition" : transitionLabel(slide.transition.type)}</span></button></div>}
         {index > 0 && transitionSlideId === slide.id && <TransitionEditor transition={slide.transition} update={(patch) => mutate((draft) => Object.assign(draft.slides[index]!.transition, patch))} applyAll={() => mutate((draft) => { const transition = { ...draft.slides[index]!.transition }; for (const item of draft.slides) item.transition = { ...transition }; })} close={() => setTransitionSlideId(undefined)} />}
         <button className={`thumbnail ${selectedId === slide.id ? "active" : ""}`} title="Drag up or down to reorder" onPointerDown={(event) => beginDrag(event, index, slide.id)} onPointerMove={moveDrag} onPointerUp={finishDrag} onPointerCancel={() => { dragGesture.current = undefined; setDrag(undefined); }} onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } select(slide.id); }}>
           <span className="slide-index">{index + 1}</span>
-          <div className="thumb-clip" style={{ width: 192, height: 108 }}><SlideView deck={deck} slide={slide} citations={citations} scale={0.1} resolveAsset={resolveAsset} /></div>
+          <div className="thumb-clip" style={{ width: thumbPage.width * thumbScale, height: thumbPage.height * thumbScale }}><SlideView deck={deck} slide={slide} citations={citations} scale={thumbScale} resolveAsset={resolveAsset} /></div>
           <span className="slide-title">{slide.title}{slide.hidden ? " (hidden)" : ""}</span>
           {(peerColors.get(slide.id) ?? []).length > 0 && <span className="live-dots">{(peerColors.get(slide.id) ?? []).map((color, dot) => <i key={`${color}-${dot}`} style={{ background: color }} />)}</span>}
         </button>
@@ -1377,7 +1392,8 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
           <IconButton icon={slide.hidden ? "eye-closed" : "eye"} label={slide.hidden ? "Show slide" : "Hide slide"} pressed={slide.hidden} onClick={() => mutate((draft) => { draft.slides[index]!.hidden = !draft.slides[index]!.hidden; })} />
           <IconButton icon="trash" label="Delete" disabled={deck.slides.length === 1} onClick={() => mutate((draft) => draft.slides.splice(index, 1))} />
         </div>
-      </div>)}
+      </div>;
+      })}
       <button className="add-slide-tile" onClick={() => addSlide()}><span className="codicon codicon-add" /><span>Add slide</span></button>
     </div>
   </aside>;
@@ -1689,6 +1705,7 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
   collapsed: boolean; onToggleCollapse(): void; tab: Tab; setTab(tab: Tab): void; deck: Deck; slide: Slide; element?: SlideElement; layers: SlideElement[]; slotElement?: SlideElement; designTarget?: { kind: "layout" | "component"; id: string }; setDesignTarget(target?: { kind: "layout" | "component"; id: string }): void; citations: readonly Citation[]; cropping: boolean; batchShapeEdit: boolean; setBatchShapeEdit(enabled: boolean): void; assetUrl(reference: string, storage: MediaStorage): string; mutate(fn: (deck: Deck) => void): void; preview(fn: (deck: Deck) => void): void; scheduleCommit(): void; commit(): void; selectElement(id?: string, additive?: boolean): void; editText(id: string): void; editImage(id: string): void; editChart(id: string): void; relinkMedia(kind: "image" | "video", id: string): void; chooseBackgroundImage(): void; chooseSlotImage(id: string): void;
 }) {
   const selectedIds = useDeckStore((state) => state.selectedElementIds);
+  const page = slideSize(deck.size, designTarget?.kind === "component" ? "landscape" : slide.orientation);
   const update = (patch: Partial<SlideElement>) => element && mutate((draft) => Object.assign(findElement(draft, slide.id, element.id)!, patch));
   const updateContinuous = (patch: Partial<SlideElement>) => {
     if (!element) return;
@@ -1771,7 +1788,7 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
               <RangeField label="Shadow blur" value={element.shadow.blur} min={0} max={160} onChange={(blur) => editShape((target) => { target.shadow.blur = blur; })} onCommit={commit} />
             </>}
           </>}
-          {element.type === "manim" && <ManimInspector slideId={slide.id} slideSize={deck.size} element={element} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} />}
+          {element.type === "manim" && <ManimInspector slideId={slide.id} slideSize={page} element={element} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} />}
           {element.type === "table" && <>
             <div className="table-size-actions">
               <button onClick={() => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "table") resizeTable(target, target.rows + 1, target.columns); })}><span className="codicon codicon-add" /> Row</button>
@@ -1836,6 +1853,12 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
           {element.parentId && <button className="edit-text-button" onClick={() => selectElement(element.parentId)}>Select parent group</button>}
         </> : slotElement ? <SlotFields slide={slide} element={slotElement} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} chooseSlotImage={chooseSlotImage} /> : designTarget ? <DesignFields deck={deck} target={designTarget} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} finish={() => setDesignTarget(undefined)} /> : <>
           <label>Slide title<input value={slide.title} onChange={(event) => { preview((draft) => { draft.slides.find((item) => item.id === slide.id)!.title = event.target.value; }); scheduleCommit(); }} onBlur={commit} /></label>
+          <span className="inspector-control-label">Format</span>
+          <div className="segmented-control format-choice" role="group" aria-label="Slide format">
+            <button type="button" aria-pressed={slide.orientation !== "portrait"} onClick={() => mutate((draft) => { const target = draft.slides.find((item) => item.id === slide.id); if (target) target.orientation = "landscape"; })}>Landscape</button>
+            <button type="button" aria-pressed={slide.orientation === "portrait"} onClick={() => mutate((draft) => { const target = draft.slides.find((item) => item.id === slide.id); if (target) target.orientation = "portrait"; })}>Portrait</button>
+          </div>
+          <p className="panel-help">Portrait swaps this page's width and height. Objects keep their coordinates. Header, footer, and page numbers stay on the same edges.</p>
           <ColorField label="Background" value={slide.background ?? deck.theme.background} onChange={(background) => continuous((draft) => { draft.slides.find((item) => item.id === slide.id)!.background = background; })} onCommit={commit} />
           <h4 className="property-heading">Background image</h4>
           {slide.backgroundImage ? <div className="media-source-card"><span className={`storage-badge ${slide.backgroundImage.storage}`}>{slide.backgroundImage.storage}</span><code title={slide.backgroundImage.src}>{slide.backgroundImage.src}</code><div><button onClick={chooseBackgroundImage}>Replace image…</button><button className="danger-quiet" onClick={() => mutate((draft) => { delete draft.slides.find((item) => item.id === slide.id)!.backgroundImage; })}>Remove</button></div></div> : <button className="edit-text-button" onClick={chooseBackgroundImage}><span className="codicon codicon-file-media" /> Choose background image…</button>}
@@ -2170,6 +2193,12 @@ function elementLabel(element: SlideElement): string { return element.name?.trim
 function animationFlowLabel(timeline: AnimationStep[], index: number): string { const step = timeline[index]!; if (step.trigger === "withPrevious") return "With previous"; if (step.trigger === "afterPrevious") return "After previous"; return `Click ${timeline.slice(0, index + 1).filter((item) => item.trigger === "onClick").length}`; }
 function transitionLabel(type: Transition["type"]): string { return ({ none: "None", fade: "Fade", "slide-left": "From left", "slide-right": "From right", "slide-up": "From top", "slide-down": "From bottom", morph: "Morph" } as Record<Transition["type"], string>)[type]; }
 function transitionIcon(type: Transition["type"]): string { return ({ none: "circle-slash", fade: "eye", "slide-left": "arrow-right", "slide-right": "arrow-left", "slide-up": "arrow-down", "slide-down": "arrow-up", morph: "wand" } as Record<Transition["type"], string>)[type]; }
+function hostPage(draft: Deck, slideId: string): { width: number; height: number } {
+  const design = useDeckStore.getState().designTarget;
+  if (design?.kind === "component") return draft.size;
+  const host = draft.slides.find((item) => item.id === slideId);
+  return slideSize(draft.size, host?.orientation ?? "landscape");
+}
 function hostElements(draft: Deck, slideId: string): SlideElement[] {
   const design = useDeckStore.getState().designTarget;
   if (design?.kind === "layout") return draft.layouts[design.id]?.elements ?? [];
@@ -2320,7 +2349,7 @@ function lockMediaAspect(slideId: string, elementId: string, aspectRatio: number
   mutate((draft) => {
     const target = findElement(draft, slideId, elementId);
     if (target?.type !== "image" && target?.type !== "video" && target?.type !== "manim") return;
-    const fitted = fitAspectBoxInSlide(target, aspectRatio, draft.size);
+    const fitted = fitAspectBoxInSlide(target, aspectRatio, hostPage(draft, slideId));
     target.x = fitted.x;
     target.y = fitted.y;
     target.width = fitted.width;

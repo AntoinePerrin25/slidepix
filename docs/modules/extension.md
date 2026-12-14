@@ -220,6 +220,9 @@ panel and out of audience HTML.
 - Hidden slides and elements are omitted. System fonts are referenced rather
   than embedded; unsupported CSS easing and browser-only details use the closest
   native PowerPoint equivalent and produce structured warnings.
+- PowerPoint has one page size. When every exported slide shares one orientation,
+  the file uses that page and header, footer, and page numbers keep their edge
+  insets. A mix keeps the deck page and warns that content outside it is left out.
 
 ## `src/project-export.ts` and `src/project-export-command.ts`
 

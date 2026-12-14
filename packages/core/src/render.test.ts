@@ -311,4 +311,23 @@ describe("shared document rendering", () => {
     expect(html).toContain("Sales");
     expect(html).toContain("<svg");
   });
+
+  it("paints a portrait slide on the swapped page and keeps chrome on the edges", () => {
+    const deck = createDeck("Portrait");
+    deck.slides[0]!.orientation = "portrait";
+    deck.pageNumbers.progress.enabled = true;
+    const html = renderDeckDocument(deck);
+    expect(html).toContain('data-orientation="portrait"');
+    expect(html).toContain('data-width="1080"');
+    expect(html).toContain('data-height="1920"');
+    expect(html).toContain("width:1080px;height:1920px");
+    expect(html).toContain("left:680px;top:1852px");
+    expect(html).toContain("left:64px;top:1904px;width:952px;height:8px");
+    expect(html).toContain("@page slidepix-1080x1920{size:1080px 1920px;margin:0}");
+    const present = renderDeckDocument(deck, undefined, { mode: "present" });
+    expect(present).toContain("s.style.left='0px'");
+    const script = present.match(/<script>([\s\S]*)<\/script>/)?.[1];
+    expect(script).toBeTruthy();
+    expect(() => new Function(script!)).not.toThrow();
+  });
 });

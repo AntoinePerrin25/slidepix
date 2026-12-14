@@ -322,6 +322,7 @@ export const slideSchema = z.object({
   hidden: z.boolean().default(false),
   bibliography: z.boolean().default(false),
   hidePageNumber: z.boolean().default(false),
+  orientation: z.enum(["landscape", "portrait"]).default("landscape"),
   transition: transitionSchema.default({ type: "none", durationMs: 500, easing: "ease-in-out" }),
   timeline: z.array(animationStepSchema).default([]),
   slots: z.record(z.string(), z.object({
@@ -603,6 +604,35 @@ export function fitAspectBoxInSlide(
 
 function enforceDeckInvariants(deck: Deck): Deck {
   return deck;
+}
+
+export function slideSize(
+  size: { width: number; height: number },
+  orientation: "landscape" | "portrait" = "landscape"
+): { width: number; height: number } {
+  if (orientation !== "portrait") return { width: size.width, height: size.height };
+  return { width: size.height, height: size.width };
+}
+
+export function fitChromeBox<T extends { x: number; y: number; width: number; height: number }>(
+  box: T,
+  from: { width: number; height: number },
+  to: { width: number; height: number }
+): T {
+  if (from.width === to.width && from.height === to.height) return box;
+  const right = Math.max(0, from.width - box.x - box.width);
+  const bottom = Math.max(0, from.height - box.y - box.height);
+  const wide = box.width >= from.width * 0.5;
+  const tall = box.height >= from.height * 0.5;
+  let x = wide ? box.x : box.x + box.width / 2 >= from.width / 2 ? to.width - right - box.width : box.x;
+  let y = tall ? box.y : box.y + box.height / 2 >= from.height / 2 ? to.height - bottom - box.height : box.y;
+  let width = wide ? to.width - x - right : box.width;
+  let height = tall ? to.height - y - bottom : box.height;
+  if (x < 0) { width += x; x = 0; }
+  if (y < 0) { height += y; y = 0; }
+  width = Math.max(1, Math.min(width, to.width - x));
+  height = Math.max(1, Math.min(height, to.height - y));
+  return { ...box, x, y, width, height };
 }
 
 export function createDeck(title = "Untitled deck"): Deck {

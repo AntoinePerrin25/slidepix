@@ -31,7 +31,8 @@ for backward compatibility.
 ## Coordinates and identity
 
 - Default slide size is 1920×1080 logical units; custom positive dimensions
-  are valid.
+  are valid. A slide `orientation` of `portrait` swaps that page's width and
+  height. `landscape` uses the deck page.
 - New decks default to a white background, dark foreground, blue accent, and a
   portable system UI font stack. Existing decks keep their persisted theme.
 - `(0, 0)` is the top-left corner. Positive X moves right; positive Y moves
@@ -104,8 +105,12 @@ invalid inputs fall back to ordinary Git conflict markers.
 A slide contains its title, optional layout/background color, optional
 `backgroundImage` (`src` plus explicit linked/embedded storage), speaker notes,
 hidden state, an optional bibliography tag, `hidePageNumber` for that slide,
-incoming transition, animation timeline,
-and ordered elements. Background images stretch to the exact logical slide
+`orientation` (`landscape` or `portrait`, default `landscape`), incoming
+transition, animation timeline, and ordered elements. `landscape` uses
+`deck.size`. `portrait` swaps that width and height for the slide. Objects keep
+their coordinates. Header, footer, page numbers, the progress bar, and
+bibliography boxes keep the same edge insets, and those stored coordinates stay
+in deck space. Background images stretch to the exact logical slide
 rectangle in every renderer and export. A bibliography slide lists the deck's
 reference file. Text can cite an entry with `[@citation-key]`; the in-slide
 citation format decides whether that marker shows a number, the author, the

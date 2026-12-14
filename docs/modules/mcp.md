@@ -14,8 +14,8 @@ instructions.
 
 | Tool | Output |
 | --- | --- |
-| `list_slides(deckPath)` | Deck title, dimensions, and every slide's ID, 1-based index, title, hidden state, and notes availability. Never writes. |
-| `inspect_slides(deckPath, slideIds?, indices?)` | Structured slide, transition, timeline, and element metadata. Never writes. |
+| `list_slides(deckPath)` | Deck title, dimensions, and every slide's ID, 1-based index, title, hidden state, orientation, and notes availability. Never writes. |
+| `inspect_slides(deckPath, slideIds?, indices?)` | Structured slide, orientation, transition, timeline, and element metadata. Never writes. |
 | `search({ code })` | Runs the JavaScript against the authoring catalog in `codemode`. Never reads or writes a deck. |
 | `execute({ deckPath, code, create? })` | Runs the JavaScript against `slidepix` for one deck. The host validates the result and writes that file only when the deck changed. `create` writes a new file when the path is missing. |
 
