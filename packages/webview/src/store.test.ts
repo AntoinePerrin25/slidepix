@@ -112,13 +112,80 @@ describe("revision-safe persistence queue", () => {
     expect(postMessage).toHaveBeenCalledTimes(1);
   });
 
-  it("reports a rejected WorkspaceEdit", () => {
+  it("keeps the deck retryable when a WorkspaceEdit is rejected", () => {
     const base = fixture();
     useDeckStore.getState().setFromHost(base, "revision-0", "asset", "linked");
     useDeckStore.getState().mutate((deck) => { deck.slides[0]!.notes = "mine"; });
     const request = firstEdit();
     useDeckStore.getState().handleEditResult({ version: 2, type: "documentEditResult", requestId: request.requestId, accepted: false, revision: "revision-0", text: serializeDeck(base), reason: "applyFailed", message: "Rejected" });
-    expect(useDeckStore.getState().error).toBe("Rejected");
+    expect(useDeckStore.getState().error).toBeUndefined();
+    expect(useDeckStore.getState().historyError).toBe("Rejected");
+    expect(useDeckStore.getState().pending).toBeUndefined();
+    expect(useDeckStore.getState().dirty).toBe(true);
+    expect(useDeckStore.getState().deck?.slides[0]?.notes).toBe("mine");
+    useDeckStore.getState().commit();
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(postMessage).mock.calls[1]![0].type).toBe("replaceDocument");
+  });
+
+  it("ignores a late document edit failure when nothing is pending", () => {
+    const base = fixture();
+    useDeckStore.getState().setFromHost(base, "revision-0", "asset", "linked");
+    useDeckStore.getState().handleEditResult({ version: 2, type: "documentEditResult", requestId: "late", accepted: false, revision: "revision-0", text: serializeDeck(base), reason: "applyFailed", message: "Late" });
+    expect(useDeckStore.getState().error).toBeUndefined();
+    expect(useDeckStore.getState().historyError).toBeUndefined();
+    expect(useDeckStore.getState().deck).toEqual(base);
+  });
+
+  it("does not enqueue undo during a merge or replay it after resolution", () => {
+    const base = fixture();
+    useDeckStore.getState().setFromHost(base, "revision-0", "asset", "linked");
+    useDeckStore.getState().mutate((deck) => { deck.slides[0]!.title = "Mine"; });
+    const external = structuredClone(base);
+    external.slides[0]!.title = "External";
+    useDeckStore.getState().setFromHost(external, "revision-external", "asset", "linked");
+    useDeckStore.getState().runCommand("undo");
+    useDeckStore.getState().runCommand("redo");
+    expect(useDeckStore.getState().historyQueue).toEqual([]);
+    useDeckStore.setState({ historyQueue: ["undo"] });
+    const conflict = useDeckStore.getState().mergeState?.conflicts[0];
+    if (!conflict) throw new Error("expected a merge conflict");
+    useDeckStore.getState().resolveMergeConflict(conflict.id, "ours");
+    expect(useDeckStore.getState().mergeState).toBeUndefined();
+    expect(useDeckStore.getState().historyQueue).toEqual([]);
+    expect(vi.mocked(postMessage).mock.calls.some((call) => call[0].type === "history")).toBe(false);
+  });
+
+  it("drops a queued undo when the latest deck is kept", () => {
+    const base = fixture();
+    useDeckStore.getState().setFromHost(base, "revision-0", "asset", "linked");
+    useDeckStore.getState().mutate((deck) => { deck.slides[0]!.title = "Mine"; });
+    const external = structuredClone(base);
+    external.slides[0]!.title = "External";
+    useDeckStore.getState().setFromHost(external, "revision-external", "asset", "linked");
+    useDeckStore.setState({ historyQueue: ["undo"] });
+    useDeckStore.getState().useLatestDeck();
+    expect(useDeckStore.getState().historyQueue).toEqual([]);
+    expect(useDeckStore.getState().deck?.slides[0]?.title).toBe("External");
+    expect(vi.mocked(postMessage).mock.calls.some((call) => call[0].type === "history")).toBe(false);
+  });
+
+  it("flushes a preview before posting present or embed", () => {
+    const base = fixture();
+    useDeckStore.getState().setFromHost(base, "revision-0", "asset", "linked");
+    useDeckStore.getState().preview((deck) => { deck.slides[0]!.notes = "mine"; });
+    useDeckStore.getState().runCommand("present");
+    expect(vi.mocked(postMessage).mock.calls[0]![0].type).toBe("replaceDocument");
+    const request = firstEdit();
+    const submitted = parseDeckText(request.text);
+    if (!submitted.ok) return;
+    useDeckStore.getState().handleEditResult(accepted(request.requestId, submitted.deck, "revision-1"));
+    expect(vi.mocked(postMessage).mock.calls[1]![0]).toMatchObject({ type: "command", command: "present" });
+
+    useDeckStore.getState().preview((deck) => { deck.slides[0]!.notes = "again"; });
+    useDeckStore.getState().postDeferred({ version: 2, type: "embedMedia" });
+    const embedEdit = vi.mocked(postMessage).mock.calls.at(-1)![0];
+    expect(embedEdit.type).toBe("replaceDocument");
   });
 
   it("defers save until the pending write is acknowledged", () => {
@@ -212,6 +279,33 @@ describe("element selection", () => {
     expect(useDeckStore.getState().selectedElementIds).toEqual(["element-b"]);
     useDeckStore.getState().selectSlide("slide-b");
     expect(useDeckStore.getState().selectedElementIds).toEqual([]);
+  });
+
+  it("leaves design mode when a slide is selected", () => {
+    const base = fixture();
+    useDeckStore.getState().setFromHost(base, "revision-0", "asset", "linked");
+    useDeckStore.getState().setDesignTarget({ kind: "layout", id: "missing" });
+    useDeckStore.getState().selectSlide("slide-b");
+    expect(useDeckStore.getState().designTarget).toBeUndefined();
+    expect(useDeckStore.getState().selectedSlideId).toBe("slide-b");
+  });
+
+  it("selects the next slide, or the previous when the last one disappears", () => {
+    const base = fixture();
+    useDeckStore.getState().setFromHost(base, "revision-0", "asset", "linked");
+    useDeckStore.getState().selectSlide("slide-a");
+    const withoutFirst = structuredClone(base);
+    withoutFirst.slides = withoutFirst.slides.filter((slide) => slide.id !== "slide-a");
+    useDeckStore.getState().setFromHost(withoutFirst, "revision-1", "asset", "linked");
+    expect(useDeckStore.getState().selectedSlideId).toBe("slide-b");
+
+    const restored = fixture();
+    useDeckStore.getState().setFromHost(restored, "revision-2", "asset", "linked");
+    useDeckStore.getState().selectSlide("slide-b");
+    const withoutLast = structuredClone(restored);
+    withoutLast.slides = withoutLast.slides.filter((slide) => slide.id !== "slide-b");
+    useDeckStore.getState().setFromHost(withoutLast, "revision-3", "asset", "linked");
+    expect(useDeckStore.getState().selectedSlideId).toBe("slide-a");
   });
 
   it("keeps a multi-selection and a component selection after the host echoes the deck", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { railDropIndex } from "./rail";
+import { railDropIndex, slideAfterRemoval } from "./rail";
 
 const midpoints = [10, 30, 50, 70];
 
@@ -16,5 +16,16 @@ describe("railDropIndex", () => {
 
   it("keeps the slide when the pointer stays on it", () => {
     expect(railDropIndex(midpoints, 32, 1)).toBe(1);
+  });
+});
+
+describe("slideAfterRemoval", () => {
+  const ids = ["a", "b", "c"];
+
+  it("selects the next slide, or the previous one when the last slide is removed", () => {
+    expect(slideAfterRemoval(ids, "a")).toBe("b");
+    expect(slideAfterRemoval(ids, "b")).toBe("c");
+    expect(slideAfterRemoval(ids, "c")).toBe("b");
+    expect(slideAfterRemoval(ids, "missing")).toBeUndefined();
   });
 });
