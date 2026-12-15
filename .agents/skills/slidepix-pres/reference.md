@@ -2,7 +2,7 @@
 
 `search` code reads `codemode`, including `defaults` and `examples`. `execute` code calls `slidepix` and returns JSON. There is no `apply` tool. Do not open the extension source. A failed `execute` does not write the file.
 
-`style.color` defaults to `#111827` and ignores `theme.foreground`. A `#` heading is 1.3em of `fontSize`. `bibliography.source` is embedded BibTeX. `src` is not checked at save time. `manim.script` and `scene` are optional; an unrendered script is shown in full on the placeholder, so keep it empty or a short path. `hidePageNumber` also hides the progress bar. Entrance steps hide only while presenting.
+New text uses the current theme font and foreground, at font size 48 and line height 1.2. Shapes use the theme accent. Vector strokes and table text use the theme too. A `#` heading is 1.3em of `fontSize`. `bibliography.source` is embedded BibTeX. An embedded `src` is checked against the asset directory when the deck is saved. `manim.script` and `scene` are optional; an unrendered script is shown in full on the placeholder, so keep it empty or a short path. `hidePageNumber` also hides the progress bar. Entrance steps hide only while presenting.
 
 ## One execute
 
@@ -16,7 +16,7 @@ A new deck already contains slide 1, titled "Title slide", with one `#` heading 
 - table `style` also accepts `headerFill`, `cellFill`, `borderColor`, `borderWidth`
 - `cells`: an array of arrays of strings, not one markdown grid
 
-`addSlide` and `addElement` return `{ id }`. Pass that id to `addAnimation`. `direction` is `left`, `right`, `up`, or `down`, and only applies to `fly`. On a dark theme, set `style.color`, the table fills, `progress.color`, and the header and footer colors. A morph `name` exists on exactly two slides; only the second uses `type: "morph"`.
+`addSlide` and `addElement` return `{ id }`. Pass that id to `addAnimation`. `direction` is `left`, `right`, `up`, or `down`, and only applies to `fly`. Call `setTheme` before adding elements so new text and shapes follow it. Table fills, the progress bar, and the header and footer colors stay explicit. A morph `name` exists on exactly two slides; only the second uses `type: "morph"`.
 
 ```javascript
 slidepix.setMetadata({ title: "Claim", author: "" });
@@ -97,7 +97,7 @@ return slidepix.slides().map((slide) => slide.title);
 | --- | --- |
 | `slidepix.deck()` | Title, size, theme, and slide count. |
 | `slidepix.slides()` | Id, 1-based index, title, hidden, bibliography, element count. |
-| `slidepix.slide(ref)` | Notes, transition, and compact elements. Text markdown is truncated to 800 characters. |
+| `slidepix.slide(ref)` | Notes, transition, and compact elements. Text `markdown` is complete. `preview` is added only when that text is longer than 800 characters. |
 | `slidepix.addSlide({ title, after, notes, bibliography, background, transition })` | Inserts after `after`, or at the end. |
 | `slidepix.updateSlide(ref, patch)` | `title`, `notes`, `hidden`, `bibliography`, `hidePageNumber`, `background`, `backgroundImage`, `transition`, `layout`. |
 | `slidepix.removeSlide(ref)` | Refuses to remove the last slide. |

@@ -15,9 +15,9 @@ instructions.
 | Tool | Output |
 | --- | --- |
 | `list_slides(deckPath)` | Deck title, dimensions, and every slide's ID, 1-based index, title, hidden state, orientation, and notes availability. Never writes. |
-| `inspect_slides(deckPath, slideIds?, indices?)` | Structured slide, orientation, transition, timeline, and element metadata. Never writes. |
+| `inspect_slides(deckPath, slideIds?, indices?)` | Structured slide, orientation, transition, timeline, and element metadata, in deck order. Hidden slides are included when no filter is given. An empty array selects nothing. Passing both filters is an error. Never writes. |
 | `search({ code })` | Runs the JavaScript against the authoring catalog in `codemode`. Never reads or writes a deck. |
-| `execute({ deckPath, code, create? })` | Runs the JavaScript against `slidepix` for one deck. The host validates the result and writes that file only when the deck changed. `create` writes a new file when the path is missing. |
+| `execute({ deckPath, code, create? })` | Runs the JavaScript against `slidepix` for one deck. The host validates the result and writes that file only when the deck changed. `create` starts a new deck when the path is missing and still skips the write when the script does not change it. |
 
 The tool schemas stay small. Field names, defaults, and short examples live in
 `src/catalog.ts` and are read through `search`, so they are not repeated in
@@ -37,16 +37,43 @@ media bytes.
 | Export | Contract |
 | --- | --- |
 | `loadDeck(deckPath)` | Reads UTF-8 text and validates it through core. It never writes. |
-| `selectSlides(deck, slideIds?, indices?)` | Selects IDs in deck order, maps 1-based indices in requested order, or defaults to all visible slides. Unknown IDs/indices throw clear errors. |
+| `selectSlides(deck, slideIds?, indices?)` | Selects ids or 1-based indices in deck order. Passing both throws. An empty array selects nothing. With neither argument, every slide is returned, including hidden ones. Unknown ids or indices throw. |
 
 ## `src/editor.ts` and `src/code-mode.ts`
 
-`createEditor(deck)` is the host API behind `slidepix`. Each call clones the
-deck, applies one operation, and parses the result through `parseDeckText`.
+`createEditor(deck, deckPath)` is the host API behind `slidepix`. Each call
+clones the deck, applies one operation, and parses the result through
+`parseDeckText`. Embedded `src` and poster paths are then checked with
+`resolveAssetPath`. Linked paths must stay relative. A video poster uses
+`posterStorage`, which defaults to `embedded`.
+
+New text uses the deck's `fontFamily` and `foreground`, with `fontSize` 48 and
+`lineHeight` 1.2. Shapes use `theme.accent`. Vector strokes and table text use
+the theme foreground and font. Image and video `storage` defaults to
+`embedded`. A background image requires `storage` unless `src` is
+`placeholder`. New elements get a non-empty `type-` name, a z above the other
+elements on that slide, and a position that starts at x 96, y 140 and steps by
+32 and 28. That origin is not the editor's 240, 240.
+
+`slide()` returns full markdown. Text longer than 800 characters also includes
+`preview`. `updateElement` applies the schema fields that are safe to change,
+including `transparent`, `aspectRatio`, `bend`, `outputMedia`, and `morphKey`.
+Unknown fields throw. Unknown style fields are stripped. Video rejects `crop`,
+`edgeFade`, and `border`. Changing a Manim element's orientation refits its box
+with `manimElementAspectRatio` when `lockAspectRatio` is set. `addSlide` inserts
+at a 0-based `index`, so `0` puts the slide first. `defineLayout` stores
+`backgroundImage` and keeps element ids the caller passes again. `background:
+null` and `backgroundImage: null` clear those fields. `setSlot(ref, id, null)`
+clears a text or image slot. A chart placeholder cannot be filled with `setSlot`.
+
 `executeDeck` serializes with `serializeDeck`, refuses a deck path that is not
 an absolute `.slidepix.json` file, and skips the write when the canonical text
-is unchanged. If the file changes after it was read, the write fails and the
-newer text stays.
+is unchanged. `create` starts from `createDeck` when the file is missing. That
+deck has one slide titled "Title slide". The file is written only when the
+script changes the deck, so a read leaves a missing path absent. After the next
+text is built, the server reads the file again and aborts if it changed, or if
+a missing file now exists. The write uses a temporary file beside the deck and
+deletes that file when the rename does not succeed.
 
 Private helpers must continue to call core's `resolveMediaPath` with the
 element's explicit storage mode when they read media. The code-mode API does
@@ -59,7 +86,9 @@ not read or write asset bytes.
 
 ## Tests and security boundary
 
-`src/tools.test.ts` covers selection. `src/code-mode.test.ts` covers a saved
-edit, an unchanged read, a rejected invalid element, catalog search, the
-authoring skill script, and the absence of the host process inside guest code. No MCP code may write, rename,
-or delete an asset file.
+`src/tools.test.ts` covers selection, including hidden slides, empty filters,
+conflicting selectors, and deck order. `src/code-mode.test.ts` covers a saved
+edit, an unchanged read, a created file left unwritten, a write aborted when
+the file changes, rejected elements and unknown fields, catalog search, the
+authoring skill script, and the absence of the host process inside guest code.
+No MCP code may write, rename, or delete an asset file.
