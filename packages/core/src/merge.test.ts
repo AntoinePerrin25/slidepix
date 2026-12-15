@@ -237,6 +237,23 @@ describe("mergeDecksLive", () => {
     if (clash.ok) expect(clash.deck.bibliography.source).toContain("title={Right}");
   });
 
+  it("merges animation groups by id", () => {
+    const base = fixture();
+    const ours = structuredClone(base);
+    const theirs = structuredClone(base);
+    const elementId = base.slides[0]!.elements[0]!.id;
+    const step = (id: string, groupId: string) => ({ id, targetElementId: elementId, groupId, phase: "entrance" as const, effect: "fade" as const, trigger: "onClick" as const, delayMs: 0, durationMs: 500, easing: "ease-out" });
+    ours.slides[0]!.animationGroups = [{ id: "ours", mode: "together", start: "click", at: 0 }];
+    ours.slides[0]!.timeline = [step("step-ours", "ours")];
+    theirs.slides[0]!.animationGroups = [{ id: "theirs", mode: "chain", start: "chain", at: 0 }];
+    theirs.slides[0]!.timeline = [step("step-theirs", "theirs")];
+    const result = mergeDecks(base, ours, theirs);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.deck.slides[0]!.animationGroups.map((group) => group.id)).toEqual(["ours", "theirs"]);
+    expect(result.deck.slides[0]!.timeline.map((item) => item.id)).toEqual(["step-ours", "step-theirs"]);
+  });
+
   it("is deterministic", () => {
     const base = fixture();
     const ours = structuredClone(base);

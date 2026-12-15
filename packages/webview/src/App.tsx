@@ -7,6 +7,7 @@ import {
   citedEntries,
   collectMembers,
   descendants,
+  dropAnimationTargets,
   duplicateElementOntoFollowingSlides,
   duplicateSlide,
   expandCitationMarkers,
@@ -36,7 +37,6 @@ import {
   heightForLockedAspect,
   renderMarkdown,
   widthForLockedAspect,
-  type AnimationStep,
   type ChartColumnRole,
   type Citation,
   type Deck,
@@ -53,6 +53,8 @@ import {
   type ManimOrientation,
   type ManimQuality
 } from "@slidepix/core";
+import { AnimationBoard } from "./animation-board";
+import { NumberField, RangeField } from "./fields";
 import { SlideView, type ChromeBox, type ChromeKind } from "./SlideView";
 import { clamp, cropBoxByEdges, localPointerDelta, panCrop, type CropBox } from "./geometry";
 import { applyAlign, applyDistribute, type AlignAction, type AlignRelativeTo, type DistributeAction } from "./align";
@@ -1315,7 +1317,7 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
       const source = index === undefined
         ? draft.slides.find((item) => item.id === selectedId) ?? draft.slides.at(-1)
         : draft.slides[Math.max(0, index - 1)] ?? draft.slides[index];
-      const slide = { id, title: `Slide ${draft.slides.length + 1}`, notes: "", hidden: false, bibliography: false, hidePageNumber: false, orientation: source?.orientation ?? "landscape" as const, transition: { type: "none" as const, durationMs: 500, easing: "ease-in-out" }, timeline: [], slots: {}, elements: [] };
+      const slide = { id, title: `Slide ${draft.slides.length + 1}`, notes: "", hidden: false, bibliography: false, hidePageNumber: false, orientation: source?.orientation ?? "landscape" as const, transition: { type: "none" as const, durationMs: 500, easing: "ease-in-out" }, timeline: [], animationGroups: [], slots: {}, elements: [] };
       if (index === undefined) draft.slides.push(slide);
       else draft.slides.splice(index, 0, slide);
     });
@@ -1409,7 +1411,7 @@ function TransitionEditor({ transition, update, applyAll, close }: { transition:
 function TransitionControls({ transition, update, applyAll }: { transition: Transition; update(patch: Partial<Transition>): void; applyAll?: () => void }) {
   return <div className="transition-controls">
     <div className="transition-options">{transitionTypes.map((type) => <button key={type} className={transition.type === type ? "active" : ""} title={transitionLabel(type)} onClick={() => update({ type })}><span className={`codicon codicon-${transitionIcon(type)}`} /><span>{transitionLabel(type)}</span></button>)}</div>
-    <label>Duration <span>{transition.durationMs} ms</span><input type="range" min="0" max="3000" step="100" value={transition.durationMs} onChange={(event) => update({ durationMs: Number(event.target.value) })} /></label>
+    <RangeField label="Duration" value={transition.durationMs} min={0} max={3000} step={100} suffix=" ms" onChange={(durationMs) => update({ durationMs })} />
     {applyAll && <button type="button" className="apply-transition" onClick={applyAll}>Apply to all slides</button>}
   </div>;
 }
@@ -1903,20 +1905,9 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
       </>}
       {tab === "layers" && <><h3>Layers</h3><p className="panel-help">Shift-click to add items to the selection for align and distribute. Indent shows nested groups.</p>{[...layers].sort((a, b) => b.z - a.z).map((item) => <div className={`layer-row ${selectedIds.includes(item.id) ? "active" : ""}`} key={item.id} style={{ paddingLeft: 8 + groupDepth(layers, item.id) * 12 }} onClick={(event) => selectElement(item.id, event.shiftKey)}><span>{item.name ?? `${item.type} ${item.id.slice(0, 4)}`}</span><button title={item.locked ? "Unlock" : "Lock"} aria-label={item.locked ? "Unlock" : "Lock"} onClick={(event) => { event.stopPropagation(); mutate((draft) => { const target = findElement(draft, slide.id, item.id); if (target) target.locked = !target.locked; }); }}><span className={`codicon codicon-${item.locked ? "lock" : "unlock"}`} /></button><button title={item.hidden ? "Show" : "Hide"} aria-label={item.hidden ? "Show" : "Hide"} onClick={(event) => { event.stopPropagation(); mutate((draft) => { const target = findElement(draft, slide.id, item.id); if (target) target.hidden = !target.hidden; }); }}><span className={`codicon codicon-${item.hidden ? "eye-closed" : "eye"}`} /></button><button title="Bring forward" aria-label="Bring forward" onClick={(event) => { event.stopPropagation(); mutate((draft) => { const target = findElement(draft, slide.id, item.id); if (target) target.z += 1; }); }}><span className="codicon codicon-arrow-up" /></button><button title="Send backward" aria-label="Send backward" onClick={(event) => { event.stopPropagation(); mutate((draft) => { const target = findElement(draft, slide.id, item.id); if (target) target.z -= 1; }); }}><span className="codicon codicon-arrow-down" /></button></div>)}</>}
       {tab === "bibliography" && slide.bibliography && <BibliographyFields deck={deck} citations={citations} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} />}
-      {tab === "animations" && <><h3>Animation timeline</h3><p className="panel-help">Select an element, then add its entrance. The cards run from top to bottom.</p><button className="add-animation" disabled={!element} onClick={() => element && mutate((draft) => draft.slides.find((item) => item.id === slide.id)!.timeline.push(defaultAnimation(element.id)))}><span className="codicon codicon-add" /> Add entrance{element ? ` for ${elementLabel(element)}` : ""}</button><div className="animation-list">{slide.timeline.map((step, index) => <AnimationRow key={step.id} step={step} index={index} flowLabel={animationFlowLabel(slide.timeline, index)} element={slide.elements.find((item) => item.id === step.targetElementId)} selectElement={selectElement} mutate={(patch) => mutate((draft) => Object.assign(draft.slides.find((item) => item.id === slide.id)!.timeline[index]!, patch))} remove={() => mutate((draft) => draft.slides.find((item) => item.id === slide.id)!.timeline.splice(index, 1))} />)}</div></>}
+      {tab === "animations" && <><h3>Animation timeline</h3><AnimationBoard slide={slide} selectedId={element?.id} selectElement={selectElement} mutate={(fn) => mutate((draft) => { const target = draft.slides.find((item) => item.id === slide.id); if (target) fn(target); })} /></>}
     </div>
   </aside>;
-}
-
-function AnimationRow({ step, index, flowLabel, element, selectElement, mutate, remove }: { step: AnimationStep; index: number; flowLabel: string; element?: SlideElement; selectElement(id?: string): void; mutate(patch: Partial<AnimationStep>): void; remove(): void }) {
-  return <div className="animation-row">
-    <header><span className="animation-index">{index + 1}</span><button className="animation-target" disabled={!element} onClick={() => selectElement(element?.id)}>{element ? elementLabel(element) : "Missing element"}</button><span className="animation-flow">{flowLabel}</span></header>
-    <div className="animation-summary">{step.phase} · {step.effect}</div>
-    <label>Effect<select value={step.effect} onChange={(e) => mutate({ effect: e.target.value as AnimationStep["effect"] })}><option>appear</option><option>fade</option><option>fly</option></select></label>
-    <label>Start<select value={step.trigger} onChange={(e) => mutate({ trigger: e.target.value as AnimationStep["trigger"] })}><option value="onClick">On click</option><option value="withPrevious">With previous</option><option value="afterPrevious">After previous</option></select></label>
-    {step.effect === "fly" && <label>Direction<select value={step.direction ?? "left"} onChange={(e) => mutate({ direction: e.target.value as NonNullable<AnimationStep["direction"]> })}><option>left</option><option>right</option><option>up</option><option>down</option></select></label>}
-    <div className="field-grid"><NumberField label="Delay ms" value={step.delayMs} onChange={(delayMs) => mutate({ delayMs })} /><NumberField label="Duration ms" value={step.durationMs} onChange={(durationMs) => mutate({ durationMs })} /></div><button className="danger-quiet" onClick={remove}>Remove animation</button>
-  </div>;
 }
 
 function CollapsibleOptions({ title, children }: { title: string; children: ReactNode }) {
@@ -1949,9 +1940,10 @@ function ChromeTextFields({ item, onChange, onCommit }: { item: Deck["header"]; 
 function DuplicateFollowing({ deck, slideId, elementId, mutate }: { deck: Deck; slideId: string; elementId: string; mutate(fn: (deck: Deck) => void): void }) {
   const [custom, setCustom] = useState("");
   const last = deck.slides.findIndex((item) => item.id === slideId) >= deck.slides.length - 1;
-  const copy = (every?: number) => mutate((draft) => duplicateElementOntoFollowingSlides(draft, slideId, elementId, every));
+  const copy = (every?: number, limit?: number) => mutate((draft) => duplicateElementOntoFollowingSlides(draft, slideId, elementId, every, limit));
   return <div className="duplicate-split">
     <button type="button" className="edit-text-button" disabled={last} title="Duplicate on all following slides" onClick={() => copy()}><span className="duplicate-rest">Duplicate on following slides</span><span className="duplicate-hover">All following slides</span></button>
+    <button type="button" className="edit-text-button duplicate-once" disabled={last} title="Duplicate on the next slide only" onClick={() => copy(1, 1)}>Next slide</button>
     <button type="button" className="edit-text-button duplicate-next" disabled={last} title="Duplicate on every 2nd following slide" onClick={() => copy(2)}>Every 2 slides</button>
     <input className="duplicate-custom" aria-label="Duplicate every n following slides" placeholder="Every n" disabled={last} value={custom} onChange={(event) => setCustom(event.target.value)} onKeyDown={(event) => {
       if (event.key !== "Enter") return;
@@ -2133,13 +2125,6 @@ function CompactFontPicker({ value, onChange }: { value: string; onChange(value:
   return <div className="context-font"><select aria-label="Font family" value={value} onChange={(event) => onChange(event.target.value)}>{[...custom, ...available].map((font) => <option key={font.value} value={font.value}>{font.label}</option>)}</select><button type="button" title="Choose a system font" aria-label="Choose a system font" onClick={discover}>…</button></div>;
 }
 
-function NumberField({ label, value, step = 1, min, max, onChange, onCommit }: { label: string; value: number; step?: number; min?: number; max?: number; onChange(value: number): void; onCommit?(): void }) {
-  const safeValue = Number.isFinite(value) ? value : 0;
-  const update = (next: number) => onChange(roundStep(clampOptional(next, min, max), step));
-  const nudge = (direction: -1 | 1, event: { shiftKey: boolean; altKey: boolean }) => update(safeValue + direction * step * (event.shiftKey ? 10 : event.altKey ? 0.1 : 1));
-  return <label className="number-field"><span>{label}</span><span className="number-control"><button type="button" tabIndex={-1} title={`Decrease ${label} · Shift for ×10`} aria-label={`Decrease ${label}`} onClick={(event) => { nudge(-1, event); onCommit?.(); }}><span className="codicon codicon-remove" /></button><input type="number" value={safeValue} step={step} min={min} max={max} onFocus={(event) => event.currentTarget.select()} onWheel={(event) => { if (document.activeElement !== event.currentTarget) return; event.preventDefault(); nudge(event.deltaY > 0 ? -1 : 1, event); }} onChange={(event) => update(Number(event.target.value))} onBlur={onCommit} /><button type="button" tabIndex={-1} title={`Increase ${label} · Shift for ×10`} aria-label={`Increase ${label}`} onClick={(event) => { nudge(1, event); onCommit?.(); }}><span className="codicon codicon-add" /></button></span></label>;
-}
-function RangeField({ label, value, min, max, onChange, onCommit, suffix = " px" }: { label: string; value: number; min: number; max: number; onChange(value: number): void; onCommit?(): void; suffix?: string }) { return <label className="range-field"><span>{label}<output>{Math.round(value)}{suffix}</output></span><input type="range" min={min} max={max} step="1" value={clamp(value, min, max)} onChange={(event) => onChange(Number(event.target.value))} onPointerUp={onCommit} onPointerCancel={onCommit} onKeyUp={onCommit} onBlur={onCommit} /></label>; }
 function ColorField({ label, value, allowTransparent = false, onChange, onCommit }: { label: string; value: string; allowTransparent?: boolean; onChange(value: string): void; onCommit?(): void }) {
   const transparent = value.trim().toLowerCase() === "transparent";
   return <label>{label}<span className="color-field"><input type="color" value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"} disabled={transparent} onChange={(event) => onChange(event.target.value)} onBlur={onCommit} /><input value={value} onChange={(event) => onChange(event.target.value)} onBlur={onCommit} />{allowTransparent && <button type="button" className={`transparent-toggle ${transparent ? "active" : ""}`} title={transparent ? "Use an opaque color" : "Make transparent"} aria-label={transparent ? `Disable transparent ${label}` : `Make ${label} transparent`} onClick={() => { onChange(transparent ? "#000000" : "transparent"); onCommit?.(); }}><span className="codicon codicon-circle-slash" /></button>}</span></label>;
@@ -2182,15 +2167,13 @@ function InvalidDeck({ message, gitConflict }: { message: string; gitConflict: b
 
 function MergeConflictDialog({ conflict, resolve, useLatest }: { conflict?: import("@slidepix/core").DeckMergeConflict; resolve(id: string, resolution: import("@slidepix/core").DeckMergeResolution): void; useLatest(): void }) {
   if (!conflict) return null;
-  const context = [conflict.slideId && `slide ${conflict.slideId}`, conflict.elementId && `element ${conflict.elementId}`, conflict.animationId && `animation ${conflict.animationId}`].filter(Boolean).join(" · ");
+  const context = [conflict.slideId && `slide ${conflict.slideId}`, conflict.elementId && `element ${conflict.elementId}`, conflict.animationId && `animation ${conflict.animationId}`, conflict.animationGroupId && `animation group ${conflict.animationGroupId}`].filter(Boolean).join(" · ");
   const show = (value: unknown) => value === undefined ? "(deleted)" : typeof value === "string" ? value : JSON.stringify(value);
   return <div className="modal-backdrop"><div className="merge-conflict"><header><strong>Concurrent edit conflict</strong></header><p>{conflict.message}</p><p><code>{context || conflict.path}</code></p><div className="merge-values"><button onClick={() => resolve(conflict.id, "ours")}><strong>Keep mine</strong><span>{show(conflict.ours)}</span></button><button onClick={() => resolve(conflict.id, "theirs")}><strong>Use latest</strong><span>{show(conflict.theirs)}</span></button><button onClick={() => resolve(conflict.id, "base")}><strong>Use original</strong><span>{show(conflict.base)}</span></button></div><button className="danger-quiet" onClick={useLatest}>Discard all my pending changes</button></div></div>;
 }
 
 function baseElement(z: number, type: SlideElement["type"]) { const id = crypto.randomUUID(); return { id, name: `${type}-${id.slice(0, 4)}`, morphKey: crypto.randomUUID(), x: 240, y: 240, width: 640, height: 360, rotation: 0, opacity: 1, z, locked: false, hidden: false } as const; }
-function defaultAnimation(targetElementId: string): AnimationStep { return { id: crypto.randomUUID(), targetElementId, phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out" }; }
 function elementLabel(element: SlideElement): string { return element.name?.trim() || `${element.type}-${element.id.slice(0, 4)}`; }
-function animationFlowLabel(timeline: AnimationStep[], index: number): string { const step = timeline[index]!; if (step.trigger === "withPrevious") return "With previous"; if (step.trigger === "afterPrevious") return "After previous"; return `Click ${timeline.slice(0, index + 1).filter((item) => item.trigger === "onClick").length}`; }
 function transitionLabel(type: Transition["type"]): string { return ({ none: "None", fade: "Fade", "slide-left": "From left", "slide-right": "From right", "slide-up": "From top", "slide-down": "From bottom", morph: "Morph" } as Record<Transition["type"], string>)[type]; }
 function transitionIcon(type: Transition["type"]): string { return ({ none: "circle-slash", fade: "eye", "slide-left": "arrow-right", "slide-right": "arrow-left", "slide-up": "arrow-down", "slide-down": "arrow-up", morph: "wand" } as Record<Transition["type"], string>)[type]; }
 function hostPage(draft: Deck, slideId: string): { width: number; height: number } {
@@ -2377,8 +2360,6 @@ function measureMediaAspect(url: string, kind: "image" | "video"): Promise<numbe
 function shiftHeld(event: Event | undefined): boolean {
   return Boolean(event && "shiftKey" in event && (event as { shiftKey?: boolean }).shiftKey);
 }
-function clampOptional(value: number, min?: number, max?: number): number { return Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(min ?? Number.NEGATIVE_INFINITY, value)); }
-function roundStep(value: number, step: number): number { const precision = Math.max(0, (String(step).split(".")[1] ?? "").length); return Number(value.toFixed(Math.min(8, precision))); }
 function normalizedTableCells(table: Extract<SlideElement, { type: "table" }>): string[][] { return Array.from({ length: table.rows }, (_, row) => Array.from({ length: table.columns }, (_, column) => table.cells[row]?.[column] ?? "")); }
 function resizeTable(table: Extract<SlideElement, { type: "table" }>, rows: number, columns: number): void { table.rows = clamp(Math.round(rows), 1, 50); table.columns = clamp(Math.round(columns), 1, 20); table.cells = normalizedTableCells(table); }
 function isTextEntryTarget(target: EventTarget | null): boolean { return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)); }
@@ -2395,7 +2376,7 @@ function deleteElements(slideId: string, elementIds: string[], mutate: (fn: (dec
       const target = draft.slides.find((item) => item.id === slideId);
       if (!target) return;
       target.elements = next;
-      target.timeline = target.timeline.filter((step) => !removed.has(step.targetElementId));
+      dropAnimationTargets(target, removed);
     }
   });
   select();

@@ -17,8 +17,8 @@ cross-process message types, and shared DOM/HTML rendering semantics.
 | `createDeck(title?)` | Creates one valid 1920×1080 light-theme deck with a centered dark title using a portable system-font stack. |
 | `slideSize(size, orientation?)` | Returns the deck page, or width and height swapped when `orientation` is `portrait`. |
 | `fitChromeBox(box, from, to)` | Moves header, footer, page number, progress, and bibliography boxes onto another page size by keeping their edge insets. A box at least half the source page wide or tall stretches between those insets. |
-| `duplicateSlide(slide)` | Deep-copies the slide, creates new slide/element IDs, preserves element names and morph keys, and clears the timeline. |
-| `duplicateElementOntoFollowingSlides(deck, slideId, elementId, every?)` | Copies one element onto every later slide. With `every`, copies onto every nth later slide counted from the current one, keeping its name and morph key. |
+| `duplicateSlide(slide)` | Deep-copies the slide, creates new slide/element IDs, preserves element names and morph keys, and clears the timeline and animation groups. |
+| `duplicateElementOntoFollowingSlides(deck, slideId, elementId, every?, limit?)` | Copies one element onto later slides, keeping its name and morph key. Omit `every` to copy onto each later slide; otherwise copy every nth later slide counted from the current one. `limit` stops after that many copies, so `1` copies onto the next matching slide only. |
 | `parseBibliography`, `citedEntries`, `bibliographyBody`, `formatCitation`, `expandCitationMarkers`, `mergeBibliographySources` | BibTeX parsing, citation formatting, and entry merge in `src/bibliography.ts`. `citedEntries` keeps referenced keys in first-appearance order. `#indent` inserts the configured spaces. `[@key]` uses `citationFormat`. `@number` is the key's first appearance from the top of each visible slide downward, and the bibliography lists only those keys in that order. `@shortauthor` is the family name and `@author` is the name as written. `#sup{...}` and `#small{...}` mark a small superscript or smaller text in slide text. Entries added on either side are kept; the same key changed on both sides is a conflict. |
 | `Deck`, `Slide`, element and motion types | Types inferred from their schemas; do not maintain parallel handwritten interfaces. |
 | `manimElementSchema`, `manimSettingsFingerprint`, `manimRenderResolution`, `manimElementAspectRatio`, `MANIM_STARTER_SCRIPT` | Manim slide element validation, locked 16:9 / 9:16 aspect helpers, render resolution table, and settings fingerprint in `src/manim.ts`. |
@@ -31,9 +31,21 @@ version bump must include an explicit migration strategy.
 Slides may declare a storage-aware `backgroundImage`. It is resolved through
 the same asset resolver as image elements and paints beneath every element.
 
-The deck refinement enforces unique slide, element, and animation IDs, local
-animation targets, and valid layout references. These checks protect manual and
-Git-merged documents as well as normal editor writes.
+The deck refinement enforces unique slide, element, animation, and animation-group
+IDs, local animation targets, known `groupId` values, and valid layout references.
+These checks protect manual and Git-merged documents as well as normal editor writes.
+
+### `src/animations.ts`
+
+The editor's animation blocks live here. A group is `together` (members share
+one start) or `chain` (each member follows the previous one). `start` is
+`click`, `together`, or `chain` against the previous block. Arrows and drops
+reorder steps and groups; the left arrow on a group's first step lifts that
+step out in front of the group, and the next press appends it to the previous
+group. `writeAnimationBlocks` stores the order and rewrites `trigger`. Empty
+groups stay in `animationGroups` at `at`. `dropAnimationTargets` removes steps
+whose elements were deleted and leaves an emptied group in place. Playback
+does not read the groups; it plays the triggers this module writes.
 
 ### `src/merge.ts`
 
@@ -53,6 +65,7 @@ value, delete-edit, and order conflicts toward `prefer` (`"ours"` or
 `"theirs"`). A result that fails deck integrity stays a conflict and is not
 applied. `bibliography.source` is merged by citation key before that preference,
 so a conflicting key can be chosen without dropping entries the other side added.
+`animationGroups` merges by group id, the same way `timeline` merges by animation id.
 
 ### `src/assets.ts`
 

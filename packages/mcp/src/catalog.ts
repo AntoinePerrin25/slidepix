@@ -25,7 +25,7 @@ export const codemodeCatalog = {
     { name: "addElement", signature: "slidepix.addElement(ref, input)", note: "input.type is required; omitted geometry and style fields receive defaults" },
     { name: "updateElement", signature: "slidepix.updateElement(ref, elementId, patch)", note: "nested style, crop, border, shadow, and playback objects merge" },
     { name: "removeElement", signature: "slidepix.removeElement(ref, elementId)" },
-    { name: "duplicateFollowing", signature: "slidepix.duplicateFollowing(ref, elementId, every?)", note: "omit every to copy onto each later slide; otherwise copy every nth slide counted from the current one" },
+    { name: "duplicateFollowing", signature: "slidepix.duplicateFollowing(ref, elementId, every?, limit?)", note: "omit every to copy onto each later slide; otherwise copy every nth slide counted from the current one. limit 1 copies onto the next matching slide only" },
     { name: "setMetadata", signature: "slidepix.setMetadata({ title, author, description })" },
     { name: "setTheme", signature: "slidepix.setTheme({ background, foreground, accent, fontFamily })" },
     { name: "setHeader", signature: "slidepix.setHeader({ enabled, text, color, fontSize, align, x, y, width, height })" },

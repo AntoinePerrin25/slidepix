@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { createDeck, parseDeckText, serializeDeck, type AnimationStep } from "./schema.js";
+import { dropAnimation, dropAnimationTargets, moveAnimation, readAnimationBlocks, writeAnimationBlocks, type AnimationBlock } from "./animations.js";
+
+function step(id: string, target: string): AnimationStep {
+  return { id, targetElementId: target, phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out" };
+}
+
+function grouped(id: string, members: AnimationStep[], mode: "together" | "chain" = "together", start: "click" | "together" | "chain" = "click"): AnimationBlock {
+  return { kind: "group", group: { id, mode, start, at: 0 }, members };
+}
+
+function shape(blocks: AnimationBlock[]): string[] {
+  return blocks.map((block) => block.kind === "step" ? block.step.id : `${block.group.id}[${block.members.map((member) => member.id).join(",")}]`);
+}
+
+describe("animation groups", () => {
+  it("lifts the first member out, then into the previous group", () => {
+    const blocks = [
+      grouped("A", [step("a1", "e"), step("a2", "e")]),
+      grouped("B", [step("b1", "e"), step("b2", "e")])
+    ];
+    const source = blocks[1];
+    if (source?.kind === "group") source.members[0]!.trigger = "withPrevious";
+    const lifted = moveAnimation(blocks, { block: 1, member: 0 }, -1);
+    expect(shape(lifted)).toEqual(["A[a1,a2]", "b1", "B[b2]"]);
+    expect(lifted[1]).toMatchObject({ kind: "step", step: { id: "b1", trigger: "onClick" } });
+    const joined = moveAnimation(lifted, { block: 1 }, -1);
+    expect(shape(joined)).toEqual(["A[a1,a2,b1]", "B[b2]"]);
+    const extracted = moveAnimation(joined, { block: 0, member: 2 }, 1);
+    expect(shape(extracted)).toEqual(["A[a1,a2]", "b1", "B[b2]"]);
+    const restored = moveAnimation(extracted, { block: 1 }, 1);
+    expect(shape(restored)).toEqual(["A[a1,a2]", "B[b1,b2]"]);
+  });
+
+  it("moves a whole group one block at a time and lets a loose step join the neighboring group", () => {
+    const blocks = [
+      { kind: "step" as const, step: step("loose", "e") },
+      grouped("A", [step("a1", "e")])
+    ];
+    expect(shape(moveAnimation(blocks, { block: 1 }, -1))).toEqual(["A[a1]", "loose"]);
+    expect(shape(moveAnimation(blocks, { block: 0 }, 1))).toEqual(["A[loose,a1]"]);
+    const swapped = [
+      { kind: "step" as const, step: step("a", "e") },
+      { kind: "step" as const, step: step("b", "e") }
+    ];
+    expect(shape(moveAnimation(swapped, { block: 0 }, 1))).toEqual(["b", "a"]);
+  });
+
+  it("drops a member at the end of another group", () => {
+    const blocks = [
+      grouped("A", [step("a1", "e"), step("a2", "e")]),
+      grouped("B", [step("b1", "e"), step("b2", "e")])
+    ];
+    const dropped = dropAnimation(blocks, { block: 1, member: 0 }, { kind: "member", block: 0, index: 2 });
+    expect(shape(dropped)).toEqual(["A[a1,a2,b1]", "B[b2]"]);
+  });
+
+  it("writes group triggers and keeps an empty group in place", () => {
+    const deck = createDeck();
+    const slide = deck.slides[0]!;
+    const target = slide.elements[0]!.id;
+    writeAnimationBlocks(slide, [
+      grouped("empty", []),
+      grouped("A", [step("a1", target), step("a2", target)], "chain", "click"),
+      grouped("B", [step("b1", target)], "together", "chain")
+    ]);
+    expect(slide.animationGroups.map((group) => group.at)).toEqual([0, 1, 2]);
+    expect(slide.timeline.map((item) => item.trigger)).toEqual(["onClick", "afterPrevious", "afterPrevious"]);
+    expect(readAnimationBlocks(slide).map((block) => block.kind === "group" ? block.group.id : "step")).toEqual(["empty", "A", "B"]);
+    const parsed = parseDeckText(serializeDeck(deck));
+    expect(parsed.ok).toBe(true);
+  });
+
+  it("keeps an emptied group when its target is removed", () => {
+    const deck = createDeck();
+    const slide = deck.slides[0]!;
+    const target = slide.elements[0]!.id;
+    writeAnimationBlocks(slide, [
+      grouped("A", [step("a1", target)]),
+      { kind: "step", step: step("loose", target) }
+    ]);
+    dropAnimationTargets(slide, new Set([target]));
+    expect(slide.timeline).toEqual([]);
+    expect(slide.animationGroups.map((group) => group.id)).toEqual(["A"]);
+  });
+});

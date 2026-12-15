@@ -11,6 +11,8 @@ webview. The webview has no direct filesystem or Node access.
 | --- | --- |
 | `src/main.tsx` | React entry point and stylesheet loading. |
 | `src/App.tsx` | Editor shell, toolbar, slide rail, transition gaps, selection/manipulation, inspector, notes, clipboard/drop imports, command dispatch, and toolbar PDF/PNG capture. |
+| `src/animation-board.tsx` | Animation timeline: groups, arrows, and drag-and-drop. Sequence edits go through core `animations.ts`. |
+| `src/fields.tsx` | Shared number stepper and two-axis slider used by element, slide, and repeat settings. |
 | `src/SlideView.tsx` | Interactive React rendering for slides/elements and thumbnails. Must visually agree with core's headless renderer. |
 | `src/export-capture.ts` | Pre-inlines images and CSS backgrounds, replaces each video with its first frame plus a play control, then rasterizes the slide with `html-to-image`. |
 | `src/align.ts` | Page/selection alignment and equal-gap distribution of element boxes. |
@@ -168,8 +170,14 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   local media from the webview.
 - Properties starts with the editable element `name`; immutable IDs remain the
   timeline reference. Missing names display as `<type>-<id prefix>`.
-- Animation cards identify their target by element name, show click grouping,
-  and follow timeline array order from top to bottom.
+- Animation cards identify their target by element name. Groups and loose steps
+  follow timeline order from top to bottom. A group appears all at once or one
+  after another, and starts on click, together with the previous item, or
+  chained after it. Drag a grip to reorder or move an element between groups.
+  Arrows move an element or a whole group. The left arrow on a group's first
+  element lifts it out in front of the group; the next press puts it at the end
+  of the previous group. The right arrow does the opposite. Ungroup releases
+  the elements in place.
 - Ctrl/Cmd plus mouse wheel and the docked zoom-in/zoom-out controls on the
   right of the context toolbar adjust canvas zoom. Speaker notes can collapse
   to a compact header without changing persisted notes. The slide rail and
@@ -180,7 +188,10 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   separate the control from its label.
 - Numeric Properties fields use large decrement/increment targets, select their
   value on focus, support focused-wheel adjustment, and use Shift for ×10 or
-  Alt for ×0.1 nudges. Range properties use a visible card and slider.
+  Alt for ×0.1 nudges. Each stepper and range also has a slider: dragging right
+  or up increases the value, and dragging left or down decreases it, with the
+  same Shift and Alt multipliers. A bounded slider jumps to the clicked
+  position. The repeat popover uses the same stepper.
 - All persistent changes go through `mutate` or the `preview`/`commit` queue;
   selections, zoom, open tabs, panel collapse, the batch-edit toggle, and modal
   state stay transient.
@@ -227,8 +238,8 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
 - **Element name** is the morph link. The same name on both slides morphs
   that object. A blank name, or the same name twice on one slide, does not.
   **Duplicate on following slides** copies the element and keeps that name.
-  Hovering the button offers every later slide, every second following slide,
-  or a custom interval confirmed with Enter.
+  Hovering the button offers every later slide, the next slide only, every
+  second following slide, or a custom interval confirmed with Enter.
 - Slide Properties exposes the same incoming transition controls as the rail,
   including **Apply to all slides**, and can choose, replace, or remove a
   storage-aware background image. Tagging **Bibliography slide** opens a
