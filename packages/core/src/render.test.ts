@@ -70,6 +70,12 @@ describe("shared document rendering", () => {
     expect(html).not.toContain("scale(min(calc(");
   });
 
+  it("plays a with-previous step from the previous start and chains after the latest end", () => {
+    const html = renderDeckDocument(createDeck("Chain"), undefined, { mode: "present" });
+    expect(html).toContain("a.trigger==='withPrevious'?start:a.trigger==='afterPrevious'?end:0");
+    expect(html).toContain("if(a.trigger==='withPrevious')end=Math.max(end,finished)");
+  });
+
   it("applies an explicit animation state when navigation stays on the active slide", () => {
     const html = renderDeckDocument(createDeck("Boundary test"), undefined, { mode: "present" });
 

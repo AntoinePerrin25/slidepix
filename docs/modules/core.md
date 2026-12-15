@@ -128,7 +128,9 @@ A page number can be turned off for the deck or for one slide. A slide
 `@page` for each distinct page size. Present and frame mode read `data-width`
 and `data-height` so each slide letterboxes from its own page. `slidepixComplete`
 finishes the current slide's timeline when steps remain, leaving it ready for
-the next slide. `{n}` and
+the next slide. `withPrevious` starts when the previous step starts.
+`afterPrevious` waits for the latest end of the steps that started together,
+so a group that appears all at once can follow a chained group. `{n}` and
 `{total}` are the only format tokens. A bibliography slide uses `bibliography.format`. `[@key]` markers use
 `bibliography.citationFormat`. Both use the reference text passed as
 `bibliographySource`; the core package does not read that file. Tables render cell Markdown through the
