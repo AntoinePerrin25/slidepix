@@ -30,4 +30,36 @@ describe("charts", () => {
     expect(svg).toContain("<rect");
     expect(svg).toContain("One");
   });
+
+  it("keeps a fractional maximum and a decimal comma", () => {
+    expect(parseChartNumber("1,5")).toBe(1.5);
+    expect(parseChartNumber("1,234")).toBe(1234);
+    const svg = chartMarkup({
+      chart: "bar",
+      categories: ["A", "B"],
+      series: [{ name: "Small", values: [0.2, 0.5], color: "\"><img>" }],
+      legend: false,
+      valueLabels: false,
+      width: 400,
+      height: 240
+    }, []);
+    expect(svg).toContain(">0.5<");
+    expect(svg).not.toContain("><img>");
+    expect(svg).toContain("&quot;&gt;&lt;img&gt;");
+  });
+
+  it("paints a pie swatch with the same color as its slice", () => {
+    const svg = chartMarkup({
+      chart: "pie",
+      categories: ["A", "B"],
+      series: [{ name: "One", values: [1, 3], color: "#112233" }, { name: "Hidden", values: [9], color: "#abcdef" }],
+      legend: false,
+      valueLabels: false,
+      width: 400,
+      height: 240
+    }, []);
+    const slices = svg.match(/fill="#112233"|fill="#f97316"/g) ?? [];
+    expect(slices.filter((fill) => fill.includes("#112233"))).toHaveLength(2);
+    expect(svg).not.toContain("#abcdef");
+  });
 });

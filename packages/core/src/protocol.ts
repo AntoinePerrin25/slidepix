@@ -24,7 +24,8 @@ export type HostToWebviewMessage =
   | { version: 2; type: "bibliographySelected"; requestId: string; file?: string; source?: string; error?: string }
   | { version: 2; type: "assetsUpdated"; references: string[] }
   | { version: 2; type: "startCapture"; format: "pdf" | "png" }
-  | { version: 2; type: "editorSettings"; selectionHighlight: SelectionHighlight };
+  | { version: 2; type: "editorSettings"; selectionHighlight: SelectionHighlight }
+  | { version: 2; type: "versionDiffResult"; requestId: string; status: "same" | "different" | "untracked" | "unavailable"; committed?: string; current?: string; message?: string };
 
 export type LiveCollaborationStatus = "off" | "hosting" | "joined" | "reconnecting" | "ended";
 
@@ -67,4 +68,5 @@ export type WebviewToHostMessage =
   | { version: 2; type: "presence"; slideId?: string; elementIds: string[]; editingElementId?: string; preview?: { slideId: string; poses: LivePose[] } }
   | { version: 2; type: "command"; command: "undo" | "redo" | "save" | "exportPdf" | "exportPng" | "exportPptx" | "exportWeb" | "exportProject" | "present" | "presenter" | "configureMcp" | "resolveGitConflict" | "openTextEditor" | "startLive" | "copyLiveInvite" | "stopLive" | "saveLiveCopy"; slideIds?: string[]; requestId?: string }
   | { version: 2; type: "saveExport"; format: "pdf" | "png"; data: string }
-  | { version: 2; type: "log"; level: "info" | "warn" | "error"; message: string };
+  | { version: 2; type: "log"; level: "info" | "warn" | "error"; message: string }
+  | { version: 2; type: "versionDiff"; requestId: string };

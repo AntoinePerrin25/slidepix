@@ -33,8 +33,9 @@ for backward compatibility.
 - Default slide size is 1920×1080 logical units; custom positive dimensions
   are valid. A slide `orientation` of `portrait` swaps that page's width and
   height. `landscape` uses the deck page.
-- New decks default to a white background, dark foreground, blue accent, and a
-  portable system UI font stack. Existing decks keep their persisted theme.
+- New decks default to a white background, dark foreground, accent `#2563eb`,
+  and a portable system UI font stack. A deck that omits `theme.accent` parses
+  as that same blue. Existing decks keep a persisted accent.
 - `(0, 0)` is the top-left corner. Positive X moves right; positive Y moves
   down.
 - IDs are stable non-empty strings. New objects currently use UUIDs.
@@ -87,10 +88,15 @@ invalid inputs fall back to ordinary Git conflict markers.
   shown on a tagged slide, a bibliography-list format, an in-slide citation
   format, and the number of spaces inserted for `#indent`. The list defaults
   to Chicago author-date. `[@key]` defaults to `(@shortauthor @year)`, the
-  family names and year. `@author` keeps the names as written in the file.
-  `@number` follows the first appearance of each cited key, from the top of
-  each visible slide downward. The bibliography slide lists only those cited
-  entries, in that same order. `#sup{...}` is a small superscript and
+  family names and year. `@author` keeps a single name as written. Two or more
+  names, separated by `and` in the file, are joined with `, and`.
+  `@shortauthor` is the text before the first comma, or the last word when the
+  name has no comma (`Vincent van Gogh` becomes `Gogh`). `@number` follows the
+  first appearance of each cited key, from the top of each visible slide
+  downward, including layout text, slot text, and text inside a component
+  instance on that slide. Hidden elements and children of a hidden group are
+  not cited. The bibliography slide lists only those cited entries, in that
+  same order. `#sup{...}` is a small superscript and
   `#small{...}` is smaller text in slide text. `titleBox` and `listBox` place
   the bibliography title and the citation list. `source` is merged by citation
   key.
@@ -116,7 +122,8 @@ each group with `id`, `mode` (`together` or `chain`, default `together`),
 index used while the group has no steps, default `0`). The editor keeps a
 group's steps contiguous and writes each step's `trigger` from those choices:
 the first step follows `start`, and later steps follow `mode`. Playback still
-reads `trigger`. Background images stretch to the exact logical slide
+reads `trigger`. A `fly` step with no `direction` enters from the left or
+leaves toward the left. Background images stretch to the exact logical slide
 rectangle in every renderer and export. A bibliography slide lists the deck's
 reference file. Text can cite an entry with `[@citation-key]`; the in-slide
 citation format decides whether that marker shows a number, the author, the
@@ -132,7 +139,10 @@ slide can fill.
 
 A `vector` is a `path` (`d` in a 0–100 box), a `connector` (`from` and `to`,
 each a point with an optional `elementId` and `anchor`, plus `routing` of
-`straight`, `elbow`, or `curve`), or one `svg` document. An optional `bend`
+`straight`, `elbow`, or `curve`), or one `svg` document. An anchor on a rotated
+shape or image aims at the rotated edge, not the axis-aligned box. An empty
+`d` draws nothing. Arrowheads are added only for absolute `M`, `L`, `C`, and
+`Q` commands. An optional `bend`
 point, in slide units, pulls an elbow corner or a curve. Straight routing
 ignores it. Markers are `none` or `arrow`. The arrowhead tip sits on the path
 end; the stroke stops at the base of the triangle. An `svg` value must be a single `<svg>` element and cannot contain
@@ -146,7 +156,10 @@ in the same collection, with the same column roles. Without a sheet or a link,
 `categories` and `series` are the values. A sheet is used instead of those
 fields when both are present and there is no table link.
 Image and video elements also carry `storage: "linked" | "embedded"`; the
-`src` string alone is never enough to decide its security boundary. Optional
+`src` string alone is never enough to decide its security boundary. A video
+poster uses `posterStorage` (`embedded` when omitted) and is resolved like
+`src`. Video `playback` defaults to manual, unmuted, not looping, with controls.
+Optional
 `lockAspectRatio` defaults to on. `aspectRatio` is the ratio of the current
 media frame (width divided by height): new media starts at its source ratio,
 while cropping updates it to the cropped frame ratio. The flag constrains
@@ -170,7 +183,7 @@ still stays PNG, because JPEG has no alpha channel.
 
 Text paints past its box. The slide still clips at its own edges. Tab characters
 in Markdown stay as tab stops. `style.lineHeight` is the spacing within a
-paragraph. A blank line separates blocks with a `0.5em` margin on each side.
+paragraph. A blank line separates blocks with a `0.3em` margin on each side.
 
 Shape fills and strokes accept CSS colors including the literal `transparent`.
 A shape also stores a shadow object (`enabled`, color, X/Y offset, and blur);

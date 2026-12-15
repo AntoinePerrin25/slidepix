@@ -1,7 +1,7 @@
 /** SVG paths, connectors, and sanitized inline SVG. */
 
 const PATH_COMMANDS = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]+$/;
-const UNSAFE_SVG = /<\s*\/?\s*(script|foreignObject|iframe|object|embed|image|use|link|style|animate|set)\b|\son[a-z]+\s*=|javascript\s*:|data\s*:\s*text\/html|<\s*!--/i;
+const UNSAFE_SVG = /<\s*\/?\s*(script|foreignObject|iframe|object|embed|image|use|link|style|animate(?:Transform)?|set)\b|\son[a-z]+\s*=|javascript\s*:|data\s*:\s*text\/html|<\s*!--/i;
 const PATH_TOKEN = /[A-Za-z]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?/g;
 
 export type Point = { x: number; y: number };
@@ -29,7 +29,7 @@ export type VectorModel = {
   to?: VectorAnchor;
 };
 
-type Box = { id: string; x: number; y: number; width: number; height: number };
+type Box = { id: string; x: number; y: number; width: number; height: number; rotation?: number };
 type Segment =
   | { op: "M" | "L"; p: Point }
   | { op: "C"; c1: Point; c2: Point; p: Point }
@@ -54,12 +54,25 @@ export function isSafeSvg(value: string): boolean {
   return trimmed.length > 0 && trimmed.length <= 100_000 && /^<svg[\s>]/i.test(trimmed) && /<\/svg>\s*$/i.test(trimmed) && !UNSAFE_SVG.test(trimmed);
 }
 
-export function anchorPoint(box: { x: number; y: number; width: number; height: number }, anchor: VectorAnchorName): Point {
-  if (anchor === "top") return { x: box.x + box.width / 2, y: box.y };
-  if (anchor === "bottom") return { x: box.x + box.width / 2, y: box.y + box.height };
-  if (anchor === "left") return { x: box.x, y: box.y + box.height / 2 };
-  if (anchor === "right") return { x: box.x + box.width, y: box.y + box.height / 2 };
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+export function anchorPoint(box: { x: number; y: number; width: number; height: number; rotation?: number }, anchor: VectorAnchorName): Point {
+  const unrotated = anchor === "top"
+    ? { x: box.x + box.width / 2, y: box.y }
+    : anchor === "bottom"
+      ? { x: box.x + box.width / 2, y: box.y + box.height }
+      : anchor === "left"
+        ? { x: box.x, y: box.y + box.height / 2 }
+        : anchor === "right"
+          ? { x: box.x + box.width, y: box.y + box.height / 2 }
+          : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const radians = ((box.rotation ?? 0) * Math.PI) / 180;
+  if (!radians) return unrotated;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const dx = unrotated.x - cx;
+  const dy = unrotated.y - cy;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
 }
 
 const ANCHORS: readonly VectorAnchorName[] = ["center", "top", "right", "bottom", "left"];
@@ -185,7 +198,8 @@ export function vectorMarkup(element: VectorModel): string {
     return isSafeSvg(element.svg) ? element.svg.trim() : "";
   }
   const viewBox = element.kind === "path" ? "0 0 100 100" : `0 0 ${trim(element.width)} ${trim(element.height)}`;
-  const d = element.d && isSafePath(element.d) ? element.d : "M 8 50 L 92 50";
+  const d = element.d.trim();
+  if (!d || !isSafePath(d)) return `<svg class="slidepix-vector-svg" xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}"></svg>`;
   const arrow = arrowheadMarkup(d, element.strokeWidth, element.markerStart === "arrow", element.markerEnd === "arrow", element.stroke);
   const cap = element.markerStart === "arrow" || element.markerEnd === "arrow" ? "butt" : "round";
   return `<svg class="slidepix-vector-svg" xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" preserveAspectRatio="none"><path class="slidepix-vector-stroke" d="${escapeAttr(arrow.d)}" fill="${escapeAttr(element.fill)}" stroke="${escapeAttr(element.stroke)}" stroke-width="${trim(element.strokeWidth)}" stroke-linecap="${cap}" stroke-linejoin="round"/>${arrow.heads}</svg>`;

@@ -72,8 +72,12 @@ describe("shared document rendering", () => {
 
   it("plays a with-previous step from the previous start and chains after the latest end", () => {
     const html = renderDeckDocument(createDeck("Chain"), undefined, { mode: "present" });
-    expect(html).toContain("a.trigger==='withPrevious'?start:a.trigger==='afterPrevious'?end:0");
-    expect(html).toContain("if(a.trigger==='withPrevious')end=Math.max(end,finished)");
+    expect(html).toContain("const slides=[...document.querySelectorAll('.slidepix-slide')],transitions=");
+    expect(html).toContain(",offsets=");
+    expect(html).toContain("play(line[step],offs[step]||0)");
+    expect(html).toContain("frames=a.phase==='exit'?[shown,hidden]");
+    expect(html).toContain("function clearTimers()");
+    expect(html).not.toContain("</script><script>");
   });
 
   it("applies an explicit animation state when navigation stays on the active slide", () => {
@@ -117,7 +121,8 @@ describe("shared document rendering", () => {
     expect(html).toContain(".slidepix-slide.active,.mode-present .slidepix-slide.transitioning{display:block}");
     expect(html).toContain("function slideTransition(current,previous,transition)");
     expect(html).toContain("previous.animate([{transform:priorBase}");
-    expect(html).toContain("direction==='left'?['-100%','0']");
+    expect(html).toContain("function slideShift(type,node)");
+    expect(html).toContain("slideShift(transition.type,current)");
     expect(html).toContain("function reverseSlide(type){return type==='slide-left'?'slide-right':type==='slide-right'?'slide-left':type==='slide-up'?'slide-down':type==='slide-down'?'slide-up':type}");
     expect(html).toContain("previous&&bounded<fromIndex&&traversed&&String(traversed.type||'').startsWith('slide-')");
     expect(html).toContain("fit();if(t.type==='morph')");

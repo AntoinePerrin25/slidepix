@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { isPlaceholderImage } from "./compose.js";
 import type { Deck, MediaStorage, SlideElement } from "./schema.js";
@@ -29,7 +30,7 @@ export function deckMediaReferences(deck: Deck, options?: { includeHidden?: bool
     }
     if (element.type !== "image" && element.type !== "video") return;
     add(element.src, element.storage);
-    if (element.type === "video" && element.poster) add(element.poster, "embedded");
+    if (element.type === "video" && element.poster) add(element.poster, element.posterStorage ?? "embedded");
   };
   if (deck.bibliography.file.trim()) add(deck.bibliography.file, deck.bibliography.storage);
   for (const layout of Object.values(deck.layouts)) {
@@ -40,7 +41,13 @@ export function deckMediaReferences(deck: Deck, options?: { includeHidden?: bool
   for (const slide of deck.slides) {
     if (slide.hidden && !includeHidden) continue;
     if (slide.backgroundImage) add(slide.backgroundImage.src, slide.backgroundImage.storage);
-    for (const slot of Object.values(slide.slots)) if (slot.src && slot.storage && slot.src !== "placeholder") add(slot.src, slot.storage);
+    const layout = deck.layouts[slide.layout ?? ""];
+    for (const [elementId, slot] of Object.entries(slide.slots)) {
+      if (!slot.src || slot.src === "placeholder") continue;
+      const carrier = layout?.elements.find((item) => item.id === elementId);
+      const storage = slot.storage ?? (carrier && (carrier.type === "image" || carrier.type === "video") ? carrier.storage : undefined);
+      if (storage) add(slot.src, storage);
+    }
     for (const element of slide.elements) addElement(element);
   }
   return references;
@@ -63,10 +70,7 @@ export function resolveAssetPath(deckPath: string, reference: string): string {
   }
   const root = path.resolve(deckAssetDirectory(deckPath));
   const resolved = path.resolve(root, normalized);
-  if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) {
-    throw new Error("Asset path escapes the deck asset directory");
-  }
-  return resolved;
+  return confine(root, resolved, "Asset path escapes the deck asset directory");
 }
 
 export function resolveMediaPath(
@@ -82,8 +86,28 @@ export function resolveMediaPath(
   }
   const resolved = path.resolve(path.dirname(deckPath), normalized);
   const roots = allowedLinkedRoots.map((root) => path.resolve(root));
-  if (!roots.some((root) => resolved === root || resolved.startsWith(`${root}${path.sep}`))) {
-    throw new Error("Linked media path escapes the allowed workspace roots");
+  const root = roots.find((candidate) => resolved === candidate || resolved.startsWith(`${candidate}${path.sep}`));
+  if (!root) throw new Error("Linked media path escapes the allowed workspace roots");
+  return confine(root, resolved, "Linked media path escapes the allowed workspace roots");
+}
+
+function confine(root: string, resolved: string, message: string): string {
+  const inside = (parent: string, child: string) => child === parent || child.startsWith(`${parent}${path.sep}`);
+  if (!inside(root, resolved)) throw new Error(message);
+  let current = resolved;
+  while (inside(root, current)) {
+    try {
+      const real = fs.realpathSync(current);
+      const realRoot = fs.realpathSync(root);
+      const suffix = resolved.slice(current.length);
+      const joined = suffix ? path.join(real, suffix) : real;
+      if (!inside(realRoot, joined)) throw new Error(message);
+      return joined;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (current === path.dirname(current)) break;
+      current = path.dirname(current);
+    }
   }
   return resolved;
 }

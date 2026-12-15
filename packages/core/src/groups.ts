@@ -2,9 +2,11 @@ import type { SlideElement } from "./schema.js";
 
 export type Box = { x: number; y: number; width: number; height: number };
 
-export function descendants(elements: readonly SlideElement[], id: string): SlideElement[] {
+export function descendants(elements: readonly SlideElement[], id: string, seen = new Set<string>()): SlideElement[] {
+  if (seen.has(id)) return [];
+  seen.add(id);
   const children = elements.filter((element) => element.parentId === id);
-  return children.flatMap((child) => [child, ...descendants(elements, child.id)]);
+  return children.flatMap((child) => [child, ...descendants(elements, child.id, seen)]);
 }
 
 export function parentCycle(elements: readonly { id: string; parentId?: string }[], id: string): boolean {
@@ -79,7 +81,7 @@ export function reidentifyElements(elements: SlideElement[], preserveMorph = tru
     }
     if (copy.type === "chart" && copy.dataLink) {
       const next = ids.get(copy.dataLink.elementId);
-      if (next) copy.dataLink = { elementId: next };
+      if (next) copy.dataLink = { elementId: next, ...(copy.dataLink.roles ? { roles: copy.dataLink.roles } : {}) };
       else delete copy.dataLink;
     }
     return copy;

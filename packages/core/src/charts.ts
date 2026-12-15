@@ -105,7 +105,13 @@ function finishChart(categories: string[], series: ResolvedChart["series"]): Res
 }
 
 export function parseChartNumber(value: string): number {
-  const parsed = Number(value.trim().replace(/,/g, ""));
+  const text = value.trim().replace(/\s/g, "");
+  let normalized = text;
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(text)) normalized = text.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) normalized = text.replace(/,/g, "");
+  else if (/^-?\d+,\d+$/.test(text)) normalized = text.replace(",", ".");
+  else normalized = text.replace(/,/g, "");
+  const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
@@ -126,8 +132,10 @@ function cartesianChart(kind: Exclude<ChartKind, "pie">, data: ResolvedChart, wi
   const plotW = Math.max(1, width - left - right);
   const plotH = Math.max(1, height - top - bottom);
   const values = data.series.flatMap((series) => series.values);
-  const max = Math.max(0, ...values, 1);
-  const min = Math.min(0, ...values);
+  const dataMax = values.length ? Math.max(...values) : 0;
+  const dataMin = values.length ? Math.min(...values) : 0;
+  const max = dataMax === 0 && dataMin === 0 ? 1 : Math.max(dataMax, 0);
+  const min = Math.min(0, dataMin);
   const span = Math.max(1e-6, max - min);
   const yOf = (value: number) => top + ((max - value) / span) * plotH;
   const baseline = yOf(0);
@@ -148,7 +156,7 @@ function cartesianChart(kind: Exclude<ChartKind, "pie">, data: ResolvedChart, wi
         const y = Math.min(yOf(value), baseline);
         const barHeight = Math.max(0, Math.abs(yOf(value) - baseline));
         const x = left + slot * index + slot * 0.14 + barWidth * seriesIndex;
-        parts.push(`<rect x="${trim(x)}" y="${trim(y)}" width="${trim(barWidth - 2)}" height="${trim(barHeight)}" fill="${series.color}"${markAttrs(seriesIndex, index, value, { min, max, plotH })}/>`);
+        parts.push(`<rect x="${trim(x)}" y="${trim(y)}" width="${trim(Math.max(0, barWidth - 2))}" height="${trim(barHeight)}" fill="${escapeAttr(series.color)}"${markAttrs(seriesIndex, index, value, { min, max, plotH })}/>`);
         if (labels) parts.push(`<text x="${trim(x + barWidth / 2)}" y="${trim(y - 4)}" text-anchor="middle" font-size="11" fill="#111827">${escapeText(formatTick(value))}</text>`);
       });
     });
@@ -162,11 +170,11 @@ function cartesianChart(kind: Exclude<ChartKind, "pie">, data: ResolvedChart, wi
       const line = points.map((point) => `${trim(point.x)},${trim(point.y)}`).join(" ");
       if (kind === "area" && points.length) {
         const floor = `${trim(points[0]!.x)},${trim(baseline)} ${line} ${trim(points.at(-1)!.x)},${trim(baseline)}`;
-        parts.push(`<polygon points="${floor}" fill="${series.color}" opacity="0.25"/>`);
+        parts.push(`<polygon points="${floor}" fill="${escapeAttr(series.color)}" opacity="0.25"/>`);
       }
-      parts.push(`<polyline points="${line}" fill="none" stroke="${series.color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`);
+      parts.push(`<polyline points="${line}" fill="none" stroke="${escapeAttr(series.color)}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`);
       points.forEach((point, index) => {
-        parts.push(`<circle cx="${trim(point.x)}" cy="${trim(point.y)}" r="4.5" fill="${series.color}"${markAttrs(seriesIndex, index, series.values[index] ?? 0, { min, max, plotH })}/>`);
+        parts.push(`<circle cx="${trim(point.x)}" cy="${trim(point.y)}" r="4.5" fill="${escapeAttr(series.color)}"${markAttrs(seriesIndex, index, series.values[index] ?? 0, { min, max, plotH })}/>`);
         if (labels) parts.push(`<text x="${trim(point.x)}" y="${trim(point.y - 8)}" text-anchor="middle" font-size="11" fill="#111827">${escapeText(formatTick(series.values[index] ?? 0))}</text>`);
       });
     });
@@ -187,8 +195,8 @@ function pieChart(data: ResolvedChart, width: number, height: number, labels: bo
   values.forEach((value, index) => {
     const sweep = (value / total) * Math.PI * 2;
     const next = angle + sweep;
-    const color = data.series[index]?.color ?? PALETTE[index % PALETTE.length]!;
-    parts.push(`<path d="${wedge(cx, cy, radius, angle, next)}" fill="${color}"${markAttrs(0, index, value)}/>`);
+    const color = sliceColor(series.color, index);
+    parts.push(`<path d="${wedge(cx, cy, radius, angle, next)}" fill="${escapeAttr(color)}"${markAttrs(0, index, value)}/>`);
     if (labels && value > 0) {
       const mid = angle + sweep / 2;
       parts.push(`<text x="${trim(cx + Math.cos(mid) * radius * 0.62)}" y="${trim(cy + Math.sin(mid) * radius * 0.62)}" text-anchor="middle" font-size="12" fill="#fff">${escapeText(formatTick(value))}</text>`);
@@ -196,9 +204,9 @@ function pieChart(data: ResolvedChart, width: number, height: number, labels: bo
     angle = next;
   });
   data.categories.forEach((category, index) => {
-    const color = PALETTE[index % PALETTE.length]!;
+    const color = sliceColor(series.color, index);
     const y = 28 + index * 22;
-    parts.push(`<rect x="${trim(width * 0.72)}" y="${y - 12}" width="12" height="12" fill="${color}"/>`);
+    parts.push(`<rect x="${trim(width * 0.72)}" y="${y - 12}" width="12" height="12" fill="${escapeAttr(color)}"/>`);
     parts.push(`<text x="${trim(width * 0.72 + 18)}" y="${y}" font-size="13" fill="#111827">${escapeText(shorten(category))}</text>`);
   });
   return parts.join("");
@@ -218,7 +226,7 @@ function legendMarkup(data: ResolvedChart, width: number, height: number): strin
   const gap = width / Math.max(1, data.series.length);
   return data.series.map((series, index) => {
     const x = 16 + index * gap;
-    return `<rect x="${trim(x)}" y="${trim(height - 22)}" width="12" height="12" fill="${series.color}"/><text x="${trim(x + 18)}" y="${trim(height - 11)}" font-size="13" fill="#111827">${escapeText(shorten(series.name))}</text>`;
+    return `<rect x="${trim(x)}" y="${trim(height - 22)}" width="12" height="12" fill="${escapeAttr(series.color)}"/><text x="${trim(x + 18)}" y="${trim(height - 11)}" font-size="13" fill="#111827">${escapeText(shorten(series.name))}</text>`;
   }).join("");
 }
 
@@ -238,6 +246,15 @@ function shorten(value: string): string {
 
 function escapeText(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function escapeAttr(value: string): string {
+  return escapeText(value).replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+
+function sliceColor(seriesColor: string | undefined, index: number): string {
+  if (index === 0 && seriesColor) return seriesColor;
+  return PALETTE[index % PALETTE.length]!;
 }
 
 function markAttrs(seriesIndex: number, rowIndex: number, value: number, scale?: { min: number; max: number; plotH: number }): string {

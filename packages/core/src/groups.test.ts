@@ -16,6 +16,12 @@ describe("groups", () => {
     const copy = reidentifyElements(elements, true);
     const copiedGroup = copy.find((item) => item.type === "group")!;
     expect(copy.filter((item) => item.parentId === copiedGroup.id)).toHaveLength(2);
+    const linked = elementSchema.parse({
+      id: "chart", morphKey: "chart", type: "chart", chart: "bar", x: 0, y: 0, width: 80, height: 40,
+      dataLink: { elementId: "a", roles: ["category", "series"] }
+    });
+    const copiedChart = reidentifyElements([elements[0]!, linked]).find((item) => item.type === "chart");
+    expect(copiedChart?.type === "chart" ? copiedChart.dataLink?.roles : undefined).toEqual(["category", "series"]);
     expect(ungroupElements(elements, "g")).toBe(true);
     expect(elements.some((item) => item.parentId)).toBe(false);
   });

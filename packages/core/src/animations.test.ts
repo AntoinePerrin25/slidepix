@@ -101,4 +101,21 @@ describe("animation groups", () => {
     expect(slide.timeline).toEqual([]);
     expect(slide.animationGroups.map((group) => group.id)).toEqual(["A"]);
   });
+
+  it("leaves a loose step in place between two members of the same group", () => {
+    const deck = createDeck();
+    const slide = deck.slides[0]!;
+    const target = slide.elements[0]!.id;
+    slide.animationGroups = [{ id: "A", mode: "chain", start: "click", at: 0 }];
+    slide.timeline = [
+      { ...step("a1", target), groupId: "A" },
+      step("loose", target),
+      { ...step("a2", target), groupId: "A" }
+    ];
+    writeAnimationBlocks(slide, readAnimationBlocks(slide));
+    expect(slide.timeline.map((item) => item.id)).toEqual(["a1", "loose", "a2"]);
+    expect(slide.timeline[1]?.groupId).toBeUndefined();
+    expect(slide.timeline[2]?.groupId).toBeUndefined();
+    expect(slide.timeline[0]?.groupId).toBe("A");
+  });
 });

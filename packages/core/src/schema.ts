@@ -126,6 +126,13 @@ const mediaAspectFields = {
   aspectRatio: z.number().positive().optional()
 };
 
+const videoPlaybackSchema = z.object({
+  mode: z.enum(["autoplay", "manual"]).default("manual"),
+  muted: z.boolean().default(false),
+  loop: z.boolean().default(false),
+  controls: z.boolean().default(true)
+});
+
 export const imageElementSchema = baseElementSchema.extend({
   type: z.literal("image"),
   src: z.string().min(1),
@@ -142,14 +149,10 @@ export const videoElementSchema = baseElementSchema.extend({
   src: z.string().min(1),
   storage: mediaStorageSchema.default("embedded"),
   poster: z.string().optional(),
+  posterStorage: mediaStorageSchema.default("embedded"),
   borderRadius: nonNegative.default(0),
   ...mediaAspectFields,
-  playback: z.object({
-    mode: z.enum(["autoplay", "manual"]).default("manual"),
-    muted: z.boolean().default(false),
-    loop: z.boolean().default(false),
-    controls: z.boolean().default(true)
-  })
+  playback: videoPlaybackSchema.default({ mode: "manual", muted: false, loop: false, controls: true })
 });
 
 export const manimQualitySchema = z.enum(["low", "medium", "high", "production"]);
@@ -159,13 +162,6 @@ export const manimOrientationSchema = z.enum(["horizontal", "vertical"]);
 export const manimOutputMediaSchema = z.object({
   src: z.string().min(1),
   storage: z.literal("embedded")
-});
-
-const videoPlaybackSchema = z.object({
-  mode: z.enum(["autoplay", "manual"]).default("manual"),
-  muted: z.boolean().default(false),
-  loop: z.boolean().default(false),
-  controls: z.boolean().default(true)
 });
 
 export const manimElementSchema = baseElementSchema.extend({
@@ -357,7 +353,7 @@ export const deckSchema = z.object({
   theme: z.object({
     background: color.default("#ffffff"),
     foreground: color.default("#111827"),
-    accent: color.default("#38bdf8"),
+    accent: color.default("#2563eb"),
     fontFamily: z.string().default("system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif")
   }),
   pageNumbers: z.object({

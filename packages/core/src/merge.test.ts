@@ -89,6 +89,42 @@ describe("mergeDecks", () => {
     expect((result.deck.slides[0]!.elements[0] as Extract<SlideElement, { type: "table" }>).cells).toEqual([["ours", "B"], ["C", "theirs"]]);
   });
 
+  it("does not move a cell edit onto a row inserted by the other side", () => {
+    const base = fixture();
+    base.slides[0]!.elements = [{
+      ...shape("table-a"),
+      type: "table",
+      rows: 2,
+      columns: 1,
+      cells: [["A"], ["B"]],
+      headerRow: false,
+      style: { fontFamily: "Arial", fontSize: 30, fontWeight: 400, color: "#111", headerFill: "#eee", cellFill: "#fff", borderColor: "#999", borderWidth: 1, textAlign: "left", verticalAlign: "middle", padding: 10 }
+    }];
+    const ours = structuredClone(base);
+    const theirs = structuredClone(base);
+    (ours.slides[0]!.elements[0] as Extract<SlideElement, { type: "table" }>).cells = [["X"], ["A"], ["B"]];
+    (theirs.slides[0]!.elements[0] as Extract<SlideElement, { type: "table" }>).cells = [["A"], ["C"]];
+
+    const result = mergeDecks(base, ours, theirs);
+    expect(result.ok).toBe(false);
+    expect(result.conflicts.some((conflict) => conflict.path.endsWith("cells"))).toBe(true);
+    expect((result.deck?.slides[0]!.elements[0] as Extract<SlideElement, { type: "table" }>).cells).toEqual([["X"], ["A"], ["B"]]);
+  });
+
+  it("treats the same object fields as equal when their keys were written in a different order", () => {
+    const base = fixture();
+    const ours = structuredClone(base);
+    const theirs = structuredClone(base);
+    const element = theirs.slides[0]!.elements[0] as Extract<SlideElement, { type: "text" }>;
+    const reversed = Object.fromEntries(Object.entries(element.style).reverse());
+    element.style = reversed as typeof element.style;
+    ours.metadata.title = "Retitled";
+    theirs.metadata.title = "Retitled";
+
+    const result = mergeDecks(base, ours, theirs);
+    expect(result.ok).toBe(true);
+  });
+
   it("reports and resolves scalar conflicts", () => {
     const base = fixture();
     const ours = structuredClone(base);

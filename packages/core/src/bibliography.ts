@@ -18,7 +18,7 @@ export type Citation = {
   fields: Record<string, string>;
 };
 
-export type BibliographyChoice = "ours" | "theirs";
+export type BibliographyChoice = "ours" | "theirs" | "base";
 
 export type BibliographyMergeConflict = {
   key: string;
@@ -27,7 +27,7 @@ export type BibliographyMergeConflict = {
   theirs: string;
 };
 
-/** Combine citation entries by key. A key changed on only one side is kept. Both sides changing the same key is a conflict. */
+/** Combine citation entries by key. A key changed on only one side is kept. Both sides changing the same key is a conflict. `@string`, `@preamble`, and `@comment` blocks stay in the merged text. */
 export function mergeBibliographySources(
   base: string,
   ours: string,
@@ -37,9 +37,22 @@ export function mergeBibliographySources(
   const baseEntries = entriesByKey(base);
   const ourEntries = entriesByKey(ours);
   const theirEntries = entriesByKey(theirs);
+  const baseExtras = extrasById(base);
+  const ourExtras = extrasById(ours);
+  const theirExtras = extrasById(theirs);
+  const conflicts: BibliographyMergeConflict[] = [];
+  const chosenExtras: string[] = [];
+  for (const key of orderedKeys(baseExtras, ourExtras, theirExtras)) {
+    const baseBlock = baseExtras.get(key)?.raw ?? "";
+    const ourBlock = ourExtras.get(key)?.raw ?? "";
+    const theirBlock = theirExtras.get(key)?.raw ?? "";
+    const selected = selectBibliographyEntry(baseBlock, ourBlock, theirBlock, choices.get(key));
+    if (selected.conflict) conflicts.push({ key, base: baseBlock, ours: ourBlock, theirs: theirBlock });
+    const raw = selected.side === "base" ? baseBlock : selected.side === "theirs" ? theirBlock : ourBlock;
+    if (raw) chosenExtras.push(raw);
+  }
   const keys = orderedKeys(baseEntries, ourEntries, theirEntries);
   const chosen: Citation[] = [];
-  const conflicts: BibliographyMergeConflict[] = [];
   for (const key of keys) {
     const baseBlock = blockOf(baseEntries.get(key));
     const ourBlock = blockOf(ourEntries.get(key));
@@ -49,10 +62,11 @@ export function mergeBibliographySources(
     const entry = selected.side === "base" ? baseEntries.get(key) : selected.side === "theirs" ? theirEntries.get(key) : ourEntries.get(key);
     if (entry) chosen.push(entry);
   }
-  const text = serializeBibliography(chosen);
-  if (!conflicts.length && sameEntries(baseEntries, ourEntries) && sameEntries(baseEntries, theirEntries)) return { text: base, conflicts };
-  if (!conflicts.length && sameEntries(baseEntries, ourEntries)) return { text: theirs, conflicts };
-  if (!conflicts.length && sameEntries(baseEntries, theirEntries)) return { text: ours, conflicts };
+  const text = [chosenExtras.join("\n\n"), serializeBibliography(chosen)].filter(Boolean).join("\n\n");
+  const baseSame = sameEntries(baseEntries, ourEntries) && sameEntries(baseEntries, theirEntries) && sameExtras(baseExtras, ourExtras) && sameExtras(baseExtras, theirExtras);
+  if (!conflicts.length && baseSame) return { text: base, conflicts };
+  if (!conflicts.length && sameEntries(baseEntries, ourEntries) && sameExtras(baseExtras, ourExtras)) return { text: theirs, conflicts };
+  if (!conflicts.length && sameEntries(baseEntries, theirEntries) && sameExtras(baseExtras, theirExtras)) return { text: ours, conflicts };
   return { text, conflicts };
 }
 
@@ -71,6 +85,7 @@ function selectBibliographyEntry(base: string, ours: string, theirs: string, cho
   if (theirs === base) return { side: "ours", conflict: false };
   if (choice === "theirs") return { side: "theirs", conflict: false };
   if (choice === "ours") return { side: "ours", conflict: false };
+  if (choice === "base") return { side: "base", conflict: false };
   return { side: "ours", conflict: true };
 }
 
@@ -90,14 +105,22 @@ function sameEntries(left: Map<string, Citation>, right: Map<string, Citation>):
   return true;
 }
 
-function orderedKeys(...maps: Map<string, Citation>[]): string[] {
+function sameExtras(left: Map<string, BibRecord>, right: Map<string, BibRecord>): boolean {
+  if (left.size !== right.size) return false;
+  for (const [key, record] of left) if (record.raw !== right.get(key)?.raw) return false;
+  return true;
+}
+
+function orderedKeys(...maps: Map<string, unknown>[]): string[] {
   const keys: string[] = [];
   for (const map of maps) for (const key of map.keys()) if (!keys.includes(key)) keys.push(key);
   return keys;
 }
 
-export function parseBibliography(source: string): Citation[] {
-  const entries: Citation[] = [];
+type BibRecord = { id: string; raw: string; citation?: Citation };
+
+function scanBibliography(source: string): BibRecord[] {
+  const records: BibRecord[] = [];
   let index = 0;
   while (index < source.length) {
     const at = source.indexOf("@", index);
@@ -116,49 +139,150 @@ export function parseBibliography(source: string): Citation[] {
     }
     const body = readBrace(source, cursor);
     if (!body) break;
+    const raw = source.slice(at, body.end);
     index = body.end;
-    if (type === "comment" || type === "preamble" || type === "string" || !type) continue;
+    if (!type) continue;
+    if (type === "comment" || type === "preamble" || type === "string") {
+      records.push({ id: extraId(type, body.text), raw });
+      continue;
+    }
     const comma = body.text.indexOf(",");
     if (comma < 0) continue;
     const key = body.text.slice(0, comma).trim();
     if (!key) continue;
-    entries.push({ key, type, fields: parseFields(body.text.slice(comma + 1)) });
+    records.push({ id: key, raw, citation: { key, type, fields: parseFields(body.text.slice(comma + 1)) } });
   }
-  return entries;
+  return records;
+}
+
+function extraId(type: string, body: string): string {
+  if (type === "string") {
+    const name = body.match(/^\s*([A-Za-z0-9_.:-]+)/)?.[1]?.toLowerCase() ?? body.trim();
+    return `string:${name}`;
+  }
+  return `${type}:${body.trim()}`;
+}
+
+export function parseBibliography(source: string): Citation[] {
+  return scanBibliography(source).flatMap((record) => record.citation ? [record.citation] : []);
+}
+
+function extrasById(source: string): Map<string, BibRecord> {
+  const extras = new Map<string, BibRecord>();
+  for (const record of scanBibliography(source)) if (!record.citation && !extras.has(record.id)) extras.set(record.id, record);
+  return extras;
 }
 
 const citationMarker = /\[@([A-Za-z0-9_.:-]+)\]/g;
 
-type CitationSource = {
-  hidden: boolean;
-  elements: readonly {
-    hidden: boolean;
-    type: string;
-    x: number;
-    y: number;
-    markdown?: string;
-    cells?: readonly (readonly string[])[];
-  }[];
+type CitationElement = {
+  id?: string;
+  hidden?: boolean;
+  type: string;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+  parentId?: string;
+  markdown?: string;
+  cells?: readonly (readonly string[])[];
+  placeholder?: { prompt?: string };
+  componentId?: string;
 };
 
-/** Citations in first-appearance order, top to bottom across visible slides. */
-export function citedEntries(slides: readonly CitationSource[], entries: readonly Citation[]): Citation[] {
+type CitationSlide = {
+  hidden?: boolean;
+  layout?: string;
+  slots?: Readonly<Record<string, { markdown?: string }>>;
+  elements: readonly CitationElement[];
+};
+
+type CitationDeck = {
+  slides: readonly CitationSlide[];
+  layouts?: Readonly<Record<string, { elements: readonly CitationElement[] }>>;
+  components?: Readonly<Record<string, { width?: number; height?: number; elements: readonly CitationElement[] }>>;
+};
+
+function citationChunks(element: CitationElement): string[] {
+  if (element.type === "text" && element.markdown) return [element.markdown];
+  if (element.type === "table") return (element.cells ?? []).flatMap((row) => [...row]);
+  return [];
+}
+
+function authoredText(element: CitationElement, slots: CitationSlide["slots"]): CitationElement {
+  if (element.type !== "text" || !element.placeholder) return element;
+  const authored = slots?.[element.id ?? ""]?.markdown !== undefined ? slots[element.id ?? ""]?.markdown ?? "" : element.markdown ?? "";
+  return { ...element, markdown: authored.trim() ? authored : "" };
+}
+
+function hiddenByAncestor(elements: readonly CitationElement[], element: CitationElement, seen = new Set<string>()): boolean {
+  if (element.hidden) return true;
+  if (!element.id || !element.parentId || seen.has(element.id)) return false;
+  seen.add(element.id);
+  const parent = elements.find((item) => item.id === element.parentId);
+  return parent ? hiddenByAncestor(elements, parent, seen) : false;
+}
+
+type CitationPiece = { x: number; y: number; index: number; chunks: string[] };
+
+function collectPieces(
+  elements: readonly CitationElement[],
+  origin: { x: number; y: number },
+  scale: { x: number; y: number },
+  slots: CitationSlide["slots"],
+  components: CitationDeck["components"],
+  pieces: CitationPiece[],
+  cursor: { index: number },
+  seenComponents = new Set<string>()
+): void {
+  for (const source of elements) {
+    const index = cursor.index;
+    cursor.index += 1;
+    if (hiddenByAncestor(elements, source)) continue;
+    const element = authoredText(source, slots);
+    const x = origin.x + element.x * scale.x;
+    const y = origin.y + element.y * scale.y;
+    const chunks = citationChunks(element);
+    if (chunks.length) pieces.push({ x, y, index, chunks });
+    if (element.type !== "component" || !element.componentId || !element.id || seenComponents.has(element.id)) continue;
+    const component = components?.[element.componentId];
+    if (!component) continue;
+    seenComponents.add(element.id);
+    const width = element.width ?? component.width ?? 1;
+    const height = element.height ?? component.height ?? 1;
+    const nextScale = {
+      x: scale.x * (component.width ? width / component.width : 1),
+      y: scale.y * (component.height ? height / component.height : 1)
+    };
+    collectPieces(component.elements, { x, y }, nextScale, undefined, components, pieces, cursor, seenComponents);
+  }
+}
+
+function isCitationDeck(source: readonly CitationSlide[] | CitationDeck): source is CitationDeck {
+  return !Array.isArray(source);
+}
+
+/** Citations in first-appearance order, top to bottom across visible slides. A deck also includes painted layout, slot, and instantiated component text. */
+export function citedEntries(source: readonly CitationSlide[] | CitationDeck, entries: readonly Citation[]): Citation[] {
+  return isCitationDeck(source) ? citedFromSlides(source.slides, source, entries) : citedFromSlides(source, undefined, entries);
+}
+
+function citedFromSlides(slides: readonly CitationSlide[], deck: CitationDeck | undefined, entries: readonly Citation[]): Citation[] {
   const byKey = new Map(entries.map((entry) => [entry.key, entry]));
   const seen = new Set<string>();
   const ordered: Citation[] = [];
   for (const slide of slides) {
     if (slide.hidden) continue;
-    const elements = slide.elements
-      .map((element, index) => ({ element, index }))
-      .filter((item) => !item.element.hidden)
-      .sort((left, right) => left.element.y - right.element.y || left.element.x - right.element.x || left.index - right.index);
-    for (const { element } of elements) {
-      const chunks = element.type === "text" && element.markdown
-        ? [element.markdown]
-        : element.type === "table"
-          ? (element.cells ?? []).flatMap((row) => [...row])
-          : [];
-      for (const chunk of chunks) {
+    const pieces: CitationPiece[] = [];
+    const cursor = { index: 0 };
+    if (deck && slide.layout) {
+      const layout = deck.layouts?.[slide.layout];
+      if (layout) collectPieces(layout.elements, { x: 0, y: 0 }, { x: 1, y: 1 }, slide.slots, deck.components, pieces, cursor);
+    }
+    collectPieces(slide.elements, { x: 0, y: 0 }, { x: 1, y: 1 }, undefined, deck?.components, pieces, cursor);
+    pieces.sort((left, right) => left.y - right.y || left.x - right.x || left.index - right.index);
+    for (const piece of pieces) {
+      for (const chunk of piece.chunks) {
         for (const match of chunk.matchAll(citationMarker)) {
           const key = match[1] ?? "";
           if (!key || seen.has(key)) continue;
@@ -202,11 +326,13 @@ export function formatCitation(entry: Citation, template: string, indent: number
   };
   const indentMark = "\u0000";
   let text = (template.trim() ? template : CHICAGO_CITATION_FORMAT).replaceAll("#indent", indentMark);
-  text = text.replace(/@([A-Za-z]+)/g, (_match, name: string) => values[name.toLowerCase()] ?? "");
+  text = text.replace(/@([A-Za-z]+)/g, (_match, name: string) => values[name.toLowerCase()] || "\u0001");
   text = text.replace(/[ \t]{2,}/g, " ");
   text = text.replaceAll(indentMark, spaces);
   text = text.replace(/[ \t]+\./g, ".");
-  text = text.replace(/\.{2,}/g, (dots, offset, source) => (source[offset - 1] === ":" ? dots : "."));
+  text = text.replace(/(?:\u0001\s*)+\.+/g, ".");
+  text = text.replace(/\.+(?:\s*\u0001)+/g, ".");
+  text = text.replace(/\u0001/g, "");
   return normalizeCitationMarkup(text.replace(/[ \t]+$/gm, "").trimEnd(), options?.markup === true);
 }
 
@@ -324,6 +450,14 @@ function readBrace(source: string, openIndex: number): { text: string; end: numb
   let text = "";
   for (let index = openIndex; index < source.length; index += 1) {
     const character = source[index] ?? "";
+    if (character === "\\" && index + 1 < source.length) {
+      const next = source[index + 1] ?? "";
+      if (next === "{" || next === "}") {
+        if (depth > 0) text += character + next;
+        index += 1;
+        continue;
+      }
+    }
     if (character === "{") {
       if (depth > 0) text += character;
       depth += 1;
