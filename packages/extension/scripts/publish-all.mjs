@@ -16,6 +16,11 @@ for (const target of targets) {
     process.exit(1);
   }
 }
+const marketplaceOidc = !process.env.VSCE_PAT;
+if (!ovsxOnly && marketplaceOidc && !process.env.ACTIONS_ID_TOKEN_REQUEST_URL) {
+  console.error("Marketplace publishing from this machine needs a version tag. Push a tag that matches packages/extension/package.json. GitHub Actions then publishes with trusted publishing.");
+  process.exit(1);
+}
 if (!process.env.OVSX_PAT) {
   console.error("Set OVSX_PAT to an Open VSX access token for the antoineperrin namespace.");
   process.exit(1);
@@ -41,13 +46,17 @@ try {
   process.exit(1);
 }
 
-const jobs = files.flatMap((file) => {
+const jobs = [];
+if (!ovsxOnly) {
+  const args = ["vsce", "publish", "--skip-duplicate"];
+  if (marketplaceOidc) args.push("--oidc");
+  args.push("--packagePath", ...files.map((file) => path.basename(file)));
+  jobs.push(run(args, "marketplace"));
+}
+for (const file of files) {
   const vsix = path.basename(file);
-  const publishes = [];
-  if (!ovsxOnly) publishes.push(run(["vsce", "publish", "--packagePath", vsix, "--skip-duplicate"], `${vsix} marketplace`));
-  publishes.push(run(["ovsx", "publish", vsix, "--skip-duplicate"], `${vsix} open-vsx`));
-  return publishes;
-});
+  jobs.push(run(["ovsx", "publish", vsix, "--skip-duplicate"], `${vsix} open-vsx`));
+}
 
 const results = await Promise.allSettled(jobs);
 const failures = results.filter((result) => result.status === "rejected");

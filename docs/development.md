@@ -33,10 +33,11 @@ and passes `--target` to vsce from a Node script, so the same command works in
 linux-arm64, win32-x64, and win32-arm64. It runs `vsce package` once, then
 writes each other target by copying that VSIX and replacing the iroh binary
 plus the manifest `TargetPlatform`. `pnpm publish:all` produces those VSIXes
-the same way, then uploads every VSIX to the Visual Studio Marketplace and
-Open VSX at the same time. `--no-dependencies` keeps `vsce`
-from running `npm list` in this pnpm workspace. `VSCE_PAT` and `OVSX_PAT`
-must be set. Intel macOS has no published iroh
+the same way, then uploads every VSIX to the Visual Studio Marketplace in one
+`vsce publish` and to Open VSX at the same time. `--no-dependencies` keeps `vsce`
+from running `npm list` in this pnpm workspace. Open VSX needs `OVSX_PAT`.
+The Marketplace upload uses GitHub Actions trusted publishing, or `VSCE_PAT`
+when that variable is set for a local run. Intel macOS has no published iroh
 binary; `pnpm build` and `pnpm package` still succeed there and the editor
 reports that live collaboration is unavailable. An explicit unsupported
 `--target` still fails.
@@ -73,7 +74,7 @@ new `dist/extension.cjs`.
 | Rendering/motion | previous checks plus `node scripts/render-smoke.mjs`; inspect the contact sheet, PDF, and `slides/` exact-size PNG frames |
 | Presentation/export | previous checks plus audience/presenter and PDF/PNG/PPTX/Web manual smoke tests; inspect native PPTX object editability and motion in PowerPoint, with LibreOffice as an additional compatibility check |
 | MCP | `pnpm test`, `pnpm typecheck`, build, start bundled stdio server, and render one/many slides |
-| Release | all checks on the target OS, then `pnpm package` and install the produced VSIX. Publish with `pnpm publish:all`. |
+| Release | all checks on the target OS, then `pnpm package` and install the produced VSIX. Publish by pushing a tag that matches `packages/extension/package.json`. |
 
 ## Package a VSIX
 
@@ -88,24 +89,39 @@ The current-platform artifact is
 with **Extensions → … → Install from VSIX…** in both VS Code and Cursor before
 publishing it.
 
-Publish every platform with:
+Publish by pushing a tag that matches the extension version. `0.4.0` and
+`v0.4.0` both match version `0.4.0`. A branch push does not publish.
+`.github/workflows/publish.yml` checks the tag, runs the tests, then
+`pnpm publish:all`.
 
-```sh
-export VSCE_PAT="..."
-export OVSX_PAT="..."
-pnpm publish:all
-```
+The Marketplace no longer accepts a Personal Access Token from this workflow.
+Create one Trusted Publishing policy at
+[the publisher management page](https://marketplace.visualstudio.com/manage/publishers/)
+for publisher `antoineperrin`:
+
+- Policy name: `Release workflow`
+- Repository owner: `AntoinePerrin25`
+- Repository: `slidepix`
+- Workflow: `publish.yml`
+- Environment: leave this empty
+
+The workflow requests an OIDC token and does not read `VSCE_PAT`. For a
+private repository, the first successful run has to happen within 48 hours
+after the policy is created. Store `OVSX_PAT` as an Actions secret for the
+`antoineperrin` Open VSX namespace. Remove any stored Marketplace PAT.
 
 `pnpm publish:all` builds the workspace once, packages `darwin-arm64`, and
 derives `linux-x64`, `linux-arm64`, `win32-x64`, and `win32-arm64` from that
 VSIX by swapping the iroh binary and `TargetPlatform`. It then publishes every
-VSIX at once. The Open VSX namespace must be `antoineperrin`, matching the
-Marketplace publisher. A target already present on either registry is skipped.
-Pass targets after the script to publish a subset:
+Marketplace VSIX in one `vsce publish --oidc` when `VSCE_PAT` is unset, and
+uploads the same files to Open VSX. A target already present on either
+registry is skipped. Pass targets after the script to publish a subset:
 `pnpm --filter slidepix-deck publish:all -- darwin-arm64`.
 The first target is the one `vsce package` builds; the rest are derived from
 it. Open VSX alone uses `pnpm publish:ovsx` and needs only `OVSX_PAT`.
-Those uploads still run concurrently, one per target.
+Those uploads still run concurrently, one per target. Without `VSCE_PAT`,
+a local run stops and tells you to push the version tag. When `VSCE_PAT` is
+set, `vsce` receives that token instead of using trusted publishing.
 
 ## Generated-output discipline
 
