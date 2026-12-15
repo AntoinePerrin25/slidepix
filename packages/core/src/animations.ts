@@ -177,6 +177,24 @@ export function patchAnimationGroup(blocks: readonly AnimationBlock[], index: nu
   return next;
 }
 
+/** Start offset of each step in one click. `withPrevious` shares the previous step's start. `afterPrevious` waits for the latest end of the steps that started together. */
+export function animationOffsets(steps: readonly Pick<AnimationStep, "trigger" | "delayMs" | "durationMs">[]): number[] {
+  const offsets: number[] = [];
+  let start = 0;
+  let end = 0;
+  for (const step of steps) {
+    const offset = step.trigger === "withPrevious" ? start : step.trigger === "afterPrevious" ? end : 0;
+    const finished = offset + step.delayMs + step.durationMs;
+    offsets.push(offset);
+    if (step.trigger === "withPrevious") end = Math.max(end, finished);
+    else {
+      start = offset;
+      end = finished;
+    }
+  }
+  return offsets;
+}
+
 function triggerFor(start: AnimationGroup["start"]): AnimationStep["trigger"] {
   if (start === "together") return "withPrevious";
   if (start === "chain") return "afterPrevious";

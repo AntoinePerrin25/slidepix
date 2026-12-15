@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDeck, parseDeckText, serializeDeck, type AnimationStep } from "./schema.js";
-import { dropAnimation, dropAnimationTargets, moveAnimation, readAnimationBlocks, writeAnimationBlocks, type AnimationBlock } from "./animations.js";
+import { animationOffsets, dropAnimation, dropAnimationTargets, moveAnimation, readAnimationBlocks, writeAnimationBlocks, type AnimationBlock } from "./animations.js";
 
 function step(id: string, target: string): AnimationStep {
   return { id, targetElementId: target, phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out" };
@@ -70,6 +70,23 @@ describe("animation groups", () => {
     expect(readAnimationBlocks(slide).map((block) => block.kind === "group" ? block.group.id : "step")).toEqual(["empty", "A", "B"]);
     const parsed = parseDeckText(serializeDeck(deck));
     expect(parsed.ok).toBe(true);
+  });
+
+  it("starts a whole group after the previous chain finishes", () => {
+    const step = (trigger: "onClick" | "afterPrevious" | "withPrevious") => ({ trigger, delayMs: 0, durationMs: 500 });
+    expect(animationOffsets([
+      step("onClick"),
+      step("afterPrevious"),
+      step("afterPrevious"),
+      step("afterPrevious"),
+      step("withPrevious"),
+      step("withPrevious")
+    ])).toEqual([0, 500, 1000, 1500, 1500, 1500]);
+    expect(animationOffsets([
+      step("onClick"),
+      { trigger: "withPrevious", delayMs: 0, durationMs: 800 },
+      step("afterPrevious")
+    ])).toEqual([0, 0, 800]);
   });
 
   it("keeps an emptied group when its target is removed", () => {
