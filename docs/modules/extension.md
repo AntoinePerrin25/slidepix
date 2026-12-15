@@ -57,6 +57,14 @@ Private command helpers:
 | `webviewHtml` | Builds nonce-protected HTML with restricted resource roots and CSP, including `connect-src` limited to `webview.cspSource`, `data:`, and `blob:` so export inlining can fetch already-allowed local assets. |
 
 `src/document-history.ts` owns the capped snapshot stack used by undo/redo.
+When the current text has drifted, undo and redo merge the other fields and
+refuse the step when the same property conflicts, instead of letting the
+history side overwrite that field. The error names undo or redo. An empty
+stack and a snapshot that does not parse are failures. A history command
+without a request id still refreshes the editor flags when the stack changes.
+`replaceDocument` applies one `WorkspaceEdit` per document URI at a time and
+keeps the base-revision check.
+`versionDiff` reads `HEAD` through `src/version-diff.ts` and returns that committed text next to the current document. It does not write the file.
 
 `src/editor-recovery.ts` works around a Cursor case where the workbench holds
 a deck's text model without synchronizing it to extensions. The custom editor
@@ -116,7 +124,11 @@ one Manim process per distinct render, up to one process per CPU core, each
 limited to one math thread. Stills are written by Manim as PNG and converted
 to JPEG with Pillow from that Manim environment; a transparent still stays PNG.
 Progress ticks update the bars and are not copied into the log,
-so a full pipe cannot leave the other processes idle. Successful embeds are
+so a full pipe cannot leave the other processes idle. Rendered bytes are written
+under a temporary asset name and replace the referenced file only after
+`replaceDocument` succeeds. A rejected deck edit leaves the previous asset
+bytes in place. A render lock is per document, so one deck does not block
+another. Successful embeds are
 applied with one `WorkspaceEdit`. Starter scripts are written with `workspace.fs` and removed if
 the deck edit does not apply. `manim-setup.ts` locates `.venv/bin/manim` or
 `.venv/Scripts/manim.exe`, or installs uv and Manim Community after
@@ -135,8 +147,12 @@ Keep these pure helpers independently testable; the VS Code picker stays in
 
 `src/bibliography-file.ts` reads `bibliography.source`, then the referenced file
 through `resolveMediaPath` and its `linked` or `embedded` storage. The editor
-sends that text to the webview, watches the file, and writes merged `source`
-back to the file. Choosing a file stores its text in `source`. **Embed in
+sends that text to the webview, watches the file, and writes `source` back
+only when that text itself changed. A file that diverged on disk is left in
+place; the deck text is kept and the editor shows a `notify` warning. A failed
+import is not overwritten by the next keystroke. Choosing a file stores its
+text in `source`. For a `slidepix-live:` document the picker and the file
+read use the mirror path from `paths()`, not the virtual URI. **Embed in
 assets** copies it into the deck `.assets` folder with `WorkspaceEdit`.
 Presentation, web export, and PowerPoint export use the same read. A linked
 file must stay inside an open workspace root.
@@ -167,10 +183,19 @@ file must stay inside an open workspace root.
 - `control(next|previous|skip-slide)` asks the connected audience to advance
   its current animation sequence, or to finish-or-skip, before moving slides;
   without an audience it falls back to direct clamped navigation.
-- `dispose()` closes clients and the server.
+- `dispose()` closes clients and the server. The host stops that server when
+  the last editor for the document closes. Closing only the presenter does not.
+- A socket reconnect receives the current slide and animation state. It does
+  not force `animationState` back to `initial`.
+- One presenter click is one audience step. Echoes of that in-flight command
+  are applied once, even when two audience sockets are open.
 - Private routing serves `/audience`, `/print`, `/contact`, `/frame`, and safe
   `/asset/<reference>` resources through storage-aware core rendering and safe
-  embedded/workspace-linked resolution.
+  embedded/workspace-linked resolution. After `resolveMediaPath`, the real path
+  must still stay inside the root that resolver allowed. SVG is served as
+  sanitized `image/svg+xml` with `Content-Security-Policy: default-src 'none'`.
+  Asset responses that carry the session token in the URL use that same CSP.
+  HTTP 500 bodies do not include filesystem paths.
   `/frame` uses core's viewport-fitting frame mode for presenter previews and
   returns an explicit end-of-presentation frame for out-of-range indices.
 
@@ -189,9 +214,12 @@ fallback, and the explicit end-of-deck frame.
 
 ## `src/presenter.ts`
 
-`presenterHtml(session, deck)` builds the VS Code presenter panel without
+`presenterHtml(session, deck, index)` builds the VS Code presenter panel without
 depending on the VS Code runtime, so its current/next double-buffer behavior is
-unit-testable in `src/presenter.test.ts`. Keep speaker notes in this private
+unit-testable in `src/presenter.test.ts`. A new panel opens at `session.index`
+and continues the session timer. Reusing the panel, or reloading the deck,
+posts the current index, notes, and a frame revision instead of replacing the
+HTML. Keep speaker notes in this private
 panel and out of audience HTML. The panel shows how many animations the current
 slide has. **Skip to next** opens the next slide with that timeline finished.
 
@@ -258,7 +286,10 @@ slide has. **Skip to next** opens the next slide with that timeline finished.
   click/keyboard controller needed in place of the live server's WebSocket
   bridge. Shift+Right finishes the current timeline, then opens the next slide
   with its timeline already finished. Hidden slides, notes, source JSON, and unused media are excluded.
-- Embedded and linked media reads must pass through `resolveMediaPath`. Linked
+- Embedded and linked media reads must pass through `resolveMediaPath`, then
+  `resolveContainedMediaPath`, which rejects a real path outside the root the
+  resolver allowed. The same check is used when the host embeds media, serves
+  it in a presentation, exports it, or sends it to a live peer. Linked
   files are limited to open file-workspace roots, while video posters retain
   the renderer's embedded-storage contract.
 - `exportWeb(deck, deckPath)` owns the save dialog, collision retry, progress,
@@ -285,4 +316,8 @@ filesystem-wide save dialog or filename prompt.
 client, the `slidepix-live:` file system, and the guest media mirror. The host
 document stays the only saved deck. Remote edits become `WorkspaceEdit`s.
 Undo restores only the local step when another person has edited a different
-property. See [Live collaboration](live-collaboration.md).
+property, and refuses the step when the same property conflicts.
+Guest bibliography and chart picks resolve through the mirror from `paths()`.
+Guest uploads are capped at the announced 100 MB before they are stored, and a
+file named `upload` is kept once its metadata arrives. **Save locally** and
+**Save a copy** fail and list media that could not be read. See [Live collaboration](live-collaboration.md).

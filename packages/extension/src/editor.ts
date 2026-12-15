@@ -8,11 +8,12 @@ import { exportPptx } from "./pptx-export-command";
 import { exportProject } from "./project-export-command";
 import { exportWeb } from "./web-export-command";
 import { PresentationServer } from "./presentation";
-import { presenterHtml } from "./presenter";
+import { presenterHtml, presenterSlides } from "./presenter";
 import { cssFontFamily, discoverSystemFontFamilies } from "./fonts";
 import { revisionForText } from "./document-revision";
 import type { LiveDeckHost } from "./live/bridge";
 import { emptyDocumentHistory, historyFlags, recordDocumentEdit, redoDocument, undoDocument, type DocumentHistory } from "./document-history";
+import { readCommittedFile } from "./version-diff";
 import type { ExportResult } from "./export-result";
 import { EditorResolveRecovery } from "./editor-recovery";
 import {
@@ -28,8 +29,11 @@ import {
   takenManimOutputStems
 } from "./manim-host";
 import { ensureManimLaunch, promptManimSetup } from "./manim-setup";
-import { assignManimBasenames, manimDeckStem, manimRenderConcurrency, mapWithConcurrency } from "./manim-render";
+import { assignManimBasenames, discardStagedAsset, manimDeckStem, manimRenderConcurrency, mapWithConcurrency, publishStagedAsset, stageRenderedAsset, type StagedAsset } from "./manim-render";
 import { readDeckBibliography } from "./bibliography-file";
+import { planBibliographyWrite, type BibliographyBaseline } from "./bibliography-sync";
+import { MediaEscapeError, MediaMissingError, resolveContainedMediaPath, resolveContainedMediaPathSync } from "./contained-media";
+import { enqueueDocumentEdit } from "./serialized-edit";
 
 export const VIEW_TYPE = "slidepix.deckEditor";
 
@@ -41,9 +45,12 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
   private readonly histories = new Map<string, DocumentHistory>();
   private readonly bibliographyWatchers = new Map<string, vscode.Disposable>();
   private readonly bibliographyImports = new Set<string>();
+  private readonly bibliographyBaselines = new Map<string, BibliographyBaseline>();
+  private readonly bibliographyImportFailed = new Set<string>();
+  private readonly bibliographyDivergenceNotified = new Set<string>();
   private activeDocument?: vscode.TextDocument;
   private outputChannel?: vscode.OutputChannel;
-  private manimRenderInFlight = false;
+  private readonly manimRenderInFlight = new Set<string>();
   private live?: LiveDeckHost;
   private readonly recovery = new EditorResolveRecovery<vscode.Tab>({
     isResolved: (key) => this.panels.has(key),
@@ -135,6 +142,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
       if (!set.size) {
         this.panels.delete(key);
         this.histories.delete(key);
+        this.stopPresentation(key);
         this.log(`closed ${document.uri.toString()}`);
         void this.live?.panelClosed(document);
       }
@@ -181,12 +189,12 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
   private attachPresenter(key: string, session: PresentationServer, deck: Deck): vscode.WebviewPanel {
     const current = this.presenterPanels.get(key);
     if (current) {
-      current.webview.html = presenterHtml(session, deck);
+      this.postPresenterDeck(current, session, deck, true);
       return current;
     }
     const presenterPanel = vscode.window.createWebviewPanel("slidepix.presenter", "SlidePix Presenter", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
     this.presenterPanels.set(key, presenterPanel);
-    presenterPanel.webview.html = presenterHtml(session, deck);
+    presenterPanel.webview.html = presenterHtml(session, deck, session.slideIndex);
     presenterPanel.webview.onDidReceiveMessage((message: { command?: "next" | "previous" | "first" | "last" | "skip" | "skip-slide" }) => {
       if (message.command === "next" || message.command === "previous" || message.command === "skip-slide") session.control(message.command);
       else if (message.command) session.command(message.command);
@@ -217,7 +225,9 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     if (pending) clearTimeout(pending);
     const reload = () => {
       this.presentationReloads.delete(key);
-      if (session.isRunning()) session.reloadAudience();
+      if (!session.isRunning()) return;
+      session.reloadAudience();
+      this.refreshPresenter(key);
     };
     if (immediate) reload();
     else this.presentationReloads.set(key, setTimeout(reload, 400));
@@ -256,8 +266,36 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     if (parsed.ok) void this.postBibliography(document, panel, parsed.deck);
   }
 
+  private stopPresentation(key: string): void {
+    const timer = this.presentationReloads.get(key);
+    if (timer) clearTimeout(timer);
+    this.presentationReloads.delete(key);
+    this.sessions.get(key)?.dispose();
+    this.sessions.delete(key);
+    const presenter = this.presenterPanels.get(key);
+    this.presenterPanels.delete(key);
+    presenter?.dispose();
+  }
+
+  private refreshPresenter(key: string): void {
+    const panel = this.presenterPanels.get(key);
+    const session = this.sessions.get(key);
+    if (!panel || !session) return;
+    this.postPresenterDeck(panel, session, session.deck, true);
+  }
+
+  private postPresenterDeck(panel: vscode.WebviewPanel, session: PresentationServer, deck: Deck, reload: boolean): void {
+    void panel.webview.postMessage({
+      type: "deck",
+      index: session.slideIndex,
+      slides: presenterSlides(deck),
+      rev: reload ? Date.now() : undefined
+    });
+  }
+
   private async postBibliography(document: vscode.TextDocument, panel: vscode.WebviewPanel, deck: Deck): Promise<void> {
-    const source = await readDeckBibliography(document.uri.fsPath, deck.bibliography, linkedRoots(document));
+    const located = this.paths(document);
+    const source = await readDeckBibliography(located.deckPath, deck.bibliography, located.roots);
     await panel.webview.postMessage({ version: 2, type: "bibliography", source } satisfies HostToWebviewMessage);
     this.watchBibliography(document, panel, deck);
     if (!deck.bibliography.source && source) void this.importBibliographySource(document, source);
@@ -269,9 +307,10 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     this.bibliographyWatchers.delete(key);
     const file = deck.bibliography.file.trim();
     if (!file) return;
+    const located = this.paths(document);
     let absolute: string;
     try {
-      absolute = resolveMediaPath(document.uri.fsPath, file, deck.bibliography.storage, linkedRoots(document));
+      absolute = resolveContainedMediaPathSync(located.deckPath, file, deck.bibliography.storage, located.roots);
     } catch {
       return;
     }
@@ -287,7 +326,8 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     if (!parsed.ok || !parsed.deck.bibliography.file.trim()) return;
     let text = "";
     try {
-      const absolute = resolveMediaPath(document.uri.fsPath, parsed.deck.bibliography.file, parsed.deck.bibliography.storage, linkedRoots(document));
+      const located = this.paths(document);
+      const absolute = await resolveContainedMediaPath(located.deckPath, parsed.deck.bibliography.file, parsed.deck.bibliography.storage, located.roots);
       text = Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(absolute))).toString("utf8");
     } catch {
       return;
@@ -309,44 +349,94 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     this.bibliographyImports.add(key);
     try {
       const applied = await replaceDocument(document, serializeDeck(parsed.deck), revisionForText(baseText));
-      if (applied) this.recordHistory(document.uri, baseText, document.getText());
+      if (applied) {
+        this.recordHistory(document.uri, baseText, document.getText());
+        const file = parsed.deck.bibliography.file;
+        this.bibliographyBaselines.set(key, { source, fileKey: `${parsed.deck.bibliography.storage}:${file}` });
+        this.bibliographyImportFailed.delete(key);
+      } else {
+        this.bibliographyImportFailed.add(key);
+        this.warnBibliography(document, "SlidePix could not import the bibliography file, so it left that file unchanged.");
+      }
     } finally {
       this.bibliographyImports.delete(key);
     }
   }
 
   private async projectBibliography(document: vscode.TextDocument): Promise<void> {
-    if (this.bibliographyImports.has(document.uri.toString())) return;
+    const key = document.uri.toString();
+    if (this.bibliographyImports.has(key)) return;
     const parsed = parseDeckText(document.getText());
     if (!parsed.ok) return;
     const bib = parsed.deck.bibliography;
     if (!bib.source || !bib.file.trim()) return;
-    const roots = linkedRoots(document);
-    let current = "";
+    const located = this.paths(document);
+    const fileKey = `${bib.storage}:${bib.file}`;
+    let disk: string | null = null;
+    let missing = false;
     try {
-      current = Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(resolveMediaPath(document.uri.fsPath, bib.file, bib.storage, roots)))).toString("utf8");
-    } catch {
-      current = "";
+      const absolute = await resolveContainedMediaPath(located.deckPath, bib.file, bib.storage, located.roots);
+      disk = Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(absolute))).toString("utf8");
+    } catch (error) {
+      if (error instanceof MediaEscapeError) {
+        if (!this.bibliographyDivergenceNotified.has(key)) {
+          this.bibliographyDivergenceNotified.add(key);
+          this.warnBibliography(document, "The bibliography file points outside the allowed folder, so SlidePix left it unchanged.");
+        }
+        return;
+      }
+      missing = true;
     }
-    if (current === bib.source) return;
+    const plan = planBibliographyWrite({
+      baseline: this.bibliographyBaselines.get(key),
+      source: bib.source,
+      fileKey,
+      disk,
+      missing,
+      importFailed: this.bibliographyImportFailed.has(key)
+    });
+    this.bibliographyBaselines.set(key, plan.baseline);
+    if (plan.clearImportFailure) this.bibliographyImportFailed.delete(key);
+    if (plan.action === "remember" || plan.action === "skip") return;
+    if (plan.action === "diverged") {
+      if (!this.bibliographyDivergenceNotified.has(key)) {
+        this.bibliographyDivergenceNotified.add(key);
+        this.warnBibliography(document, plan.message ?? "The bibliography file on disk differs from this deck, so SlidePix kept the deck text and left the file unchanged.");
+      }
+      return;
+    }
+    this.bibliographyDivergenceNotified.delete(key);
     try {
       if (bib.storage === "embedded") {
-        const reference = await storeEmbeddedBytes(document.uri.fsPath, Buffer.from(bib.source, "utf8"), path.basename(bib.file), "");
+        const reference = await storeEmbeddedBytes(located.deckPath, Buffer.from(bib.source, "utf8"), path.basename(bib.file), "");
         if (reference === bib.file) return;
         const latestText = document.getText();
         const latest = parseDeckText(latestText);
         if (!latest.ok || latest.deck.bibliography.source !== bib.source) return;
         latest.deck.bibliography.file = reference;
         latest.deck.bibliography.storage = "embedded";
-        if (await replaceDocument(document, serializeDeck(latest.deck), revisionForText(latestText))) this.recordHistory(document.uri, latestText, document.getText());
+        if (await replaceDocument(document, serializeDeck(latest.deck), revisionForText(latestText))) {
+          this.recordHistory(document.uri, latestText, document.getText());
+          this.bibliographyBaselines.set(key, { source: bib.source, fileKey: `embedded:${reference}` });
+        }
         return;
       }
-      const target = resolveMediaPath(document.uri.fsPath, bib.file, "linked", roots);
-      await vscode.workspace.fs.createDirectory(vscode.Uri.file(path.dirname(target)));
-      await vscode.workspace.fs.writeFile(vscode.Uri.file(target), Buffer.from(bib.source, "utf8"));
+      const target = await resolveContainedMediaPath(located.deckPath, bib.file, "linked", located.roots).catch((error: unknown) => {
+        if (error instanceof MediaMissingError) return undefined;
+        throw error;
+      });
+      const destination = target ?? resolveMediaPath(located.deckPath, bib.file, "linked", located.roots);
+      await vscode.workspace.fs.createDirectory(vscode.Uri.file(path.dirname(destination)));
+      await vscode.workspace.fs.writeFile(vscode.Uri.file(destination), Buffer.from(bib.source, "utf8"));
     } catch (error) {
-      this.log(error instanceof Error ? `Could not update the bibliography file: ${error.message}` : "Could not update the bibliography file.", "warn");
+      const message = error instanceof Error ? `Could not update the bibliography file: ${error.message}` : "Could not update the bibliography file.";
+      this.warnBibliography(document, message);
     }
+  }
+
+  private warnBibliography(document: vscode.TextDocument, message: string): void {
+    this.log(message, "warn");
+    this.postTo(document, { version: 2, type: "notify", notificationId: `bibliography:${document.uri.toString()}`, status: "error", message });
   }
 
   private async receive(document: vscode.TextDocument, panel: vscode.WebviewPanel, message: WebviewToHostMessage): Promise<void> {
@@ -386,6 +476,30 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     }
     if (message.type === "history") {
       await this.applyHistory(document, panel, message.command, message.requestId);
+      return;
+    }
+    if (message.type === "versionDiff") {
+      const current = document.getText().replaceAll("\r\n", "\n");
+      const committed = await readCommittedFile(document.uri.fsPath);
+      if (committed.status === "ok") {
+        const committedText = committed.text.replaceAll("\r\n", "\n");
+        const same = committedText === current;
+        await panel.webview.postMessage({
+          version: 2,
+          type: "versionDiffResult",
+          requestId: message.requestId,
+          status: same ? "same" : "different",
+          ...(same ? {} : { committed: committedText, current })
+        } satisfies HostToWebviewMessage);
+        return;
+      }
+      await panel.webview.postMessage({
+        version: 2,
+        type: "versionDiffResult",
+        requestId: message.requestId,
+        status: committed.status,
+        ...(committed.status === "unavailable" ? { message: committed.message } : {})
+      } satisfies HostToWebviewMessage);
       return;
     }
     if (message.type === "presence") return this.live?.presence(document, message);
@@ -491,24 +605,33 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
 
   private async applyHistory(document: vscode.TextDocument, panel: vscode.WebviewPanel, command: "undo" | "redo", requestId?: string): Promise<void> {
     const currentText = document.getText();
-    const step = command === "undo"
-      ? undoDocument(this.historyFor(document.uri), currentText)
-      : redoDocument(this.historyFor(document.uri), currentText);
+    const previous = this.historyFor(document.uri);
+    const step = command === "undo" ? undoDocument(previous, currentText) : redoDocument(previous, currentText);
     let error: string | undefined;
-    if (step && "error" in step) error = step.error;
-    else if (step) {
-      const previous = this.historyFor(document.uri);
-      this.setHistory(document.uri, step.history);
-      const applied = await replaceDocument(document, step.text, revisionForText(currentText));
-      if (!applied) {
-        this.setHistory(document.uri, previous);
-        error = "VS Code rejected the document edit.";
+    let stackChanged = false;
+    if (!step) error = command === "undo" ? "Nothing to undo." : "Nothing to redo.";
+    else if ("error" in step) error = step.error;
+    else {
+      const snapshot = parseDeckText(step.text);
+      if (!snapshot.ok) error = snapshot.message;
+      else {
+        this.setHistory(document.uri, step.history);
+        stackChanged = true;
+        const applied = await replaceDocument(document, step.text, revisionForText(currentText));
+        if (!applied) {
+          this.setHistory(document.uri, previous);
+          stackChanged = false;
+          error = "VS Code rejected the document edit.";
+        }
       }
     }
     const text = document.getText();
     const parsed = parseDeckText(text);
     const flags = this.historyState(document.uri);
-    if (!requestId) return;
+    if (!requestId) {
+      if (stackChanged) this.postDeck(document, panel);
+      return;
+    }
     await panel.webview.postMessage({
       version: 2,
       type: "historyResult",
@@ -537,6 +660,11 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
 
   private historyState(uri: vscode.Uri): { canUndo: boolean; canRedo: boolean; edits: HistoryEdit[] } {
     return historyFlags(this.historyFor(uri));
+  }
+
+  private mediaRoot(document: vscode.TextDocument): vscode.Uri {
+    const located = this.paths(document);
+    return vscode.Uri.file(located.roots[0] ?? path.dirname(located.deckPath));
   }
 
   private paths(document: vscode.TextDocument): { deckPath: string; roots: string[] } {
@@ -686,7 +814,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
         canSelectFiles: true,
         canSelectFolders: false,
         filters: { "Chart data": ["csv", "tsv", "txt", "xlsx"] },
-        defaultUri: workspaceRootUris(document)[0]
+        defaultUri: this.mediaRoot(document)
       });
       if (!picked?.[0]) return void panel.webview.postMessage(response);
       await this.answerChartFile(document, response, picked[0], message.storage);
@@ -699,7 +827,8 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
   private async readChartData(document: vscode.TextDocument, panel: vscode.WebviewPanel, message: Extract<WebviewToHostMessage, { type: "readChartData" }>): Promise<void> {
     const response: HostToWebviewMessage = { version: 2, type: "chartDataReady", requestId: message.requestId };
     try {
-      const source = resolveMediaPath(document.uri.fsPath, message.src, message.storage, linkedRoots(document));
+      const located = this.paths(document);
+      const source = await resolveContainedMediaPath(located.deckPath, message.src, message.storage, located.roots);
       await this.answerChartFile(document, response, vscode.Uri.file(source), message.storage, message.src);
     } catch (error) {
       response.error = error instanceof Error ? error.message : "Could not refresh the chart file.";
@@ -714,17 +843,18 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const stat = await vscode.workspace.fs.stat(uri);
     if (stat.size > 2_000_000) throw new Error("Chart files are limited to 2 MB.");
     const bytes = await vscode.workspace.fs.readFile(uri);
+    const located = this.paths(document);
     const resolved = path.resolve(uri.fsPath);
-    const inside = linkedRoots(document).some((root) => isInside(root, resolved));
+    const inside = located.roots.some((root) => isInside(root, resolved));
     if (knownReference) {
       response.src = knownReference;
       response.storage = storage;
     } else if (storage === "linked" && inside) {
-      response.src = relativeDeckReference(document.uri.fsPath, resolved);
+      response.src = relativeDeckReference(located.deckPath, resolved);
       response.storage = "linked";
     } else {
       if (storage === "linked") void vscode.window.showInformationMessage("The selected file is outside the open workspace, so SlidePix embedded a safe copy.");
-      response.src = await storeEmbeddedBytes(document.uri.fsPath, bytes, name, "");
+      response.src = await storeEmbeddedBytes(located.deckPath, bytes, name, "");
       response.storage = "embedded";
     }
     response.name = name;
@@ -739,13 +869,13 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
         canSelectFiles: true,
         canSelectFolders: false,
         filters: { Bibliography: ["bib", "bibtex"] },
-        defaultUri: workspaceRootUris(document)[0]
+        defaultUri: this.mediaRoot(document)
       });
       if (!picked?.[0]) return void panel.webview.postMessage(response);
       const resolved = path.resolve(picked[0].fsPath);
-      const roots = linkedRoots(document);
-      if (!roots.some((root) => isInside(root, resolved))) throw new Error("The bibliography file must stay inside an open workspace root.");
-      response.file = relativeDeckReference(document.uri.fsPath, resolved);
+      const located = this.paths(document);
+      if (!located.roots.some((root) => isInside(root, resolved))) throw new Error("The bibliography file must stay inside an open workspace root.");
+      response.file = relativeDeckReference(located.deckPath, resolved);
       response.source = Buffer.from(await vscode.workspace.fs.readFile(picked[0])).toString("utf8");
     } catch (error) {
       response.error = error instanceof Error ? error.message : "Could not choose the bibliography file.";
@@ -902,8 +1032,11 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
   }
 
   private async renderManimElements(document: vscode.TextDocument, elementIds: string[], onSceneProgress?: (update: { elementId: string; index: number; total: number; percent: number; overall: number; label: string }) => void): Promise<{ results: { elementId: string; settingsFingerprint: string }[]; cancelled: boolean; error?: string }> {
-    if (this.manimRenderInFlight) throw new Error("A Manim render is already running.");
-    this.manimRenderInFlight = true;
+    const renderKey = document.uri.toString();
+    if (this.manimRenderInFlight.has(renderKey)) throw new Error("A Manim render is already running.");
+    this.manimRenderInFlight.add(renderKey);
+    const stagedAssets: StagedAsset[] = [];
+    let published = false;
     try {
     const log = this.manimLog();
     log.channel.show(true);
@@ -924,7 +1057,8 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
       }];
     });
     if (!jobs.length) return { results: [], cancelled: false, error: "Manim element not found." };
-    const deckName = manimDeckStem(document.uri.fsPath);
+    const located = this.paths(document);
+    const deckName = manimDeckStem(located.deckPath);
     const sharedKeys = new Set(jobs.map((job) => job.shareKey));
     const basenames = assignManimBasenames(jobs.map((job) => ({
       id: job.elementId,
@@ -955,10 +1089,10 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
         log.append(`\n--- ${job.label} ---\n`);
         try {
           const rendered = await runManimRender({
-            deckPath: document.uri.fsPath,
+            deckPath: located.deckPath,
             element: job.located.element,
             launch,
-            allowedLinkedRoots: linkedRoots(document),
+            allowedLinkedRoots: located.roots,
             outputBasename,
             hooks: {
               signal,
@@ -978,9 +1112,10 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
               }
             }
           });
-          const embeddedReference = await storeNamedAsset(document.uri.fsPath, rendered.bytes, rendered.fileName);
-          log.append(`[${job.label}] Embedded ${embeddedReference}\n`);
-          return { ok: true as const, elementId: job.elementId, shareKey: job.shareKey, embeddedReference, settingsFingerprint: rendered.settingsFingerprint };
+          const staged = await stageRenderedAsset(located.deckPath, rendered.bytes, rendered.fileName);
+          stagedAssets.push(staged);
+          log.append(`[${job.label}] Staged ${staged.reference}\n`);
+          return { ok: true as const, elementId: job.elementId, shareKey: job.shareKey, embeddedReference: staged.reference, settingsFingerprint: rendered.settingsFingerprint, staged };
         } catch (error) {
           if (error instanceof ManimCancelled || signal.aborted) return { cancelled: true as const };
           const message = error instanceof Error ? error.message : "Manim render failed.";
@@ -1010,6 +1145,8 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
       if (!await replaceDocument(document, serializeDeck(latest.deck), latestRevision)) {
         throw new Error("The deck changed while Manim was rendering. Retry after reviewing the latest deck.");
       }
+      for (const staged of stagedAssets) await publishStagedAsset(staged);
+      published = true;
       this.recordHistory(document.uri, latestText, document.getText());
       results.push(...applied);
     });
@@ -1019,7 +1156,8 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     }
     return { results, cancelled, error: failures.length ? failures.join("\n") : undefined };
     } finally {
-      this.manimRenderInFlight = false;
+      if (!published) await Promise.all(stagedAssets.map((staged) => discardStagedAsset(staged)));
+      this.manimRenderInFlight.delete(renderKey);
     }
   }
 
@@ -1032,21 +1170,21 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     if (bib.storage === "embedded" && bib.file.trim()) return void vscode.window.showInformationMessage("The bibliography is already embedded.");
     if (!bib.file.trim() && !bib.source) return void vscode.window.showInformationMessage("Choose a bibliography file first.");
     try {
-      const roots = linkedRoots(document);
+      const located = this.paths(document);
       let text = bib.source;
       if (!text && bib.file.trim()) {
-        text = Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(resolveMediaPath(document.uri.fsPath, bib.file, bib.storage, roots)))).toString("utf8");
+        text = Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(await resolveContainedMediaPath(located.deckPath, bib.file, bib.storage, located.roots)))).toString("utf8");
       }
       const baseName = path.basename(bib.file.trim() || "references.bib");
       const name = /\.bib(?:tex)?$/i.test(baseName) ? baseName : `${baseName}.bib`;
-      bib.file = await storeEmbeddedBytes(document.uri.fsPath, Buffer.from(text, "utf8"), name, "text/x-bibtex");
+      bib.file = await storeEmbeddedBytes(located.deckPath, Buffer.from(text, "utf8"), name, "text/x-bibtex");
       bib.storage = "embedded";
       bib.source = text;
       if (!await replaceDocument(document, serializeDeck(parsed.deck), baseRevision)) {
         return void vscode.window.showWarningMessage("The deck changed while the bibliography was being embedded. No document changes were applied.");
       }
       this.recordHistory(document.uri, baseText, document.getText());
-      void vscode.window.showInformationMessage(`Embedded the bibliography in ${path.basename(deckAssetDirectory(document.uri.fsPath))}.`);
+      void vscode.window.showInformationMessage(`Embedded the bibliography in ${path.basename(deckAssetDirectory(this.paths(document).deckPath))}.`);
     } catch (error) {
       void vscode.window.showErrorMessage(error instanceof Error ? `Could not embed the bibliography: ${error.message}` : "Could not embed the bibliography.");
     }
@@ -1059,21 +1197,21 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     if (!parsed.ok) return void vscode.window.showErrorMessage(parsed.message);
     try {
       const wanted = elementIds?.length ? new Set(elementIds) : undefined;
-      const roots = linkedRoots(document);
+      const located = this.paths(document);
       let count = 0;
       for (const slide of parsed.deck.slides) {
         if (!wanted && slide.backgroundImage?.storage === "linked") {
-          const source = resolveMediaPath(document.uri.fsPath, slide.backgroundImage.src, "linked", roots);
+          const source = await resolveContainedMediaPath(located.deckPath, slide.backgroundImage.src, "linked", located.roots);
           const bytes = await vscode.workspace.fs.readFile(vscode.Uri.file(source));
-          slide.backgroundImage.src = await storeEmbeddedBytes(document.uri.fsPath, bytes, path.basename(source), "");
+          slide.backgroundImage.src = await storeEmbeddedBytes(located.deckPath, bytes, path.basename(source), "");
           slide.backgroundImage.storage = "embedded";
           count += 1;
         }
         for (const element of slide.elements) {
           if ((element.type !== "image" && element.type !== "video") || element.storage !== "linked" || (wanted && !wanted.has(element.id))) continue;
-          const source = resolveMediaPath(document.uri.fsPath, element.src, "linked", roots);
+          const source = await resolveContainedMediaPath(located.deckPath, element.src, "linked", located.roots);
           const bytes = await vscode.workspace.fs.readFile(vscode.Uri.file(source));
-          element.src = await storeEmbeddedBytes(document.uri.fsPath, bytes, path.basename(source), "");
+          element.src = await storeEmbeddedBytes(located.deckPath, bytes, path.basename(source), "");
           element.storage = "embedded";
           count += 1;
         }
@@ -1083,7 +1221,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
         return void vscode.window.showWarningMessage("The deck changed while media was being embedded. No document changes were applied; retry Embed after reviewing the latest deck.");
       }
       this.recordHistory(document.uri, baseText, document.getText());
-      void vscode.window.showInformationMessage(`Embedded ${count} media element${count === 1 ? "" : "s"} in ${path.basename(deckAssetDirectory(document.uri.fsPath))}.`);
+      void vscode.window.showInformationMessage(`Embedded ${count} media element${count === 1 ? "" : "s"} in ${path.basename(deckAssetDirectory(this.paths(document).deckPath))}.`);
     } catch (error) {
       void vscode.window.showErrorMessage(error instanceof Error ? `Could not embed media: ${error.message}` : "Could not embed media.");
     }
@@ -1115,15 +1253,6 @@ function safeExtension(name: string, mime: string): string {
   return known[mime] ?? ".bin";
 }
 
-async function storeNamedAsset(deckPath: string, bytes: Uint8Array, fileName: string): Promise<string> {
-  const base = path.basename(fileName);
-  if (base !== fileName || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(base)) throw new Error("Unsafe Manim output name.");
-  const directory = vscode.Uri.file(deckAssetDirectory(deckPath));
-  await vscode.workspace.fs.createDirectory(directory);
-  await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(directory, base), bytes);
-  return base;
-}
-
 function abortFrom(token: vscode.CancellationToken): AbortSignal {
   const controller = new AbortController();
   if (token.isCancellationRequested) controller.abort();
@@ -1140,12 +1269,14 @@ export async function storeEmbeddedBytes(deckPath: string, bytes: Uint8Array, na
   return reference;
 }
 
-export async function replaceDocument(document: vscode.TextDocument, text: string, baseRevision: string): Promise<boolean> {
-  if (revisionForText(document.getText()) !== baseRevision) return false;
-  const end = document.lineAt(Math.max(0, document.lineCount - 1)).range.end;
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(document.uri, new vscode.Range(new vscode.Position(0, 0), end), text);
-  return vscode.workspace.applyEdit(edit);
+export function replaceDocument(document: vscode.TextDocument, text: string, baseRevision: string): Promise<boolean> {
+  return enqueueDocumentEdit(document.uri.toString(), async () => {
+    if (revisionForText(document.getText()) !== baseRevision) return false;
+    const end = document.lineAt(Math.max(0, document.lineCount - 1)).range.end;
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(document.uri, new vscode.Range(new vscode.Position(0, 0), end), text);
+    return vscode.workspace.applyEdit(edit);
+  });
 }
 
 async function reopenUnsyncedEditor(tab: vscode.Tab): Promise<void> {

@@ -5,19 +5,25 @@ import { extname } from "node:path";
 import { URL } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { renderDeckDocument, type AssetResolver, type Deck, type MediaStorage } from "@slidepix/core";
-import { resolveMediaPath } from "@slidepix/core/assets";
 import { readDeckBibliography } from "./bibliography-file";
+import { resolveContainedMediaPath, resolveContainedMediaPathSync } from "./contained-media";
 
 const MIME: Record<string, string> = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
   ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf"
 };
 
+const ASSET_CSP = "default-src 'none'";
+
 export class PresentationServer {
   private server?: Server;
   private sockets = new Set<WebSocket>();
   private index = 0;
+  private animationState: "initial" | "final" = "initial";
+  private controlEpoch = 0;
+  private inflightEcho?: { id: number; command: "next" | "previous" | "skip"; applied: boolean };
   readonly token = crypto.randomUUID();
+  readonly startedAt = Date.now();
   port = 0;
   deck: Deck;
 
@@ -36,7 +42,7 @@ export class PresentationServer {
     const websocket = new WebSocketServer({ noServer: true });
     websocket.on("connection", (socket) => {
       this.sockets.add(socket);
-      socket.send(JSON.stringify({ type: "state", index: this.index, animationState: "initial" }));
+      socket.send(JSON.stringify(this.connectionState()));
       socket.on("message", (data) => this.handleCommand(String(data)));
       socket.on("close", () => this.sockets.delete(socket));
     });
@@ -64,6 +70,15 @@ export class PresentationServer {
 
   hasAudience(): boolean {
     return [...this.sockets].some((socket) => socket.readyState === 1);
+  }
+
+  get slideIndex(): number {
+    return this.index;
+  }
+
+  /** State sent to a socket when it connects, including after a deck reload. */
+  connectionState(): { type: "state"; index: number; animationState: "initial" | "final" } {
+    return { type: "state", index: this.index, animationState: this.animationState };
   }
 
   /** Keep the same port and token, then ask open audience pages to reload. */
@@ -107,10 +122,17 @@ export class PresentationServer {
   }
 
   control(command: "next" | "previous" | "skip-slide"): void {
-    const message = JSON.stringify({ type: "control", command });
-    let delivered = false;
-    for (const socket of this.sockets) if (socket.readyState === 1) { socket.send(message); delivered = true; }
-    if (!delivered) this.command(command === "skip-slide" ? "skip" : command);
+    const echoed = command === "skip-slide" ? "skip" : command;
+    const open = [...this.sockets].filter((socket) => socket.readyState === 1);
+    if (!open.length) {
+      this.inflightEcho = undefined;
+      this.command(echoed);
+      return;
+    }
+    const id = ++this.controlEpoch;
+    this.inflightEcho = { id, command: echoed, applied: false };
+    const message = JSON.stringify({ type: "control", command, id });
+    for (const socket of open) socket.send(message);
   }
 
   dispose(): void {
@@ -121,12 +143,20 @@ export class PresentationServer {
 
   private handleCommand(raw: string): void {
     try {
-      const message = JSON.parse(raw) as { type?: string; command?: string };
-      if (message.type === "command" && ["next", "previous", "first", "last", "skip"].includes(message.command ?? "")) this.command(message.command as "next" | "previous" | "first" | "last" | "skip");
+      const message = JSON.parse(raw) as { type?: string; command?: string; echo?: number };
+      if (message.type !== "command" || !["next", "previous", "first", "last", "skip"].includes(message.command ?? "")) return;
+      const command = message.command as "next" | "previous" | "first" | "last" | "skip";
+      if (typeof message.echo === "number") {
+        const inflight = this.inflightEcho;
+        if (!inflight || message.echo !== inflight.id || command !== inflight.command || inflight.applied) return;
+        inflight.applied = true;
+      }
+      this.command(command);
     } catch { /* ignore malformed client messages */ }
   }
 
   private broadcast(animationState: "initial" | "final" = "initial"): void {
+    this.animationState = animationState;
     const message = JSON.stringify({ type: "state", index: this.index, animationState });
     for (const socket of this.sockets) if (socket.readyState === 1) socket.send(message);
     this.onState?.(this.index);
@@ -141,9 +171,13 @@ export class PresentationServer {
         const reference = decodeURIComponent(url.pathname.slice("/asset/".length));
         const storage: MediaStorage = url.searchParams.get("storage") === "linked" ? "linked" : "embedded";
         const roots = this.allowedLinkedRoots.length ? this.allowedLinkedRoots : undefined;
-        const filePath = resolveMediaPath(this.deckPath, reference, storage, roots);
+        const filePath = await resolveContainedMediaPath(this.deckPath, reference, storage, roots);
         const bytes = await readFile(filePath);
-        return send(response, 200, MIME[extname(filePath).toLowerCase()] ?? "application/octet-stream", bytes);
+        const extension = extname(filePath).toLowerCase();
+        const svg = extension === ".svg";
+        const body = svg ? sanitizeSvg(bytes) : bytes;
+        const contentType = svg ? "image/svg+xml" : MIME[extension] ?? "application/octet-stream";
+        return send(response, 200, contentType, body, { "Content-Security-Policy": ASSET_CSP });
       }
       const roots = this.allowedLinkedRoots.length ? this.allowedLinkedRoots : undefined;
       const bibliographySource = await readDeckBibliography(this.deckPath, this.deck.bibliography, roots ?? []);
@@ -151,7 +185,7 @@ export class PresentationServer {
         const storageMode = storage === "linked" ? "linked" : "embedded";
         let version = "0";
         try {
-          version = String(statSync(resolveMediaPath(this.deckPath, reference, storageMode, roots)).mtimeMs);
+          version = String(statSync(resolveContainedMediaPathSync(this.deckPath, reference, storageMode, roots)).mtimeMs);
         } catch { /* a missing file keeps a stable url */ }
         return `${this.url(`/asset/${encodeURIComponent(reference)}`)}&storage=${storageMode}&v=${version}`;
       };
@@ -169,14 +203,23 @@ export class PresentationServer {
         return send(response, 200, "text/html; charset=utf-8", renderPresenterFrame(this.deck, Number(url.searchParams.get("index")) || 0, asset, bibliographySource));
       }
       send(response, 404, "text/plain", "Not found");
-    } catch (error) {
-      send(response, 500, "text/plain", error instanceof Error ? error.message : "Render error");
+    } catch {
+      send(response, 500, "text/plain", "Render error");
     }
   }
 }
 
 function audienceBridge(port: number, token: string): string {
-  return `<script>(function(){const socket=new WebSocket('ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}');function command(c){if(c==='next'&&window.slidepixAdvance?.())return;socket.send(JSON.stringify({type:'command',command:c}))}function skipSlide(){if(window.slidepixComplete?.())return;socket.send(JSON.stringify({type:'command',command:'skip'}))}socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='reload'){const next=new URL(location.href);next.searchParams.set('rev',String(m.rev||Date.now()));location.replace(next.href);return}if(m.type==='state')window.slidepixShow?.(m.index,m.animationState);if(m.type==='control'){if(m.command==='skip-slide')skipSlide();else command(m.command)}};addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&e.shiftKey){e.preventDefault();skipSlide();return}const c=['ArrowRight','ArrowDown',' ','PageDown'].includes(e.key)?'next':['ArrowLeft','ArrowUp','PageUp'].includes(e.key)?'previous':null;if(c){e.preventDefault();command(c)}});addEventListener('click',()=>command('next'))})();</script>`;
+  return `<script>(function(){const socket=new WebSocket('ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}');function command(c,echo){if(c==='next'&&window.slidepixAdvance?.())return;const payload={type:'command',command:c};if(echo!=null)payload.echo=echo;socket.send(JSON.stringify(payload))}function skipSlide(echo){if(window.slidepixComplete?.())return;const payload={type:'command',command:'skip'};if(echo!=null)payload.echo=echo;socket.send(JSON.stringify(payload))}socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='reload'){const next=new URL(location.href);next.searchParams.set('rev',String(m.rev||Date.now()));location.replace(next.href);return}if(m.type==='state')window.slidepixShow?.(m.index,m.animationState);if(m.type==='control'){if(m.command==='skip-slide')skipSlide(m.id);else command(m.command,m.id)}};addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&e.shiftKey){e.preventDefault();skipSlide();return}const c=['ArrowRight','ArrowDown',' ','PageDown'].includes(e.key)?'next':['ArrowLeft','ArrowUp','PageUp'].includes(e.key)?'previous':null;if(c){e.preventDefault();command(c)}});addEventListener('click',()=>command('next'))})();</script>`;
+}
+
+function sanitizeSvg(bytes: Uint8Array): Buffer {
+  const text = Buffer.from(bytes).toString("utf8")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/javascript:/gi, "");
+  return Buffer.from(text);
 }
 
 export function renderPresenterFrame(deck: Deck, index: number, resolveAsset: AssetResolver = (value) => value, bibliographySource = ""): string {
@@ -196,13 +239,14 @@ function cssValue(value: string): string {
   return value.replace(/[;{}<>"']/g, "");
 }
 
-function send(response: import("node:http").ServerResponse, status: number, contentType: string, body: string | Uint8Array): void {
+function send(response: import("node:http").ServerResponse, status: number, contentType: string, body: string | Uint8Array, extra: Record<string, string> = {}): void {
   response.writeHead(status, {
     "Content-Type": contentType,
     "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
     Pragma: "no-cache",
     Expires: "0",
-    "X-Content-Type-Options": "nosniff"
+    "X-Content-Type-Options": "nosniff",
+    ...extra
   });
   response.end(body);
 }

@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { parseDeckText, type HostToWebviewMessage, type LivePeer } from "@slidepix/core";
-import { resolveMediaPath } from "@slidepix/core/assets";
+import { resolveContainedMediaPath } from "../contained-media";
 import { replaceDocument, SlidePixEditorProvider, storeEmbeddedBytes, VIEW_TYPE } from "../editor";
 import { revisionForText } from "../document-revision";
 import { containedDeckPath, copyDeckSnapshot, deckRelativePath, mirrorPaths, missingMedia, referencedMedia, relocateMirror, removeStaleMirrors, selectGuestPlace, writeMirroredBytes, type GuestPlace } from "./asset-mirror";
@@ -546,7 +546,7 @@ export class LiveCollaboration implements LiveDeckHost {
 
   private async readHostAsset(deckPath: string, roots: string[], reference: string, storage: "embedded" | "linked"): Promise<Uint8Array | undefined> {
     try {
-      return await readFile(resolveMediaPath(deckPath, reference, storage, roots));
+      return await readFile(await resolveContainedMediaPath(deckPath, reference, storage, roots));
     } catch {
       return undefined;
     }

@@ -95,7 +95,7 @@ describe("PresentationServer navigation", () => {
     try {
       const response = await fetch(server.url("/audience"));
       const html = await response.text();
-      expect(html).toContain("function skipSlide()");
+      expect(html).toContain("function skipSlide(echo)");
       expect(html).toContain("window.slidepixComplete?.()");
       expect(html).toContain("e.key==='ArrowRight'&&e.shiftKey");
       expect(html).toContain("{type:'command',command:'skip'}");
@@ -128,5 +128,66 @@ describe("PresentationServer navigation", () => {
     server.control("next");
 
     expect(states).toEqual([1]);
+  });
+
+  it("keeps the current animation state when a socket connects again", () => {
+    const deck = createDeck("Reconnect");
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    const server = new PresentationServer(deck, "/unused.slidepix.json");
+    server.command("next");
+    server.command("previous");
+    expect(server.connectionState()).toEqual({ type: "state", index: 0, animationState: "final" });
+  });
+
+  it("applies one echoed step when two audience sockets answer the same click", () => {
+    const deck = createDeck("Two audiences");
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    const states: number[] = [];
+    const server = new PresentationServer(deck, "/unused.slidepix.json", (index) => states.push(index));
+    const sent: string[] = [];
+    const socket = { readyState: 1, send: (message: string) => sent.push(message) };
+    const sockets = (server as unknown as { sockets: Set<typeof socket> }).sockets;
+    sockets.add(socket);
+    sockets.add({ readyState: 1, send: (message: string) => sent.push(message) });
+
+    server.control("next");
+    const control = JSON.parse(sent[0]!) as { type: string; id: number; command: string };
+    const receive = (server as unknown as { handleCommand(raw: string): void }).handleCommand.bind(server);
+    receive(JSON.stringify({ type: "command", command: "next", echo: control.id }));
+    receive(JSON.stringify({ type: "command", command: "next", echo: control.id }));
+
+    expect(control).toMatchObject({ type: "control", command: "next" });
+    expect(states).toEqual([1]);
+    expect(server.slideIndex).toBe(1);
+  });
+
+  it("serves SVG without script and hides filesystem paths from HTTP 500 responses", async () => {
+    const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+    const { deckAssetDirectory } = await import("@slidepix/core/assets");
+    const root = await mkdtemp(path.join(tmpdir(), "slidepix-present-"));
+    const deckPath = path.join(root, "talk.slidepix.json");
+    const assets = deckAssetDirectory(deckPath);
+    await mkdir(assets);
+    await writeFile(path.join(assets, "picture.svg"), `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(location.search)</script><rect width="1" height="1"/></svg>`);
+    const server = new PresentationServer(createDeck("SVG"), deckPath);
+    await server.start();
+    try {
+      const image = await fetch(`${server.url(`/asset/${encodeURIComponent("picture.svg")}`)}&storage=embedded`);
+      expect(image.headers.get("content-security-policy")).toContain("default-src 'none'");
+      expect(image.headers.get("content-type")).toContain("image/svg+xml");
+      const body = await image.text();
+      expect(body).not.toContain("<script");
+      expect(body).toContain("<rect");
+      const missing = await fetch(server.url(`/asset/${encodeURIComponent("missing.png")}`));
+      expect(missing.status).toBe(500);
+      const failure = await missing.text();
+      expect(failure).toBe("Render error");
+      expect(failure).not.toContain(root);
+    } finally {
+      server.dispose();
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { access, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import PptxGenJS from "pptxgenjs";
 import {
@@ -26,11 +26,12 @@ import {
   type SlideElement,
   type TableElement,
   type TextElement,
+  type MediaStorage,
   type VectorElement,
   type VideoElement
 } from "@slidepix/core";
 import { readDeckBibliography } from "./bibliography-file";
-import { resolveMediaPath } from "@slidepix/core/assets";
+import { resolveContainedMediaPath } from "./contained-media";
 import {
   addPptxWarning,
   postProcessPptx,
@@ -67,7 +68,7 @@ export async function buildPptxExport(
   if (!visibleSlides.length) throw new Error("The deck has no visible slides to export.");
   await validateMedia(deck, deckPath, allowedLinkedRoots);
 
-  const citations = citedEntries(deck.slides, parseBibliography(await readDeckBibliography(deckPath, deck.bibliography, allowedLinkedRoots)));
+  const citations = citedEntries(deck, parseBibliography(await readDeckBibliography(deckPath, deck.bibliography, allowedLinkedRoots)));
   const page = presentationPage(deck, visibleSlides);
   const context: BuildContext = { deck, deckPath, allowedLinkedRoots, warnings: [], nativeObjectCount: 0, mathSequence: 0, citations, page };
   if (page.mixed) addPptxWarning(context.warnings, "mixed-page-size", "PowerPoint uses one page size. This deck mixes landscape and portrait slides, so the file keeps the deck page and leaves out anything outside it.");
@@ -83,7 +84,7 @@ export async function buildPptxExport(
     slide.background = background(sourceSlide, deck, context.warnings);
     if (backgroundImage) {
       slide.addImage({
-        path: resolveMediaPath(deckPath, backgroundImage.src, backgroundImage.storage, allowedLinkedRoots),
+        path: await containedMediaPath(deckPath, backgroundImage.src, backgroundImage.storage, allowedLinkedRoots),
         x: 0,
         y: 0,
         w: inches(context.page.width),
@@ -183,7 +184,7 @@ async function addNativeElement(
     return [name];
   }
   if (element.type === "image") {
-    const source = resolveMediaPath(context.deckPath, element.src, element.storage, context.allowedLinkedRoots);
+    const source = await containedMediaPath(context.deckPath, element.src, element.storage, context.allowedLinkedRoots);
     slide.addImage({ ...position(element, name), path: source, rotate: element.rotation, transparency: Math.round((1 - element.opacity) * 100), altText: element.alt });
     patch.pictures.push({ objectName: name, crop: element.crop, borderRadius: element.borderRadius, edgeFade: element.edgeFade, border: element.border });
     if (element.edgeFade > 0) addPptxWarning(context.warnings, "edge-fade-approximated", "Image edge fade uses PowerPoint's native soft-edge effect, whose falloff differs slightly from SlidePix.", sourceSlide.id, element.id);
@@ -196,7 +197,7 @@ async function addNativeElement(
       addPptxWarning(context.warnings, "manim-not-rendered", "Manim element has no rendered output yet.", sourceSlide.id, element.id);
       return [];
     }
-    const source = resolveMediaPath(context.deckPath, media.src, media.storage, context.allowedLinkedRoots);
+    const source = await containedMediaPath(context.deckPath, media.src, media.storage, context.allowedLinkedRoots);
     if (element.output === "image") {
       slide.addImage({ ...position(element, name), path: source, rotate: element.rotation, transparency: Math.round((1 - element.opacity) * 100), altText: element.alt });
       patch.pictures.push({ objectName: name, crop: { x: 0, y: 0, width: 1, height: 1 }, borderRadius: 0, edgeFade: 0, border: { width: 0, color: "transparent" } });
@@ -381,8 +382,8 @@ function addTable(
 }
 
 async function addVideo(slide: PptxGenJS.Slide, element: VideoElement, name: string, patch: PptxSlidePatch, sourceSlide: Slide, context: BuildContext): Promise<void> {
-  const source = resolveMediaPath(context.deckPath, element.src, element.storage, context.allowedLinkedRoots);
-  const cover = element.poster ? await dataUri(resolveMediaPath(context.deckPath, element.poster, "embedded", context.allowedLinkedRoots)) : undefined;
+  const source = await containedMediaPath(context.deckPath, element.src, element.storage, context.allowedLinkedRoots);
+  const cover = element.poster ? await dataUri(await containedMediaPath(context.deckPath, element.poster, "embedded", context.allowedLinkedRoots)) : undefined;
   slide.addMedia({ ...position(element, name), type: "video", path: source, cover });
   patch.pictures.push({ objectName: name, borderRadius: element.borderRadius, opacity: element.opacity, rotation: element.rotation });
   if (element.playback.muted || element.playback.loop || !element.playback.controls || element.playback.mode === "autoplay") addPptxWarning(context.warnings, "video-playback-approximated", "The video remains embedded and editable, but PowerPoint may not preserve every SlidePix mute, loop, controls, or autoplay preference.", sourceSlide.id, element.id);
@@ -504,26 +505,26 @@ async function validateMedia(deck: Deck, deckPath: string, allowedLinkedRoots: s
   const checkElement = async (element: SlideElement) => {
     if (element.hidden || isPlaceholderImage(element)) return;
     if (element.type === "manim") {
-      if (element.outputMedia) await access(resolveMediaPath(deckPath, element.outputMedia.src, element.outputMedia.storage, allowedLinkedRoots));
+      if (element.outputMedia) await containedMediaPath(deckPath, element.outputMedia.src, element.outputMedia.storage, allowedLinkedRoots);
       return;
     }
     if (element.type === "chart" && element.sheet?.source) {
-      await access(resolveMediaPath(deckPath, element.sheet.source.src, element.sheet.source.storage, allowedLinkedRoots));
+      await containedMediaPath(deckPath, element.sheet.source.src, element.sheet.source.storage, allowedLinkedRoots);
       return;
     }
     if (element.type !== "image" && element.type !== "video") return;
-    await access(resolveMediaPath(deckPath, element.src, element.storage, allowedLinkedRoots));
-    if (element.type === "video" && element.poster) await access(resolveMediaPath(deckPath, element.poster, "embedded", allowedLinkedRoots));
+    await containedMediaPath(deckPath, element.src, element.storage, allowedLinkedRoots);
+    if (element.type === "video" && element.poster) await containedMediaPath(deckPath, element.poster, "embedded", allowedLinkedRoots);
   };
   for (const layout of Object.values(deck.layouts)) {
-    if (layout.backgroundImage) await access(resolveMediaPath(deckPath, layout.backgroundImage.src, layout.backgroundImage.storage, allowedLinkedRoots));
+    if (layout.backgroundImage) await containedMediaPath(deckPath, layout.backgroundImage.src, layout.backgroundImage.storage, allowedLinkedRoots);
     for (const element of layout.elements) await checkElement(element);
   }
   for (const component of Object.values(deck.components)) for (const element of component.elements) await checkElement(element);
   for (const slide of deck.slides) {
     if (slide.hidden) continue;
-    if (slide.backgroundImage) await access(resolveMediaPath(deckPath, slide.backgroundImage.src, slide.backgroundImage.storage, allowedLinkedRoots));
-    for (const slot of Object.values(slide.slots)) if (slot.src && slot.storage && slot.src !== "placeholder") await access(resolveMediaPath(deckPath, slot.src, slot.storage, allowedLinkedRoots));
+    if (slide.backgroundImage) await containedMediaPath(deckPath, slide.backgroundImage.src, slide.backgroundImage.storage, allowedLinkedRoots);
+    for (const slot of Object.values(slide.slots)) if (slot.src && slot.storage && slot.src !== "placeholder") await containedMediaPath(deckPath, slot.src, slot.storage, allowedLinkedRoots);
     for (const element of slide.elements) await checkElement(element);
   }
 }
@@ -595,6 +596,10 @@ const LOGICAL_PIXELS_PER_INCH = 144;
 function points(pixels: number): number { return pixels * 72 / LOGICAL_PIXELS_PER_INCH; }
 function inches(pixels: number): number { return pixels / LOGICAL_PIXELS_PER_INCH; }
 function transparency(opacity: number): number { return Math.max(0, Math.min(100, Math.round((1 - opacity) * 100))); }
+
+async function containedMediaPath(deckPath: string, reference: string, storage: MediaStorage, allowedLinkedRoots: string[]): Promise<string> {
+  return resolveContainedMediaPath(deckPath, reference, storage, allowedLinkedRoots);
+}
 
 async function dataUri(filePath: string): Promise<string> {
   const extension = path.extname(filePath).toLowerCase();

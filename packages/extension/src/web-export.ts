@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import { renderDeckDocument, type Deck } from "@slidepix/core";
-import { deckMediaReferences, mediaReferenceKey, resolveMediaPath } from "@slidepix/core/assets";
+import { deckMediaReferences, mediaReferenceKey } from "@slidepix/core/assets";
 import { readDeckBibliography } from "./bibliography-file";
+import { resolveContainedMediaPath } from "./contained-media";
 
 export class WebExportDestinationExistsError extends Error {
   constructor(readonly destination: string) {
@@ -31,7 +32,7 @@ export async function buildWebExport(
     const resolvedAssets = new Map<string, string>();
     const filenameByHash = new Map<string, string>();
     for (const [key, item] of [...references].sort(([left], [right]) => left.localeCompare(right))) {
-      const source = resolveMediaPath(deckPath, item.reference, item.storage, allowedLinkedRoots);
+      const source = await resolveContainedMediaPath(deckPath, item.reference, item.storage, allowedLinkedRoots);
       const bytes = await readFile(source);
       const hash = createHash("sha256").update(bytes).digest("hex");
       let filename = filenameByHash.get(hash);

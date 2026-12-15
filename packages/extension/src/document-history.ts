@@ -1,4 +1,4 @@
-import { mergeDecksLive, parseDeckText, type Deck, type DeckMergeResolution, type HistoryEdit, type Slide, type SlideElement } from "@slidepix/core";
+import { mergeDecks, parseDeckText, type Deck, type HistoryEdit, type Slide, type SlideElement } from "@slidepix/core";
 
 export const MAX_DOCUMENT_HISTORY = 50;
 
@@ -27,7 +27,7 @@ export function recordDocumentEdit(history: DocumentHistory, previousText: strin
 export function undoDocument(history: DocumentHistory, currentText: string): HistoryRestore | undefined {
   const step = history.past.at(-1);
   if (!step) return undefined;
-  const reverted = revertText(step.after, currentText, step.before);
+  const reverted = revertText(step.after, currentText, step.before, "undo");
   const next = { past: history.past.slice(0, -1), future: [...history.future, step] };
   if (!reverted.ok) return { history, error: reverted.error };
   return { history: next, text: reverted.text };
@@ -36,7 +36,7 @@ export function undoDocument(history: DocumentHistory, currentText: string): His
 export function redoDocument(history: DocumentHistory, currentText: string): HistoryRestore | undefined {
   const step = history.future.at(-1);
   if (!step) return undefined;
-  const restored = revertText(step.before, currentText, step.after);
+  const restored = revertText(step.before, currentText, step.after, "redo");
   const next = { past: [...history.past, step], future: history.future.slice(0, -1) };
   if (!restored.ok) return { history, error: restored.error };
   return { history: next, text: restored.text };
@@ -133,9 +133,9 @@ function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
 
-function revertText(expected: string, current: string, target: string): { ok: true; text: string } | { ok: false; error: string } {
+function revertText(expected: string, current: string, target: string, verb: "undo" | "redo"): { ok: true; text: string } | { ok: false; error: string } {
   if (current === expected) return { ok: true, text: target };
-  const merged = mergeDocumentTexts(expected, current, target, "theirs");
+  const merged = mergeDocumentTexts(expected, current, target, verb);
   return merged.ok ? { ok: true, text: merged.text } : { ok: false, error: merged.error };
 }
 
@@ -143,17 +143,17 @@ function mergeDocumentTexts(
   baseText: string,
   oursText: string,
   theirsText: string,
-  prefer: Exclude<DeckMergeResolution, "base">
+  verb: "undo" | "redo"
 ): { ok: true; text: string } | { ok: false; error: string } {
   const base = parseDeckText(baseText);
   const ours = parseDeckText(oursText);
   const theirs = parseDeckText(theirsText);
   if (!base.ok || !ours.ok || !theirs.ok) {
-    return { ok: false, error: "SlidePix could not undo because the deck text is not a valid document." };
+    return { ok: false, error: `SlidePix could not ${verb} because the deck text is not a valid document.` };
   }
-  const merged = mergeDecksLive(base.deck, ours.deck, theirs.deck, prefer);
+  const merged = mergeDecks(base.deck, ours.deck, theirs.deck);
   if (!merged.ok || !merged.text) {
-    return { ok: false, error: "SlidePix could not undo without overwriting another change." };
+    return { ok: false, error: `SlidePix could not ${verb} without overwriting another change.` };
   }
   return { ok: true, text: merged.text };
 }

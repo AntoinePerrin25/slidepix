@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { ManimElement, ManimOrientation, ManimQuality } from "@slidepix/core";
+import { deckAssetDirectory } from "@slidepix/core/assets";
 import {
   MANIM_QUALITY_FLAG,
   manimRenderFingerprint,
@@ -322,4 +323,39 @@ export async function findRenderedMedia(mediaDir: string, outputName: string): P
   await walk(mediaDir);
   candidates.sort((left, right) => right.mtimeMs - left.mtimeMs);
   return candidates[0]?.filePath;
+}
+
+export type StagedAsset = { reference: string; stagedPath: string; finalPath: string };
+
+/** Write rendered bytes beside the deck under a temporary name. The referenced filename stays untouched. */
+export async function stageRenderedAsset(deckPath: string, bytes: Uint8Array, fileName: string): Promise<StagedAsset> {
+  const base = path.basename(fileName);
+  if (base !== fileName || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(base)) throw new Error("Unsafe Manim output name.");
+  const directory = deckAssetDirectory(deckPath);
+  await mkdir(directory, { recursive: true });
+  const finalPath = path.join(directory, base);
+  const stagedPath = path.join(directory, `.${base}.${randomBytes(8).toString("hex")}.partial`);
+  await writeFile(stagedPath, bytes);
+  return { reference: base, stagedPath, finalPath };
+}
+
+/** Replace the referenced asset only after the deck edit has been accepted. */
+export async function publishStagedAsset(staged: StagedAsset): Promise<void> {
+  try {
+    await rename(staged.stagedPath, staged.finalPath);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "EEXIST" && code !== "EPERM") throw error;
+    await rm(staged.finalPath, { force: true });
+    try {
+      await rename(staged.stagedPath, staged.finalPath);
+    } catch {
+      await copyFile(staged.stagedPath, staged.finalPath);
+      await rm(staged.stagedPath, { force: true });
+    }
+  }
+}
+
+export async function discardStagedAsset(staged: StagedAsset): Promise<void> {
+  await rm(staged.stagedPath, { force: true });
 }

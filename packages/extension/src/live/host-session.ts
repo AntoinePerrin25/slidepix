@@ -27,14 +27,30 @@ export type HostHooks = {
   onStatus(message: string): void;
 };
 
+type GuestTransfer = {
+  name?: string;
+  mime: string;
+  size: number;
+  sha256: string;
+  bytes?: Uint8Array;
+  metadataReady: boolean;
+};
+
 type Peer = {
   link: LiveLink;
   name: string;
   presence?: Extract<ControlFrame, { type: "presence" }>;
   seenAt: number;
   presenceMarks: number[];
-  transfers: Map<string, { name: string; mime: string; size: number; sha256: string; bytes?: Uint8Array }>;
+  transfers: Map<string, GuestTransfer>;
 };
+
+/** Wait for upload metadata even when the file is named "upload". Reject anything over the announced limit before it is stored. */
+export function guestUploadDisposition(upload: GuestTransfer | undefined, maxBytes: number): "wait" | "too-large" | "ready" {
+  if (!upload?.bytes || !upload.metadataReady || !upload.name) return "wait";
+  if (upload.size > maxBytes || upload.bytes.byteLength > maxBytes) return "too-large";
+  return "ready";
+}
 
 export class HostSession {
   readonly sequencer: HostSequencer;
@@ -136,11 +152,17 @@ export class HostSession {
     if (frame.type === "presence") return this.takePresence(peer, frame);
     if (frame.type === "assetRequest") return this.serveAsset(link, frame);
     if (frame.type === "assetUpload") {
-      const transfer = peer.transfers.get(frame.requestId) ?? { name: frame.name, mime: frame.mime, size: frame.size, sha256: frame.sha256 };
+      if (frame.size > LIVE_LIMITS.maxAssetBytes) {
+        peer.transfers.delete(frame.requestId);
+        await link.send({ type: "assetRejected", requestId: frame.requestId, message: "Media files are limited to 100 MB." }).catch(() => undefined);
+        return;
+      }
+      const transfer = peer.transfers.get(frame.requestId) ?? { mime: frame.mime, size: frame.size, sha256: frame.sha256, metadataReady: false };
       transfer.name = frame.name;
       transfer.mime = frame.mime;
       transfer.size = frame.size;
       transfer.sha256 = frame.sha256;
+      transfer.metadataReady = true;
       peer.transfers.set(frame.requestId, transfer);
       if (transfer.bytes) await this.finishUpload(link, peer, frame.requestId);
       return;
@@ -227,7 +249,12 @@ export class HostSession {
   private async onAsset(link: LiveLink, asset: { requestId: string; bytes: Uint8Array; sha256: string }): Promise<void> {
     const peer = this.peers.get(link.remoteId);
     if (!peer) return;
-    const transfer = peer.transfers.get(asset.requestId) ?? { name: "upload", mime: "", size: asset.bytes.byteLength, sha256: asset.sha256 };
+    if (asset.bytes.byteLength > LIVE_LIMITS.maxAssetBytes) {
+      peer.transfers.delete(asset.requestId);
+      await link.send({ type: "assetRejected", requestId: asset.requestId, message: "Media files are limited to 100 MB." }).catch(() => undefined);
+      return;
+    }
+    const transfer = peer.transfers.get(asset.requestId) ?? { mime: "", size: asset.bytes.byteLength, sha256: asset.sha256, metadataReady: false };
     transfer.bytes = asset.bytes;
     peer.transfers.set(asset.requestId, transfer);
     await this.finishUpload(link, peer, asset.requestId);
@@ -235,7 +262,13 @@ export class HostSession {
 
   private async finishUpload(link: LiveLink, peer: Peer, requestId: string): Promise<void> {
     const upload = peer.transfers.get(requestId);
-    if (!upload?.bytes || upload.name === "upload") return;
+    const disposition = guestUploadDisposition(upload, LIVE_LIMITS.maxAssetBytes);
+    if (disposition === "wait") return;
+    if (disposition === "too-large" || !upload?.bytes || !upload.name) {
+      peer.transfers.delete(requestId);
+      await link.send({ type: "assetRejected", requestId, message: "Media files are limited to 100 MB." }).catch(() => undefined);
+      return;
+    }
     if (upload.bytes.byteLength !== upload.size || sha256(upload.bytes) !== upload.sha256) {
       peer.transfers.delete(requestId);
       await link.send({ type: "assetRejected", requestId, message: "The uploaded media did not match its checksum." }).catch(() => undefined);
