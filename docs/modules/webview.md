@@ -188,10 +188,11 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   separate the control from its label.
 - Numeric Properties fields use large decrement/increment targets, select their
   value on focus, support focused-wheel adjustment, and use Shift for ×10 or
-  Alt for ×0.1 nudges. Each stepper and range also has a slider: dragging right
-  or up increases the value, and dragging left or down decreases it, with the
-  same Shift and Alt multipliers. A bounded slider jumps to the clicked
-  position. The repeat popover uses the same stepper.
+  Alt for ×0.1 nudges. Dragging on the number itself changes it: right or up
+  increases the value, and left or down decreases it. Holding Shift makes that
+  drag five times finer. A click still selects the number for typing. Range
+  properties keep a visible slider with the same drag directions, and Shift
+  makes that drag five times finer too. The repeat popover uses the same stepper.
 - All persistent changes go through `mutate` or the `preview`/`commit` queue;
   selections, zoom, open tabs, panel collapse, the batch-edit toggle, and modal
   state stay transient.
