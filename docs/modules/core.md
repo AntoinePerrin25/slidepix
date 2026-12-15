@@ -113,7 +113,9 @@ Header, footer, page number, and progress bar share one chrome renderer.
 A page number can be turned off for the deck or for one slide. A slide
 `orientation` of `portrait` paints that page at `slideSize`. Print uses a named
 `@page` for each distinct page size. Present and frame mode read `data-width`
-and `data-height` so each slide letterboxes from its own page. `{n}` and
+and `data-height` so each slide letterboxes from its own page. `slidepixComplete`
+finishes the current slide's timeline when steps remain, leaving it ready for
+the next slide. `{n}` and
 `{total}` are the only format tokens. A bibliography slide uses `bibliography.format`. `[@key]` markers use
 `bibliography.citationFormat`. Both use the reference text passed as
 `bibliographySource`; the core package does not read that file. Tables render cell Markdown through the

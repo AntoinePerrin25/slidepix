@@ -13,5 +13,11 @@ describe("presenter panel HTML", () => {
     expect(html).toContain("swapFrame('next',i+1)");
     expect(html).toContain(".frame-shell{position:relative");
     expect(html).toContain("background:#ffffff");
+    expect(html).toContain("Skip to next");
+    expect(html).toContain('data-command="skip"');
+    expect(html).toContain("0 animations");
+    expect(html).toContain("function animationLabel");
+    expect(html).toContain("e.key==='ArrowRight'&&e.shiftKey");
+    expect(html).toContain("command:'skip-slide'");
   });
 });

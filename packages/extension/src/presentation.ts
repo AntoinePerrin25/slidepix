@@ -96,21 +96,21 @@ export class PresentationServer {
     }
   }
 
-  command(command: "next" | "previous" | "first" | "last"): void {
+  command(command: "next" | "previous" | "first" | "last" | "skip"): void {
     const count = this.deck.slides.filter((slide) => !slide.hidden).length;
     const previousIndex = this.index;
-    if (command === "next") this.index = Math.min(count - 1, this.index + 1);
+    if (command === "next" || command === "skip") this.index = Math.min(count - 1, this.index + 1);
     if (command === "previous") this.index = Math.max(0, this.index - 1);
     if (command === "first") this.index = 0;
     if (command === "last") this.index = Math.max(0, count - 1);
-    if (this.index !== previousIndex) this.broadcast(command === "previous" ? "final" : "initial");
+    if (this.index !== previousIndex) this.broadcast(command === "previous" || command === "skip" ? "final" : "initial");
   }
 
-  control(command: "next" | "previous"): void {
+  control(command: "next" | "previous" | "skip-slide"): void {
     const message = JSON.stringify({ type: "control", command });
     let delivered = false;
     for (const socket of this.sockets) if (socket.readyState === 1) { socket.send(message); delivered = true; }
-    if (!delivered) this.command(command);
+    if (!delivered) this.command(command === "skip-slide" ? "skip" : command);
   }
 
   dispose(): void {
@@ -122,7 +122,7 @@ export class PresentationServer {
   private handleCommand(raw: string): void {
     try {
       const message = JSON.parse(raw) as { type?: string; command?: string };
-      if (message.type === "command" && ["next", "previous", "first", "last"].includes(message.command ?? "")) this.command(message.command as "next" | "previous" | "first" | "last");
+      if (message.type === "command" && ["next", "previous", "first", "last", "skip"].includes(message.command ?? "")) this.command(message.command as "next" | "previous" | "first" | "last" | "skip");
     } catch { /* ignore malformed client messages */ }
   }
 
@@ -176,7 +176,7 @@ export class PresentationServer {
 }
 
 function audienceBridge(port: number, token: string): string {
-  return `<script>(function(){const socket=new WebSocket('ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}');function command(c){if(c==='next'&&window.slidepixAdvance?.())return;socket.send(JSON.stringify({type:'command',command:c}))}socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='reload'){const next=new URL(location.href);next.searchParams.set('rev',String(m.rev||Date.now()));location.replace(next.href);return}if(m.type==='state')window.slidepixShow?.(m.index,m.animationState);if(m.type==='control')command(m.command)};addEventListener('keydown',e=>{const c=['ArrowRight','ArrowDown',' ','PageDown'].includes(e.key)?'next':['ArrowLeft','ArrowUp','PageUp'].includes(e.key)?'previous':null;if(c){e.preventDefault();command(c)}});addEventListener('click',()=>command('next'))})();</script>`;
+  return `<script>(function(){const socket=new WebSocket('ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}');function command(c){if(c==='next'&&window.slidepixAdvance?.())return;socket.send(JSON.stringify({type:'command',command:c}))}function skipSlide(){if(window.slidepixComplete?.())return;socket.send(JSON.stringify({type:'command',command:'skip'}))}socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='reload'){const next=new URL(location.href);next.searchParams.set('rev',String(m.rev||Date.now()));location.replace(next.href);return}if(m.type==='state')window.slidepixShow?.(m.index,m.animationState);if(m.type==='control'){if(m.command==='skip-slide')skipSlide();else command(m.command)}};addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&e.shiftKey){e.preventDefault();skipSlide();return}const c=['ArrowRight','ArrowDown',' ','PageDown'].includes(e.key)?'next':['ArrowLeft','ArrowUp','PageUp'].includes(e.key)?'previous':null;if(c){e.preventDefault();command(c)}});addEventListener('click',()=>command('next'))})();</script>`;
 }
 
 export function renderPresenterFrame(deck: Deck, index: number, resolveAsset: AssetResolver = (value) => value, bibliographySource = ""): string {

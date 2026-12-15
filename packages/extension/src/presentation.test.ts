@@ -73,6 +73,52 @@ describe("PresentationServer navigation", () => {
     expect(server.deck.metadata.title).toBe("Saved");
   });
 
+  it("opens the next slide with its timeline already finished", () => {
+    const deck = createDeck("Skip animations");
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    const sent: string[] = [];
+    const server = new PresentationServer(deck, "/unused.slidepix.json");
+    const socket = { readyState: 1, send: (message: string) => sent.push(message) };
+    (server as unknown as { sockets: Set<typeof socket> }).sockets.add(socket);
+
+    server.command("skip");
+    server.command("skip");
+
+    expect(sent.map((message) => JSON.parse(message))).toEqual([
+      { type: "state", index: 1, animationState: "final" }
+    ]);
+  });
+
+  it("finishes the current audience slide before a second skip moves on", async () => {
+    const server = new PresentationServer(createDeck("Audience skip"), "/unused.slidepix.json");
+    await server.start();
+    try {
+      const response = await fetch(server.url("/audience"));
+      const html = await response.text();
+      expect(html).toContain("function skipSlide()");
+      expect(html).toContain("window.slidepixComplete?.()");
+      expect(html).toContain("e.key==='ArrowRight'&&e.shiftKey");
+      expect(html).toContain("{type:'command',command:'skip'}");
+      expect(html).toContain("m.command==='skip-slide'");
+    } finally {
+      server.dispose();
+    }
+  });
+
+  it("falls back to a finished next slide when skip has no audience connection", () => {
+    const deck = createDeck("Presenter skip fallback");
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    const sent: string[] = [];
+    const server = new PresentationServer(deck, "/unused.slidepix.json");
+    const socket = { readyState: 1, send: (message: string) => sent.push(message) };
+
+    server.control("skip-slide");
+    (server as unknown as { sockets: Set<typeof socket> }).sockets.add(socket);
+    server.command("previous");
+
+    expect(JSON.parse(sent[0]!)).toEqual({ type: "state", index: 0, animationState: "final" });
+  });
+
   it("falls back to slide navigation when presenter control has no audience connection", () => {
     const deck = createDeck("Presenter fallback");
     deck.slides.push(duplicateSlide(deck.slides[0]!));

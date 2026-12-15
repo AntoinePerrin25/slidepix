@@ -155,13 +155,16 @@ file must stay inside an open workspace root.
   editing the deck reloads connected audience pages onto a new `rev` query
   while keeping the same token. Asset URLs include the file modification time.
   Closing the presenter does not stop the audience server.
-- `command(next|previous|first|last)` clamps visible-slide state and broadcasts
-  only when the index changes. Forward navigation initializes entrance state;
-  backward navigation completes the destination's timeline so a previously
-  visited slide is not an unexpectedly empty canvas.
-- `control(next|previous)` asks the connected audience to advance its current
-  animation sequence before moving slides; without an audience it falls back
-  to direct clamped navigation.
+- `command(next|previous|first|last|skip)` clamps visible-slide state and broadcasts
+  only when the index changes. Forward navigation initializes entrance state.
+  `skip` and backward navigation complete the destination's timeline so a
+  previously visited slide is not an unexpectedly empty canvas.
+- Shift+Right on the audience finishes the current slide's remaining
+  animations. A second Shift+Right opens the next slide with its timeline
+  already finished. The same key in the presenter asks the audience to do that.
+- `control(next|previous|skip-slide)` asks the connected audience to advance
+  its current animation sequence, or to finish-or-skip, before moving slides;
+  without an audience it falls back to direct clamped navigation.
 - `dispose()` closes clients and the server.
 - Private routing serves `/audience`, `/print`, `/contact`, `/frame`, and safe
   `/asset/<reference>` resources through storage-aware core rendering and safe
@@ -187,7 +190,8 @@ fallback, and the explicit end-of-deck frame.
 `presenterHtml(session, deck)` builds the VS Code presenter panel without
 depending on the VS Code runtime, so its current/next double-buffer behavior is
 unit-testable in `src/presenter.test.ts`. Keep speaker notes in this private
-panel and out of audience HTML.
+panel and out of audience HTML. The panel shows how many animations the current
+slide has. **Skip to next** opens the next slide with that timeline finished.
 
 ## `src/pptx-export.ts` and `src/pptx-export-command.ts`
 
@@ -250,7 +254,8 @@ panel and out of audience HTML.
   replaced, and failed builds remove their private staging directory.
 - The bundle uses core's `present` document and adds only the offline
   click/keyboard controller needed in place of the live server's WebSocket
-  bridge. Hidden slides, notes, source JSON, and unused media are excluded.
+  bridge. Shift+Right finishes the current timeline, then opens the next slide
+  with its timeline already finished. Hidden slides, notes, source JSON, and unused media are excluded.
 - Embedded and linked media reads must pass through `resolveMediaPath`. Linked
   files are limited to open file-workspace roots, while video posters retain
   the renderer's embedded-storage contract.

@@ -54,6 +54,8 @@ describe("standalone web export", () => {
     expect(html).toContain('body class="mode-present"');
     expect(html).toContain("data-slidepix-offline-controller");
     expect(html).toContain("window.slidepixAdvance?.()");
+    expect(html).toContain("window.slidepixComplete?.()");
+    expect(html).toContain("event.key==='ArrowRight'&&event.shiftKey");
     expect(html).toContain("window.slidepixShow?.(index,'final')");
     expect(html).toContain("requestFullscreen?.()");
     expect(html).toContain(`assets/${sha256("same-image-bytes")}.png`);
