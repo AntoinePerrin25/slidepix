@@ -145,7 +145,8 @@ shape fill, shape and image borders, table borders, and vector strokes
 interpolate in OKLCH: both animation endpoints are `oklch()` colors from
 `src/color.ts`. Presentation state is
 initialized before a destination morph starts; otherwise timeline reset would
-immediately cancel the new Web Animations. The runtime
+immediately cancel the new Web Animations. An element whose first step is an
+entrance stays hidden through that morph and appears with the step. The runtime
 also tolerates browsers that omit `Element.getAnimations`. Directional slide
 transitions keep both complete slides mounted and push them together across an
 absolutely positioned stage clipped to the fitted slide rectangle. Going

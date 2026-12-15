@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.4.0
+
+### Editing
+
+- Insert a slide from a template, or fill the current empty slide. A template places a title, text, and pictures. Click a title or a picture to fill that placeholder; editing the layout updates every slide that uses it.
+- Repeat the selection in a grid. Keep each copy the same size, or fit the copies inside a frame. Set how many copies go across and down, and the gap between them.
+- Give one slide a portrait page. Positions stay in deck coordinates.
+- Build entrances as groups. Members of a group appear together or one after another. The next group can do the same: all at once, or after the previous group finishes. Drag elements between groups. The arrows move one element or a whole group. An element in first or last position can leave its group and join the neighboring one.
+- **Duplicate on following slides** can copy onto the next slide only.
+- Drag the number in a setting to change it. Right or up increases the value; left or down decreases it. Hold Shift while dragging to use one fifth of the speed.
+- The toolbar lists recent edits. Undo and redo stay on the keyboard.
+- **Changes** shows the difference between the open document and the last committed copy of that file.
+- When the window is narrow, the ribbon scrolls sideways. Template, Shape, Draw, and the other menus open above the formatting row.
+- A save the editor rejects stays on the canvas so it can be retried.
+
+### Presentation
+
+- Shift+Right finishes the remaining animations on the current slide. The next press goes to the following slide. The presenter shows how many animations that slide has and a control that skips them.
+- An element that fades in stays hidden during a morph and appears with that entrance.
+
+### Fixes
+
+- Exits play from the visible state to the hidden state. A group that appears all at once starts after a chained group finishes, instead of jumping in on the first click.
+- Citations include text in layouts, placeholders, and components, and skip hidden objects. Chart numbers accept a comma decimal. A table whose row count changed on both sides stays one conflict.
+- Asset reads stay inside the deck folder, including through a symlink. Presentation images and SVG do not load remote or script content.
+- Inspection lists hidden slides when nothing is filtered. New text, shapes, and strokes follow the theme. A write checks the file again immediately before replacing it and does not write asset bytes.
+
 ## 0.3.0
 
 ### Editing

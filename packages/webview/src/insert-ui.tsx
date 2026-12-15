@@ -4,12 +4,39 @@ import { NumberField } from "./fields";
 import { defaultRepeatSpec, repeatGrid, repeatSummary, type RepeatGrid, type RepeatMode, type RepeatSpec } from "./repeat";
 import { slideTemplates, templateReference } from "./templates";
 
+export function useMenuAnchor(open: boolean, anchor: { current: HTMLElement | null }, width = 240) {
+  const [place, setPlace] = useState({ left: 8, top: 40 });
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const rect = anchor.current?.getBoundingClientRect();
+      if (!rect) return;
+      setPlace({ left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), top: rect.bottom + 4 });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open, anchor]);
+  return place;
+}
+
 export function TemplateMenu({ disabled, blankSlide, onPick }: { disabled: boolean; blankSlide: boolean; onPick(id: string): void }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const place = useMenuAnchor(open, button, 336);
   useEffect(() => {
     if (!open) return;
-    const close = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node)) setOpen(false); };
+    const close = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (menu.current?.contains(target) || panel.current?.contains(target)) return;
+      setOpen(false);
+    };
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
     window.addEventListener("pointerdown", close);
     window.addEventListener("keydown", onKey);
@@ -19,10 +46,10 @@ export function TemplateMenu({ disabled, blankSlide, onPick }: { disabled: boole
     };
   }, [open]);
   return <div className="ribbon-menu-control" ref={menu}>
-    <button type="button" className="ribbon-button" aria-haspopup="menu" aria-expanded={open} aria-label="Template" title={disabled ? "Finish editing this layout or component first" : "Insert a slide template"} disabled={disabled} onClick={() => setOpen((value) => !value)}>
+    <button ref={button} type="button" className="ribbon-button" aria-haspopup="menu" aria-expanded={open} aria-label="Template" title={disabled ? "Finish editing this layout or component first" : "Insert a slide template"} disabled={disabled} onClick={() => setOpen((value) => !value)}>
       <span className="codicon codicon-layout" /><span>Template</span><span className="codicon codicon-chevron-down" />
     </button>
-    {open && <div className="ribbon-menu template-menu" role="menu">
+    {open && createPortal(<div ref={panel} className="ribbon-menu template-menu" role="menu" style={{ left: place.left, top: place.top }}>
       {slideTemplates.map((template) => <button key={template.id} type="button" role="menuitem" className="template-option" onClick={() => { setOpen(false); onPick(template.id); }}>
         <span className="template-wire" aria-hidden="true">
           {template.regions.map((region) => <span key={region.name} className={`template-wire-cell template-wire-${region.role === "image" ? "image" : region.role === "title" ? "title" : "text"}`} style={{ left: `${region.x / templateReference.width * 100}%`, top: `${region.y / templateReference.height * 100}%`, width: `${region.width / templateReference.width * 100}%`, height: `${region.height / templateReference.height * 100}%` }} />)}
@@ -30,7 +57,7 @@ export function TemplateMenu({ disabled, blankSlide, onPick }: { disabled: boole
         <span className="template-copy"><strong>{template.name}</strong><small>{template.description}</small></span>
       </button>)}
       <p className="template-note">{blankSlide ? "This empty slide will use the template." : "Inserts a new slide after this one."} Click a title or a picture to fill it on this slide. Editing the layout updates every slide that uses it.</p>
-    </div>}
+    </div>, document.body)}
   </div>;
 }
 
