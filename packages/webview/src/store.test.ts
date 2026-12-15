@@ -40,7 +40,8 @@ beforeEach(() => {
     deferredCommands: [],
     historyError: undefined,
     canUndo: false,
-    canRedo: false
+    canRedo: false,
+    edits: []
   });
 });
 

@@ -36,7 +36,7 @@ button:disabled { opacity: .45; cursor: default; }
   grid-area: toolbar;
   min-width: 0;
   display: grid;
-  grid-template-rows: 51px 40px;
+  grid-template-rows: 51px 40px auto;
   background: var(--vscode-editorGroupHeader-tabsBackground);
   border-bottom: 1px solid var(--vscode-panel-border);
 }
@@ -67,6 +67,43 @@ button:disabled { opacity: .45; cursor: default; }
   min-width: max-content;
   padding: 0 4px;
   border-left: 1px solid var(--vscode-panel-border);
+}
+.edit-timeline {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-height: 26px;
+  margin: 0;
+  padding: 3px 12px 4px;
+  overflow-x: auto;
+  list-style: none;
+  border-top: 1px solid var(--vscode-panel-border);
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+}
+.edit-timeline li {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  white-space: nowrap;
+}
+.edit-timeline li::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--vscode-button-background);
+}
+.edit-timeline li.current { color: var(--vscode-foreground); font-weight: 600; }
+.edit-timeline li.undone { opacity: 0.5; }
+.edit-timeline li.undone::before { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
+.edit-timeline li:not(:last-child)::after {
+  content: "";
+  width: 16px;
+  height: 1px;
+  margin-left: 6px;
+  background: var(--vscode-panel-border);
 }
 .ribbon-actions { display: flex; align-items: center; gap: 2px; }
 .ribbon-label { display: none; }

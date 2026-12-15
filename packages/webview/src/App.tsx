@@ -40,6 +40,7 @@ import {
   type ChartColumnRole,
   type Citation,
   type Deck,
+  type HistoryEdit,
   type HostToWebviewMessage,
   type MediaStorage,
   type PathHandle,
@@ -706,6 +707,7 @@ export default function App() {
         historyBusy={Boolean(store.historyPending)}
         canUndo={store.canUndo || store.dirty}
         canRedo={store.canRedo}
+        edits={store.edits}
         mutate={store.mutate}
         preview={store.preview}
         scheduleCommit={store.scheduleCommit}
@@ -1017,7 +1019,7 @@ export default function App() {
   );
 }
 
-function Toolbar({ slide, element, selectedElements, addText, addShape, addVector, addChart, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection }: {
+function Toolbar({ slide, element, selectedElements, addText, addShape, addVector, addChart, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection }: {
   slide: Slide;
   element?: SlideElement;
   selectedElements: SlideElement[];
@@ -1036,6 +1038,7 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
   historyBusy: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  edits: HistoryEdit[];
   mutate(fn: (deck: Deck) => void): void;
   preview(fn: (deck: Deck) => void): void;
   scheduleCommit(): void;
@@ -1235,7 +1238,15 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
         <IconButton icon="zoom-in" label={`Zoom in from ${zoomPercent}%`} onClick={() => setZoom(zoom + 0.1)} />
       </div>
     </div>
+    <EditTimeline edits={edits} />
   </header>;
+}
+
+function EditTimeline({ edits }: { edits: HistoryEdit[] }) {
+  if (edits.length === 0) return null;
+  return <ol className="edit-timeline" aria-label="Recent edits. Ctrl+Z undoes the latest change.">
+    {edits.map((edit, index) => <li key={`${index}:${edit.label}`} className={edit.current ? "current" : edit.undone ? "undone" : undefined} title={edit.undone ? "Undone. Ctrl+Y or Ctrl+Shift+Z restores it." : "Ctrl+Z undoes the latest change."}>{edit.label}</li>)}
+  </ol>;
 }
 
 function RibbonButton({ icon, label, primary, disabled, onClick }: { icon: string; label: string; primary?: boolean; disabled?: boolean; onClick(): void }) {

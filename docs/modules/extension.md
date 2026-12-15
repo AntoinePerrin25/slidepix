@@ -79,9 +79,11 @@ output channel and show it on errors.
 Normal visual edits must remain `WorkspaceEdit`s in `receive`; direct file writes
 would break the editor's autosave/external-change lifecycle.
 Each successful replacement records the previous document text on a per-document
-snapshot stack (capped). Acknowledged history messages restore the previous or
+snapshot stack (capped), with a short label from `describeDocumentChange`.
+Acknowledged history messages restore the previous or
 next snapshot through `WorkspaceEdit` instead of `executeCommand("undo")`, which
-is a no-op while the custom-editor webview has focus. The webview serializes
+is a no-op while the custom-editor webview has focus. The same acknowledgement
+carries the label list for the editor timeline. The webview serializes
 these acknowledgements, so it never races a pending replacement.
 
 ## `src/git-collaboration.ts` and `src/merge-driver.ts`

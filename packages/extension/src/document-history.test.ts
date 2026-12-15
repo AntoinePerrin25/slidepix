@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDeck, serializeDeck } from "@slidepix/core";
 import {
+  describeDocumentChange,
   emptyDocumentHistory,
   historyFlags,
   MAX_DOCUMENT_HISTORY,
@@ -19,7 +20,14 @@ describe("document history", () => {
     let history = emptyDocumentHistory();
     history = recordDocumentEdit(history, "A", "B");
     history = recordDocumentEdit(history, "B", "C");
-    expect(historyFlags(history)).toEqual({ canUndo: true, canRedo: false });
+    expect(historyFlags(history)).toEqual({
+      canUndo: true,
+      canRedo: false,
+      edits: [
+        { label: "Edited the deck", undone: false, current: false },
+        { label: "Edited the deck", undone: false, current: true }
+      ]
+    });
 
     const first = undoDocument(history, "C");
     expect(restored(first)).toBe("B");
@@ -33,7 +41,11 @@ describe("document history", () => {
     const undone = undoDocument(history, "B");
     const redone = redoDocument(undone!.history, "A");
     expect(restored(redone)).toBe("B");
-    expect(historyFlags(redone!.history)).toEqual({ canUndo: true, canRedo: false });
+    expect(historyFlags(redone!.history)).toEqual({
+      canUndo: true,
+      canRedo: false,
+      edits: [{ label: "Edited the deck", undone: false, current: true }]
+    });
   });
 
   it("clears redo when a new edit is recorded", () => {
@@ -70,5 +82,19 @@ describe("document history", () => {
     if (!undone || !("text" in undone)) return;
     expect(undone.text).toContain("Remote notes");
     expect(undone.text).not.toContain("Local title");
+  });
+
+  it("names a slide rename and marks the undone step", () => {
+    const base = createDeck("History");
+    const edited = structuredClone(base);
+    edited.slides[0]!.title = "Opening";
+    const before = serializeDeck(base);
+    const after = serializeDeck(edited);
+    expect(describeDocumentChange(before, after)).toBe("Renamed slide to Opening");
+    const history = recordDocumentEdit(emptyDocumentHistory(), before, after);
+    const undone = undoDocument(history, after)!.history;
+    expect(historyFlags(undone).edits).toEqual([
+      { label: "Renamed slide to Opening", undone: true, current: false }
+    ]);
   });
 });

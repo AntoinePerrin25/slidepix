@@ -6,6 +6,7 @@ import {
   type Deck,
   type DeckMergeConflict,
   type DeckMergeResolution,
+  type HistoryEdit,
   type HostToWebviewMessage,
   type WebviewToHostMessage
 } from "@slidepix/core";
@@ -52,7 +53,8 @@ export type DeckStore = {
   historyError?: string;
   canUndo: boolean;
   canRedo: boolean;
-  setFromHost(deck: Deck, revision: string, sourceUri: string, linkedSourceUri: string, history?: { canUndo?: boolean; canRedo?: boolean }): void;
+  edits: HistoryEdit[];
+  setFromHost(deck: Deck, revision: string, sourceUri: string, linkedSourceUri: string, history?: { canUndo?: boolean; canRedo?: boolean; edits?: HistoryEdit[] }): void;
   setInvalid(message: string, gitConflict: boolean, sourceUri: string, linkedSourceUri: string): void;
   handleEditResult(message: Extract<HostToWebviewMessage, { type: "documentEditResult" }>): void;
   handleHistoryResult(message: Extract<HostToWebviewMessage, { type: "historyResult" }>): void;
@@ -171,12 +173,14 @@ export const useDeckStore = create<DeckStore>((set, get) => {
     deferredCommands: [],
     canUndo: false,
     canRedo: false,
+    edits: [],
     setFromHost: (deck, revision, sourceUri, linkedSourceUri, history) => {
       set({
         sourceUri,
         linkedSourceUri,
         canUndo: history?.canUndo ?? get().canUndo,
-        canRedo: history?.canRedo ?? get().canRedo
+        canRedo: history?.canRedo ?? get().canRedo,
+        edits: history?.edits ?? get().edits
       });
       acceptHostDeck(deck, revision);
     },
@@ -184,8 +188,8 @@ export const useDeckStore = create<DeckStore>((set, get) => {
     handleEditResult: (message) => {
       const state = get();
       if (state.pending && state.pending.requestId !== message.requestId) return;
-      if (message.canUndo !== undefined || message.canRedo !== undefined) {
-        set({ canUndo: message.canUndo ?? false, canRedo: message.canRedo ?? false });
+      if (message.canUndo !== undefined || message.canRedo !== undefined || message.edits) {
+        set({ canUndo: message.canUndo ?? false, canRedo: message.canRedo ?? false, edits: message.edits ?? get().edits });
       }
       if ((message.accepted || message.reason === "stale") && message.deck) {
         acceptHostDeck(message.deck, message.revision);
@@ -199,7 +203,8 @@ export const useDeckStore = create<DeckStore>((set, get) => {
       set({
         historyPending: undefined,
         canUndo: message.canUndo ?? state.canUndo,
-        canRedo: message.canRedo ?? state.canRedo
+        canRedo: message.canRedo ?? state.canRedo,
+        edits: message.edits ?? state.edits
       });
       if (!message.ok || !message.deck) {
         set({ historyError: message.error ?? `SlidePix could not ${message.command}.` });
