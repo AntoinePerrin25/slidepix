@@ -1,6 +1,6 @@
 import Moveable from "react-moveable";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent as ReactClipboardEvent, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   CITATION_CHEAT_SHEET,
   bibliographyBody,
@@ -59,7 +59,7 @@ import { NumberField, RangeField } from "./fields";
 import { SlideView, type ChromeBox, type ChromeKind } from "./SlideView";
 import { clamp, cropBoxByEdges, localPointerDelta, panCrop, type CropBox } from "./geometry";
 import { applyAlign, applyDistribute, type AlignAction, type AlignRelativeTo, type DistributeAction } from "./align";
-import { RepeatControl, TemplateMenu } from "./insert-ui";
+import { RepeatControl, TemplateMenu, useMenuAnchor } from "./insert-ui";
 import { applyRepeat, planRepeat, type RepeatGrid } from "./repeat";
 import { applySlideTemplate } from "./templates";
 import { coveredBySelectedGroup, keepsCurrentSelection } from "./selection";
@@ -1312,17 +1312,24 @@ function RibbonButton({ icon, label, primary, disabled, onClick }: { icon: strin
 function RibbonMenu({ icon, label, items }: { icon: string; label: string; items: { icon: string; label: string; disabled?: boolean; onClick(): void }[] }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const place = useMenuAnchor(open, button);
   useEffect(() => {
     if (!open) return;
-    const close = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node)) setOpen(false); };
+    const close = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (menu.current?.contains(target) || panel.current?.contains(target)) return;
+      setOpen(false);
+    };
     window.addEventListener("pointerdown", close);
     return () => window.removeEventListener("pointerdown", close);
   }, [open]);
   return <div className="ribbon-menu-control" ref={menu}>
-    <button type="button" className="ribbon-button" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((value) => !value)}><span className={`codicon codicon-${icon}`} /><span>{label}</span><span className="codicon codicon-chevron-down" /></button>
-    {open && <div className="ribbon-menu" role="menu">
+    <button ref={button} type="button" className="ribbon-button" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((value) => !value)}><span className={`codicon codicon-${icon}`} /><span>{label}</span><span className="codicon codicon-chevron-down" /></button>
+    {open && createPortal(<div ref={panel} className="ribbon-menu" role="menu" style={{ left: place.left, top: place.top }}>
       {items.map((item) => <button key={item.label} type="button" role="menuitem" disabled={item.disabled} onClick={() => { if (item.disabled) return; setOpen(false); item.onClick(); }}><span className={`codicon codicon-${item.icon}`} /> {item.label}</button>)}
-    </div>}
+    </div>, document.body)}
   </div>;
 }
 

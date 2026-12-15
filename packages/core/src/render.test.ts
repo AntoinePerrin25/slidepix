@@ -103,6 +103,8 @@ describe("shared document rendering", () => {
 
     expect(stateIndex).toBeGreaterThan(-1);
     expect(morphIndex).toBeGreaterThan(stateIndex);
+    expect(html).toContain("if(e.style.visibility==='hidden')continue");
+    expect(html).not.toContain("e.style.visibility='visible';const prior");
   });
 
   it("letterboxes present mode on black and pushes both slides across that stage", () => {

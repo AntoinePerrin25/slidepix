@@ -120,7 +120,7 @@ including thumbnails.
   advanced editor, and table cells; Shift+Tab removes one. Rendered text keeps
   those stops. Text properties include **Vertical spacing**, which sets
   `lineHeight`.
-- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. **Changes**, beside Undo and Redo, asks the host for the committed file and shows the line diff against the open document.
+- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. Template, Shape, Draw, and the other ribbon menus open above that formatting row. **Changes**, beside Undo and Redo, asks the host for the committed file and shows the line diff against the open document.
 - The stable second toolbar row is contextual. Text and table selections expose
   compact typography plus icon-button horizontal/vertical alignment. During
   inline text editing, Bold, Italic, and list actions transform the active
