@@ -17,11 +17,11 @@ export function readAnimationBlocks(slide: Pick<Slide, "timeline" | "animationGr
     if (consumed.has(index)) continue;
     const step = slide.timeline[index]!;
     const group = step.groupId ? groups.get(step.groupId) : undefined;
-    if (step.groupId && group) {
+    if (step.groupId && group && !blocks.some((block) => block.kind === "group" && block.group.id === group.id)) {
       const members: AnimationStep[] = [];
       for (let memberIndex = index; memberIndex < slide.timeline.length; memberIndex += 1) {
         const candidate = slide.timeline[memberIndex]!;
-        if (candidate.groupId !== step.groupId || consumed.has(memberIndex)) continue;
+        if (candidate.groupId !== step.groupId) break;
         consumed.add(memberIndex);
         members.push({ ...candidate });
       }

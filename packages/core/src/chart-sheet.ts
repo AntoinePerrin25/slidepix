@@ -134,7 +134,33 @@ function parseDelimited(text: string, delimiter: string): string[][] {
   return rows;
 }
 
+function declaredUncompressedSize(bytes: Uint8Array): number {
+  let end = -1;
+  for (let index = bytes.length - 22; index >= Math.max(0, bytes.length - 65557); index -= 1) {
+    if (bytes[index] === 0x50 && bytes[index + 1] === 0x4b && bytes[index + 2] === 0x05 && bytes[index + 3] === 0x06) {
+      end = index;
+      break;
+    }
+  }
+  if (end < 0) return Number.POSITIVE_INFINITY;
+  const count = bytes[end + 10]! | (bytes[end + 11]! << 8);
+  let cursor = bytes[end + 16]! | (bytes[end + 17]! << 8) | (bytes[end + 18]! << 16) | (bytes[end + 19]! << 24);
+  let total = 0;
+  for (let file = 0; file < count && cursor + 46 <= bytes.length; file += 1) {
+    if (bytes[cursor] !== 0x50 || bytes[cursor + 1] !== 0x4b) return Number.POSITIVE_INFINITY;
+    const size = bytes[cursor + 24]! | (bytes[cursor + 25]! << 8) | (bytes[cursor + 26]! << 16) | (bytes[cursor + 27]! << 24);
+    if (size === 0xffffffff) return Number.POSITIVE_INFINITY;
+    total += size;
+    const nameLen = bytes[cursor + 28]! | (bytes[cursor + 29]! << 8);
+    const extraLen = bytes[cursor + 30]! | (bytes[cursor + 31]! << 8);
+    const commentLen = bytes[cursor + 32]! | (bytes[cursor + 33]! << 8);
+    cursor += 46 + nameLen + extraLen + commentLen;
+  }
+  return total;
+}
+
 function parseXlsx(bytes: Uint8Array): ParsedChartTable {
+  if (declaredUncompressedSize(bytes) > 8_000_000) throw new Error("The spreadsheet is too large to import.");
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipSync(bytes, { filter: (file) => /^(xl\/workbook\.xml|xl\/_rels\/workbook\.xml\.rels|xl\/sharedStrings\.xml|xl\/worksheets\/[^/]+\.xml)$/.test(file.name) });

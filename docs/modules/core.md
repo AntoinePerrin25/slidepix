@@ -19,7 +19,7 @@ cross-process message types, and shared DOM/HTML rendering semantics.
 | `fitChromeBox(box, from, to)` | Moves header, footer, page number, progress, and bibliography boxes onto another page size by keeping their edge insets. A box at least half the source page wide or tall stretches between those insets. |
 | `duplicateSlide(slide)` | Deep-copies the slide, creates new slide/element IDs, preserves element names and morph keys, and clears the timeline and animation groups. |
 | `duplicateElementOntoFollowingSlides(deck, slideId, elementId, every?, limit?)` | Copies one element onto later slides, keeping its name and morph key. Omit `every` to copy onto each later slide; otherwise copy every nth later slide counted from the current one. `limit` stops after that many copies, so `1` copies onto the next matching slide only. |
-| `parseBibliography`, `citedEntries`, `bibliographyBody`, `formatCitation`, `expandCitationMarkers`, `mergeBibliographySources` | BibTeX parsing, citation formatting, and entry merge in `src/bibliography.ts`. `citedEntries` keeps referenced keys in first-appearance order. `#indent` inserts the configured spaces. `[@key]` uses `citationFormat`. `@number` is the key's first appearance from the top of each visible slide downward, and the bibliography lists only those keys in that order. `@shortauthor` is the family name and `@author` is the name as written. `#sup{...}` and `#small{...}` mark a small superscript or smaller text in slide text. Entries added on either side are kept; the same key changed on both sides is a conflict. |
+| `parseBibliography`, `citedEntries`, `bibliographyBody`, `formatCitation`, `expandCitationMarkers`, `mergeBibliographySources` | BibTeX parsing, citation formatting, and entry merge in `src/bibliography.ts`. `citedEntries` keeps referenced keys in first-appearance order. `#indent` inserts the configured spaces. `[@key]` uses `citationFormat`. `@number` is the key's first appearance from the top of each visible slide downward, including text painted from that slide's layout, slot overrides, and instantiated components. A hidden element or a child of a hidden group is skipped. The bibliography lists only those keys in that order. `@shortauthor` is the family name (the last word when the name has no comma) and `@author` joins two or more names with `, and`. `#sup{...}` and `#small{...}` mark a small superscript or smaller text in slide text. Entries added on either side are kept; the same key changed on both sides is a conflict. |
 | `Deck`, `Slide`, element and motion types | Types inferred from their schemas; do not maintain parallel handwritten interfaces. |
 | `manimElementSchema`, `manimSettingsFingerprint`, `manimRenderResolution`, `manimElementAspectRatio`, `MANIM_STARTER_SCRIPT` | Manim slide element validation, locked 16:9 / 9:16 aspect helpers, render resolution table, and settings fingerprint in `src/manim.ts`. |
 
@@ -65,7 +65,7 @@ value, delete-edit, and order conflicts toward `prefer` (`"ours"` or
 `"theirs"`). A result that fails deck integrity stays a conflict and is not
 applied. `bibliography.source` is merged by citation key before that preference,
 so a conflicting key can be chosen without dropping entries the other side added.
-`animationGroups` merges by group id, the same way `timeline` merges by animation id.
+`animationGroups` merges by group id, the same way `timeline` merges by animation id. Arrays without ids, such as table cells and series values, merge by index only when every side kept the same length. A length change on both sides of an edit is one conflict for the whole array, so an inserted row does not receive another side's cell edit. Object equality ignores key order. `bibliography.source` keeps `@string`, `@preamble`, and `@comment` blocks when entries from both sides are combined.
 
 ### `src/assets.ts`
 
@@ -73,8 +73,8 @@ so a conflicting key can be chosen without dropping entries the other side added
 | --- | --- |
 | `deckAssetDirectory(deckPath)` | Maps `talk.slidepix.json` to sibling `talk.assets`. |
 | `normalizeAssetReference(reference)` | Converts backslashes to POSIX separators and removes one leading `./`. |
-| `resolveAssetPath(deckPath, reference)` | Resolves inside the asset root and rejects absolute, empty, NUL, or escaping paths. |
-| `resolveMediaPath(deckPath, reference, storage, allowedLinkedRoots?)` | Resolves embedded media through the asset root or linked media through an allowlist of workspace roots. |
+| `resolveAssetPath(deckPath, reference)` | Resolves inside the asset root, follows an existing path with `realpath`, and rejects absolute, empty, NUL, escaping, or symlink paths whose real target leaves the root. |
+| `resolveMediaPath(deckPath, reference, storage, allowedLinkedRoots?)` | Resolves embedded media through the asset root or linked media through an allowlist of workspace roots, then applies the same real-path check. |
 | `deckMediaReferences(deck, options?)` | Lists image, video, poster, Manim output, chart data file, background, and bibliography-file references. The bibliography file is included whenever its path is set, including hidden slides. Other hidden slides and elements are skipped unless `includeHidden` is set. |
 
 All extension, presentation, export, and MCP asset reads must use these helpers.
@@ -130,7 +130,7 @@ and `data-height` so each slide letterboxes from its own page. `slidepixComplete
 finishes the current slide's timeline when steps remain, leaving it ready for
 the next slide. `withPrevious` starts when the previous step starts.
 `afterPrevious` waits for the latest end of the steps that started together,
-so a group that appears all at once can follow a chained group. `{n}` and
+so a group that appears all at once can follow a chained group. The presentation script plays those precomputed offsets and drops pending timers when the slide resets, finishes, or changes. An exit plays from the visible state to the hidden state. `{n}` and
 `{total}` are the only format tokens. A bibliography slide uses `bibliography.format`. `[@key]` markers use
 `bibliography.citationFormat`. Both use the reference text passed as
 `bibliographySource`; the core package does not read that file. Tables render cell Markdown through the
@@ -166,7 +166,7 @@ and serialized history use request IDs with typed host responses. History
 results include the authoritative post-command revision before another
 undo/redo runs. Optional `canUndo`/`canRedo` flags and an `edits` list of
 short labels on deck, edit, and history messages reflect the host snapshot
-stack. The labels are display-only. Add a new union member for a new operation and handle it
+stack. The labels are display-only. `versionDiff` asks the host for the committed Git text of the open file; `versionDiffResult` returns that text beside the current document, or reports that the file is untracked or that Git is unavailable. Add a new union member for a new operation and handle it
 exhaustively on both sides. Bump the protocol only for an incompatible wire
 change, not for every new compatible message.
 

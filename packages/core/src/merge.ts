@@ -136,7 +136,7 @@ function mergeValue(
     if (field === "elements") return mergeEntityArray(base, ours, theirs, path, "elementId", entity, state);
     if (field === "timeline") return mergeEntityArray(base, ours, theirs, path, "animationId", entity, state);
     if (field === "animationGroups") return mergeEntityArray(base, ours, theirs, path, "animationGroupId", entity, state);
-    return mergeIndexedArray(base, ours, theirs, path, entity, state);
+    if (base.length === ours.length && ours.length === theirs.length) return mergeIndexedArray(base, ours, theirs, path, entity, state);
   }
 
   const kind: DeckMergeConflictKind = base !== missing && (ours === missing || theirs === missing) ? "delete-edit" : "value";
@@ -161,7 +161,7 @@ function mergeBibliographyField(base: MaybeValue, ours: MaybeValue, theirs: Mayb
   const choices = new Map<string, BibliographyChoice>();
   const prefix = `value:${path.join(":")}:`;
   for (const [id, resolution] of Object.entries(state.resolutions)) {
-    if ((resolution === "ours" || resolution === "theirs") && id.startsWith(prefix)) choices.set(id.slice(prefix.length), resolution);
+    if ((resolution === "ours" || resolution === "theirs" || resolution === "base") && id.startsWith(prefix)) choices.set(id.slice(prefix.length), resolution);
   }
   const merged = mergeBibliographySources(textOf(base), textOf(ours), textOf(theirs), choices);
   for (const conflict of merged.conflicts) {
@@ -346,7 +346,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function same(left: MaybeValue, right: MaybeValue): boolean {
   if (left === missing || right === missing) return left === right;
-  return JSON.stringify(left) === JSON.stringify(right);
+  return canonical(left) === canonical(right);
+}
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((item) => canonical(item)).join(",")}]`;
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
 }
 
 function clone(value: MaybeValue): MaybeValue {
