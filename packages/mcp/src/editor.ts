@@ -1,29 +1,76 @@
 import { randomUUID } from "node:crypto";
+import { normalizeAssetReference, resolveAssetPath } from "@slidepix/core/assets";
 import {
   animationStepSchema,
   deckSchema,
   dropAnimationTargets,
   duplicateElementOntoFollowingSlides,
   elementSchema,
+  fitAspectBoxInSlide,
+  manimElementAspectRatio,
   parseDeckText,
+  slideSize,
   type Deck,
   type Slide,
   type SlideElement
 } from "@slidepix/core";
 
-const FONT = "system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif";
+const PLACEHOLDER_SRC = "placeholder";
+const TEXT_FONT_SIZE = 48;
+const TEXT_LINE_HEIGHT = 1.2;
+const TABLE_FONT_SIZE = 30;
+const PLACE_X = 96;
+const PLACE_Y = 140;
+const PLACE_STEP_X = 32;
+const PLACE_STEP_Y = 28;
+const VIDEO_REJECTED = ["crop", "edgeFade", "border"] as const;
+
+const COMMON_KEYS = ["x", "y", "width", "height", "rotation", "opacity", "z", "locked", "hidden", "name", "alt", "parentId", "morphKey"] as const;
+const TEXT_STYLE_KEYS = ["fontFamily", "fontSize", "fontWeight", "color", "textAlign", "verticalAlign", "lineHeight", "padding"] as const;
+const TABLE_STYLE_KEYS = [...TEXT_STYLE_KEYS, "headerFill", "cellFill", "borderColor", "borderWidth"] as const;
+const CROP_KEYS = ["x", "y", "width", "height"] as const;
+const BORDER_KEYS = ["width", "color"] as const;
+const SHADOW_KEYS = ["enabled", "color", "offsetX", "offsetY", "blur"] as const;
+const PLAYBACK_KEYS = ["mode", "muted", "loop", "controls"] as const;
+const OUTPUT_MEDIA_KEYS = ["src", "storage"] as const;
+const BEND_KEYS = ["x", "y"] as const;
+const ANCHOR_KEYS = ["x", "y", "elementId", "anchor"] as const;
+const PLACEHOLDER_KEYS = ["role", "prompt"] as const;
+const DATA_LINK_KEYS = ["elementId", "roles"] as const;
+const SHEET_KEYS = ["headers", "roles", "rows", "source"] as const;
+const CLEARABLE = new Set(["name", "alt", "parentId", "placeholder", "poster", "script", "scene", "outputMedia", "aspectRatio", "bend", "from", "to", "dataLink", "sheet"]);
+
+const ELEMENT_PATCH: Record<SlideElement["type"], { scalars: readonly string[]; nested: Record<string, readonly string[]> }> = {
+  text: { scalars: ["markdown"], nested: { style: TEXT_STYLE_KEYS } },
+  image: { scalars: ["src", "storage", "borderRadius", "edgeFade", "lockAspectRatio", "aspectRatio"], nested: { crop: CROP_KEYS, border: BORDER_KEYS } },
+  video: { scalars: ["src", "storage", "poster", "posterStorage", "borderRadius", "lockAspectRatio", "aspectRatio"], nested: { playback: PLAYBACK_KEYS } },
+  manim: { scalars: ["script", "scene", "output", "orientation", "quality", "transparent", "lockAspectRatio", "aspectRatio"], nested: { outputMedia: OUTPUT_MEDIA_KEYS, playback: PLAYBACK_KEYS } },
+  shape: { scalars: ["shape", "fill", "stroke", "strokeWidth", "borderRadius"], nested: { shadow: SHADOW_KEYS } },
+  table: { scalars: ["rows", "columns", "cells", "headerRow"], nested: { style: TABLE_STYLE_KEYS } },
+  vector: { scalars: ["kind", "d", "svg", "fill", "stroke", "strokeWidth", "markerStart", "markerEnd", "routing"], nested: { bend: BEND_KEYS, from: ANCHOR_KEYS, to: ANCHOR_KEYS } },
+  group: { scalars: [], nested: {} },
+  component: { scalars: ["componentId"], nested: {} },
+  chart: { scalars: ["chart", "categories", "series", "legend", "valueLabels"], nested: { dataLink: DATA_LINK_KEYS, sheet: SHEET_KEYS } }
+};
+
+type Storage = "embedded" | "linked";
+
+interface ElementDefaults {
+  theme: Deck["theme"];
+  siblings: readonly { z: number }[];
+}
 
 export interface SlidepixEditor {
   api: Record<string, (...args: unknown[]) => unknown>;
   snapshot(): Deck;
 }
 
-export function createEditor(initial: Deck): SlidepixEditor {
+export function createEditor(initial: Deck, deckPath?: string): SlidepixEditor {
   let deck = cloneDeck(initial);
   const commit = (mutate: (draft: Deck) => unknown): unknown => {
     const draft = cloneDeck(deck);
     const value = mutate(draft);
-    deck = validate(draft);
+    deck = validate(draft, deckPath);
     return value;
   };
 
@@ -57,8 +104,8 @@ export function createEditor(initial: Deck): SlidepixEditor {
       const slide = resolveSlide(draft, ref);
       const id = stringArg(elementId, "element id");
       if (!slide.elements.some((element) => element.id === id)) throw new Error(`Unknown element ID: ${id}`);
-      const step = every === undefined ? undefined : positiveInteger(every, "every");
-      const cap = limit === undefined ? undefined : positiveInteger(limit, "limit");
+      const step = every === undefined || every === null ? undefined : positiveInteger(every, "every");
+      const cap = limit === undefined || limit === null ? undefined : positiveInteger(limit, "limit");
       duplicateElementOntoFollowingSlides(draft, slide.id, id, step, cap);
       return { elementId: id, every: step ?? 1, ...(cap === undefined ? {} : { limit: cap }) };
     }),
@@ -98,7 +145,7 @@ export function createEditor(initial: Deck): SlidepixEditor {
       slide.layout = id;
       return { id: slide.id, layout: id };
     }),
-    setSlot: (ref: unknown, elementId: unknown, patch: unknown) => commit((draft) => setSlot(draft, ref, elementId, object(patch, "setSlot")))
+    setSlot: (ref: unknown, elementId: unknown, patch: unknown) => commit((draft) => setSlot(draft, ref, elementId, patch))
   };
 
   return { api, snapshot: () => cloneDeck(deck) };
@@ -126,19 +173,39 @@ function addSlide(deck: Deck, input: Record<string, unknown>): { id: string; ind
     elements: []
   };
   if (typeof input.background === "string") created.background = input.background;
-  const after = input.after === undefined ? deck.slides.length : indexOf(deck, input.after) + 1;
-  deck.slides.splice(after, 0, created);
-  return { id: created.id, index: after + 1 };
+  else if (input.background !== undefined && input.background !== null) throw new Error("background must be a color or null.");
+  if (input.backgroundImage != null) created.backgroundImage = readBackgroundImage(input.backgroundImage);
+  const at = insertionIndex(deck, input);
+  deck.slides.splice(at, 0, created);
+  return { id: created.id, index: at + 1 };
+}
+
+function insertionIndex(deck: Deck, input: Record<string, unknown>): number {
+  const hasIndex = input.index !== undefined && input.index !== null;
+  const hasAfter = input.after !== undefined && input.after !== null;
+  if (hasIndex && hasAfter) throw new Error("addSlide accepts either index or after, not both.");
+  if (hasIndex) {
+    const index = input.index;
+    if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index > deck.slides.length) {
+      throw new Error("addSlide index must be an integer from 0 through the slide count.");
+    }
+    return index;
+  }
+  if (hasAfter) return indexOf(deck, input.after) + 1;
+  return deck.slides.length;
 }
 
 function updateSlide(deck: Deck, ref: unknown, patch: Record<string, unknown>): { id: string } {
   const slide = resolveSlide(deck, ref);
-  const { transition, backgroundImage, layout, orientation, ...rest } = pick(patch, ["title", "notes", "hidden", "bibliography", "hidePageNumber", "background", "backgroundImage", "transition", "layout", "orientation"]);
+  const { transition, backgroundImage, background, layout, orientation, ...rest } = pick(patch, ["title", "notes", "hidden", "bibliography", "hidePageNumber", "background", "backgroundImage", "transition", "layout", "orientation"]);
   Object.assign(slide, rest);
   if (orientation !== undefined) slide.orientation = slideOrientation(orientation);
   if (transition !== undefined) slide.transition = { ...slide.transition, ...object(transition, "transition") };
+  if (background === null) delete slide.background;
+  else if (typeof background === "string") slide.background = background;
+  else if (background !== undefined) throw new Error("background must be a color or null.");
   if (backgroundImage === null) delete slide.backgroundImage;
-  else if (backgroundImage !== undefined) slide.backgroundImage = object(backgroundImage, "backgroundImage") as Slide["backgroundImage"];
+  else if (backgroundImage !== undefined) slide.backgroundImage = readBackgroundImage(backgroundImage);
   if (layout === null || layout === "") delete slide.layout;
   else if (typeof layout === "string") {
     if (!deck.layouts[layout]) throw new Error(`Unknown layout: ${layout}`);
@@ -156,7 +223,7 @@ function removeSlide(deck: Deck, ref: unknown): { id: string } {
 
 function addElement(deck: Deck, ref: unknown, input: Record<string, unknown>): { id: string } {
   const slide = resolveSlide(deck, ref);
-  const element = elementSchema.parse(elementInput(input));
+  const element = elementSchema.parse(elementInput(input, { theme: deck.theme, siblings: slide.elements }));
   slide.elements.push(element);
   return { id: element.id };
 }
@@ -167,17 +234,44 @@ function updateElement(deck: Deck, ref: unknown, elementId: unknown, patch: Reco
   const index = slide.elements.findIndex((element) => element.id === id);
   const current = slide.elements[index];
   if (!current) throw new Error(`Unknown element ID: ${id}`);
-  const next = { ...current, ...pick(patch, ["x", "y", "width", "height", "rotation", "opacity", "z", "locked", "hidden", "name", "alt", "markdown", "src", "storage", "poster", "shape", "fill", "stroke", "strokeWidth", "borderRadius", "edgeFade", "rows", "columns", "cells", "headerRow", "script", "scene", "output", "orientation", "quality", "lockAspectRatio", "parentId", "kind", "d", "svg", "markerStart", "markerEnd", "routing", "chart", "categories", "series", "legend", "valueLabels", "componentId"]) };
-  for (const key of ["from", "to", "dataLink", "placeholder", "sheet"] as const) {
-    if (patch[key] !== undefined) (next as Record<string, unknown>)[key] = patch[key];
+  if (current.type === "video") {
+    const rejected = VIDEO_REJECTED.filter((key) => key in patch);
+    if (rejected.length) throw new Error(`Video elements do not accept ${rejected.join(", ")}.`);
   }
-  for (const key of ["style", "crop", "border", "shadow", "playback"] as const) {
-    if (patch[key] !== undefined && key in current) {
-      (next as Record<string, unknown>)[key] = { ...(current as unknown as Record<string, unknown>)[key] as object, ...object(patch[key], key) };
+  const spec = ELEMENT_PATCH[current.type];
+  const nested = { placeholder: PLACEHOLDER_KEYS, ...spec.nested };
+  const allowed = new Set<string>([...COMMON_KEYS, ...spec.scalars, ...Object.keys(nested)]);
+  const unknown = Object.keys(patch).filter((key) => !allowed.has(key));
+  if (unknown.length) throw new Error(`Unknown element field: ${unknown.join(", ")}.`);
+  const next: Record<string, unknown> = { ...current };
+  for (const key of [...COMMON_KEYS, ...spec.scalars]) {
+    if (!(key in patch)) continue;
+    if (patch[key] === null && CLEARABLE.has(key)) delete next[key];
+    else next[key] = patch[key];
+  }
+  for (const [key, keys] of Object.entries(nested)) {
+    if (!(key in patch)) continue;
+    if (patch[key] === null && CLEARABLE.has(key)) {
+      delete next[key];
+      continue;
+    }
+    next[key] = assignKnown(next[key], patch[key], keys, key, key === "style");
+    if (key === "outputMedia" && next.outputMedia && typeof next.outputMedia === "object") {
+      const media = next.outputMedia as Record<string, unknown>;
+      if (media.storage === undefined) media.storage = "embedded";
     }
   }
-  slide.elements[index] = elementSchema.parse(next);
+  const parsed = withManimOrientation(current, elementSchema.parse(next), deck, slide);
+  slide.elements[index] = parsed;
   return { id };
+}
+
+function withManimOrientation(current: SlideElement, parsed: SlideElement, deck: Deck, slide: Slide): SlideElement {
+  if (parsed.type !== "manim" || current.type !== "manim") return parsed;
+  if (!parsed.lockAspectRatio || parsed.orientation === current.orientation) return parsed;
+  const aspectRatio = manimElementAspectRatio(parsed.orientation);
+  const fitted = fitAspectBoxInSlide(parsed, aspectRatio, slideSize(deck.size, slide.orientation));
+  return elementSchema.parse({ ...parsed, ...fitted, aspectRatio });
 }
 
 function removeElement(deck: Deck, ref: unknown, elementId: unknown): { id: string } {
@@ -208,73 +302,140 @@ function addAnimation(deck: Deck, ref: unknown, input: Record<string, unknown>):
   return { id: step.id };
 }
 
-function elementInput(input: Record<string, unknown>): Record<string, unknown> {
+function elementInput(input: Record<string, unknown>, defaults: ElementDefaults): Record<string, unknown> {
   const type = input.type;
   if (typeof type !== "string") throw new Error("addElement requires a type.");
+  if (type === "video") {
+    const rejected = VIDEO_REJECTED.filter((key) => key in input);
+    if (rejected.length) throw new Error(`Video elements do not accept ${rejected.join(", ")}.`);
+  }
+  const id = typeof input.id === "string" && input.id.trim() ? input.id : randomUUID();
+  const size = type === "manim" ? { width: 1280, height: 720 } : { width: 800, height: 140 };
+  const step = defaults.siblings.length % 12;
   const base = {
-    id: typeof input.id === "string" ? input.id : randomUUID(),
-    morphKey: typeof input.morphKey === "string" ? input.morphKey : randomUUID(),
-    x: numberOr(input.x, 96),
-    y: numberOr(input.y, 140),
-    width: numberOr(input.width, 800),
-    height: numberOr(input.height, 140),
+    id,
+    morphKey: typeof input.morphKey === "string" && input.morphKey.trim() ? input.morphKey : randomUUID(),
+    x: numberOr(input.x, PLACE_X + step * PLACE_STEP_X),
+    y: numberOr(input.y, PLACE_Y + step * PLACE_STEP_Y),
+    width: numberOr(input.width, size.width),
+    height: numberOr(input.height, size.height),
     rotation: numberOr(input.rotation, 0),
     opacity: numberOr(input.opacity, 1),
-    z: numberOr(input.z, 1),
+    z: numberOr(input.z, nextZ(defaults.siblings)),
     locked: input.locked === true,
     hidden: input.hidden === true,
-    name: typeof input.name === "string" ? input.name : undefined,
+    name: typeof input.name === "string" && input.name.trim() ? input.name : `${type}-${id.slice(0, 4)}`,
     alt: typeof input.alt === "string" ? input.alt : undefined,
     parentId: typeof input.parentId === "string" ? input.parentId : undefined,
-    placeholder: input.placeholder && typeof input.placeholder === "object" ? input.placeholder : undefined,
+    placeholder: input.placeholder === undefined ? undefined : assignKnown(undefined, input.placeholder, PLACEHOLDER_KEYS, "placeholder", false),
     type
   };
   if (type === "text") {
-    return { ...base, markdown: typeof input.markdown === "string" ? input.markdown : "", style: { fontFamily: FONT, fontSize: 40, fontWeight: 400, color: "#111827", textAlign: "left", verticalAlign: "top", lineHeight: 1.25, padding: 8, ...object(input.style ?? {}, "style") } };
+    return { ...base, markdown: typeof input.markdown === "string" ? input.markdown : "", style: { fontFamily: defaults.theme.fontFamily, fontSize: TEXT_FONT_SIZE, fontWeight: 400, color: defaults.theme.foreground, textAlign: "left", verticalAlign: "top", lineHeight: TEXT_LINE_HEIGHT, padding: 8, ...knownFields(input.style, TEXT_STYLE_KEYS, "style") } };
   }
   if (type === "shape") {
-    return { ...base, shape: input.shape ?? "rectangle", fill: input.fill ?? "#2563eb", stroke: input.stroke ?? "transparent", strokeWidth: numberOr(input.strokeWidth, 0), borderRadius: numberOr(input.borderRadius, 0), shadow: { enabled: false, color: "#00000040", offsetX: 0, offsetY: 12, blur: 24, ...object(input.shadow ?? {}, "shadow") } };
+    return { ...base, shape: input.shape ?? "rectangle", fill: input.fill ?? defaults.theme.accent, stroke: input.stroke ?? "transparent", strokeWidth: numberOr(input.strokeWidth, 0), borderRadius: numberOr(input.borderRadius, 0), shadow: { enabled: false, color: "#00000040", offsetX: 0, offsetY: 12, blur: 24, ...knownFields(input.shadow, SHADOW_KEYS, "shadow") } };
   }
-  if (type === "image" || type === "video") {
-    return { ...base, src: input.src, storage: input.storage ?? "linked", crop: { x: 0, y: 0, width: 1, height: 1, ...object(input.crop ?? {}, "crop") }, borderRadius: numberOr(input.borderRadius, 0), edgeFade: numberOr(input.edgeFade, 0), border: { width: 0, color: "transparent" }, lockAspectRatio: input.lockAspectRatio !== false, poster: input.poster, playback: { mode: "manual", muted: false, loop: false, controls: true, ...object(input.playback ?? {}, "playback") } };
+  if (type === "image") {
+    return { ...base, src: input.src, storage: mediaStorage(input.storage), crop: { x: 0, y: 0, width: 1, height: 1, ...knownFields(input.crop, CROP_KEYS, "crop") }, borderRadius: numberOr(input.borderRadius, 0), edgeFade: numberOr(input.edgeFade, 0), border: { width: 0, color: "transparent", ...knownFields(input.border, BORDER_KEYS, "border") }, lockAspectRatio: input.lockAspectRatio !== false, ...(typeof input.aspectRatio === "number" ? { aspectRatio: input.aspectRatio } : {}) };
+  }
+  if (type === "video") {
+    return { ...base, src: input.src, storage: mediaStorage(input.storage), ...(typeof input.poster === "string" ? { poster: input.poster } : {}), posterStorage: mediaStorage(input.posterStorage), borderRadius: numberOr(input.borderRadius, 0), lockAspectRatio: input.lockAspectRatio !== false, ...(typeof input.aspectRatio === "number" ? { aspectRatio: input.aspectRatio } : {}), playback: { mode: "manual", muted: false, loop: false, controls: true, ...knownFields(input.playback, PLAYBACK_KEYS, "playback") } };
   }
   if (type === "table") {
-    return { ...base, rows: numberOr(input.rows, 3), columns: numberOr(input.columns, 3), cells: Array.isArray(input.cells) ? input.cells : [], headerRow: input.headerRow !== false, style: object(input.style ?? {}, "style") };
+    return { ...base, rows: numberOr(input.rows, 3), columns: numberOr(input.columns, 3), cells: Array.isArray(input.cells) ? input.cells : [], headerRow: input.headerRow !== false, style: { fontFamily: defaults.theme.fontFamily, fontSize: TABLE_FONT_SIZE, fontWeight: 400, color: defaults.theme.foreground, headerFill: "#e0e7ff", cellFill: "#ffffff", borderColor: "#94a3b8", borderWidth: 2, textAlign: "left", verticalAlign: "middle", padding: 10, ...knownFields(input.style, TABLE_STYLE_KEYS, "style") } };
   }
   if (type === "manim") {
-    return { ...base, width: numberOr(input.width, 1280), height: numberOr(input.height, 720), script: input.script, scene: input.scene, output: input.output ?? "image", orientation: input.orientation ?? "horizontal", quality: input.quality ?? "medium", lockAspectRatio: input.lockAspectRatio !== false, playback: { mode: "manual", muted: false, loop: false, controls: true } };
+    const orientation = input.orientation ?? "horizontal";
+    const aspectRatio = typeof input.aspectRatio === "number"
+      ? input.aspectRatio
+      : orientation === "horizontal" || orientation === "vertical"
+        ? manimElementAspectRatio(orientation)
+        : undefined;
+    return { ...base, script: input.script, scene: input.scene, output: input.output ?? "image", orientation, quality: input.quality ?? "medium", transparent: input.transparent === true, ...(aspectRatio === undefined ? {} : { aspectRatio }), outputMedia: input.outputMedia, lockAspectRatio: input.lockAspectRatio !== false, playback: { mode: "manual", muted: false, loop: false, controls: true, ...knownFields(input.playback, PLAYBACK_KEYS, "playback") } };
   }
   if (type === "vector") {
-    return { ...base, kind: input.kind ?? "path", d: typeof input.d === "string" ? input.d : "M 8 50 L 92 50", svg: typeof input.svg === "string" ? input.svg : "", fill: input.fill ?? "transparent", stroke: input.stroke ?? "#111827", strokeWidth: numberOr(input.strokeWidth, 4), markerStart: input.markerStart ?? "none", markerEnd: input.markerEnd ?? (input.kind === "connector" ? "arrow" : "none"), routing: input.routing ?? "straight", from: input.from, to: input.to, parentId: input.parentId };
+    return { ...base, kind: input.kind ?? "path", d: typeof input.d === "string" ? input.d : "", svg: typeof input.svg === "string" ? input.svg : "", fill: input.fill ?? "transparent", stroke: input.stroke ?? defaults.theme.foreground, strokeWidth: numberOr(input.strokeWidth, 4), markerStart: input.markerStart ?? "none", markerEnd: input.markerEnd ?? (input.kind === "connector" ? "arrow" : "none"), routing: input.routing ?? "straight", bend: input.bend, from: input.from, to: input.to };
   }
-  if (type === "group") return { ...base, parentId: input.parentId };
-  if (type === "component") return { ...base, componentId: input.componentId, parentId: input.parentId };
+  if (type === "group") return base;
+  if (type === "component") return { ...base, componentId: input.componentId };
   if (type === "chart") {
-    return { ...base, chart: input.chart ?? "bar", categories: Array.isArray(input.categories) ? input.categories : ["A", "B", "C"], series: Array.isArray(input.series) ? input.series : [{ name: "Series", values: [1, 2, 3] }], legend: input.legend !== false, valueLabels: input.valueLabels === true, dataLink: input.dataLink, sheet: input.sheet, parentId: input.parentId };
+    return { ...base, chart: input.chart ?? "bar", categories: Array.isArray(input.categories) ? input.categories : ["A", "B", "C"], series: Array.isArray(input.series) ? input.series : [{ name: "Series", values: [1, 2, 3] }], legend: input.legend !== false, valueLabels: input.valueLabels === true, dataLink: input.dataLink, sheet: input.sheet };
   }
   throw new Error(`Unknown element type: ${type}`);
 }
 
 function defineCollection(deck: Deck, key: "layouts" | "components", input: Record<string, unknown>): { id: string } {
   const id = typeof input.id === "string" && input.id ? input.id : randomUUID();
-  const elements = Array.isArray(input.elements) ? input.elements.map((item) => elementSchema.parse(elementInput(object(item, "element")))) : [];
-  if (key === "layouts") deck.layouts[id] = { name: typeof input.name === "string" ? input.name : "Layout", background: typeof input.background === "string" ? input.background : undefined, elements };
-  else deck.components[id] = { name: typeof input.name === "string" ? input.name : "Component", width: numberOr(input.width, 640), height: numberOr(input.height, 360), elements };
+  const elements: SlideElement[] = [];
+  if (Array.isArray(input.elements)) {
+    for (const item of input.elements) {
+      elements.push(elementSchema.parse(elementInput(object(item, "element"), { theme: deck.theme, siblings: elements })));
+    }
+  }
+  if (key === "layouts") {
+    const layout: Deck["layouts"][string] = { name: typeof input.name === "string" ? input.name : "Layout", elements };
+    if (typeof input.background === "string") layout.background = input.background;
+    else if (input.background !== undefined && input.background !== null) throw new Error("layout background must be a color or null.");
+    if (input.backgroundImage != null) layout.backgroundImage = readBackgroundImage(input.backgroundImage);
+    deck.layouts[id] = layout;
+  } else {
+    deck.components[id] = { name: typeof input.name === "string" ? input.name : "Component", width: numberOr(input.width, 640), height: numberOr(input.height, 360), elements };
+  }
   return { id };
 }
 
-function setSlot(deck: Deck, ref: unknown, elementId: unknown, patch: Record<string, unknown>): { id: string } {
+function setSlot(deck: Deck, ref: unknown, elementId: unknown, patch: unknown): { id: string } {
   const slide = resolveSlide(deck, ref);
   const layout = slide.layout ? deck.layouts[slide.layout] : undefined;
   if (!layout) throw new Error("This slide has no layout.");
   const id = stringArg(elementId, "placeholder id");
-  if (!layout.elements.some((element) => element.id === id && element.placeholder)) throw new Error(`Unknown placeholder: ${id}`);
+  const placeholder = layout.elements.find((element) => element.id === id && element.placeholder);
+  if (!placeholder) throw new Error(`Unknown placeholder: ${id}`);
+  if (placeholder.type === "chart") throw new Error("Chart placeholders cannot be filled with setSlot.");
+  if (patch === null) {
+    delete slide.slots[id];
+    return { id };
+  }
+  const value = object(patch, "setSlot");
+  const unknown = Object.keys(value).filter((key) => key !== "markdown" && key !== "src" && key !== "storage");
+  if (unknown.length) throw new Error(`Unknown setSlot field: ${unknown.join(", ")}.`);
+  if ("storage" in value && value.storage !== null && value.storage !== "linked" && value.storage !== "embedded") {
+    throw new Error("storage must be embedded or linked.");
+  }
   const slot = { ...slide.slots[id] };
-  if (typeof patch.markdown === "string") slot.markdown = patch.markdown;
-  if (typeof patch.src === "string") slot.src = patch.src;
-  if (patch.storage === "linked" || patch.storage === "embedded") slot.storage = patch.storage;
-  slide.slots[id] = slot;
+  if ("markdown" in value) {
+    if (value.markdown === null) delete slot.markdown;
+    else if (typeof value.markdown === "string") slot.markdown = value.markdown;
+    else throw new Error("setSlot markdown must be a string or null.");
+  }
+  if ("src" in value) {
+    if (value.src === null) {
+      delete slot.src;
+      delete slot.storage;
+    } else if (typeof value.src === "string" && value.src) {
+      if (value.src !== PLACEHOLDER_SRC && value.storage !== "linked" && value.storage !== "embedded") {
+        throw new Error("setSlot storage is required unless src is \"placeholder\".");
+      }
+      slot.src = value.src;
+      if (value.storage === "linked" || value.storage === "embedded") slot.storage = value.storage;
+    } else throw new Error("setSlot src must be a non-empty string or null.");
+  } else if (value.storage === null) delete slot.storage;
+  else if (value.storage === "linked" || value.storage === "embedded") slot.storage = value.storage;
+  if (slot.markdown === undefined && slot.src === undefined && slot.storage === undefined) delete slide.slots[id];
+  else slide.slots[id] = slot;
   return { id };
+}
+
+function readBackgroundImage(value: unknown): { src: string; storage: Storage } {
+  const image = object(value, "backgroundImage");
+  const unknown = Object.keys(image).filter((key) => key !== "src" && key !== "storage");
+  if (unknown.length) throw new Error(`Unknown backgroundImage field: ${unknown.join(", ")}.`);
+  if (typeof image.src !== "string" || !image.src) throw new Error("backgroundImage.src must be a non-empty string.");
+  if (image.src !== PLACEHOLDER_SRC && image.storage !== "embedded" && image.storage !== "linked") {
+    throw new Error("backgroundImage.storage is required unless src is \"placeholder\".");
+  }
+  return { src: image.src, storage: image.storage === "linked" ? "linked" : "embedded" };
 }
 
 function viewSlide(deck: Deck, slide: Slide) {
@@ -294,7 +455,10 @@ function viewSlide(deck: Deck, slide: Slide) {
 
 function viewElement(element: SlideElement) {
   const common = { id: element.id, name: element.name ?? "", type: element.type, x: element.x, y: element.y, width: element.width, height: element.height, z: element.z, hidden: element.hidden, parentId: element.parentId ?? "" };
-  if (element.type === "text") return { ...common, markdown: element.markdown.slice(0, 800), placeholder: element.placeholder?.role ?? "" };
+  if (element.type === "text") {
+    const preview = element.markdown.length > 800 ? `${element.markdown.slice(0, 800)}…` : undefined;
+    return { ...common, markdown: element.markdown, ...(preview === undefined ? {} : { preview }), placeholder: element.placeholder?.role ?? "" };
+  }
   if (element.type === "shape") return { ...common, shape: element.shape, fill: element.fill };
   if (element.type === "image" || element.type === "video") return { ...common, src: element.src, storage: element.storage };
   if (element.type === "table") return { ...common, rows: element.rows, columns: element.columns };
@@ -328,10 +492,55 @@ function indexOf(deck: Deck, ref: unknown): number {
   throw new Error("A slide reference must be an id or a 1-based index.");
 }
 
-function validate(draft: Deck): Deck {
+function validate(draft: Deck, deckPath: string | undefined): Deck {
   const parsed = parseDeckText(JSON.stringify(draft));
   if (!parsed.ok) throw new Error(parsed.message);
+  if (deckPath) assertDeckMediaPaths(parsed.deck, deckPath);
   return parsed.deck;
+}
+
+function assertDeckMediaPaths(deck: Deck, deckPath: string): void {
+  if (deck.bibliography.file.trim()) assertReference(deckPath, deck.bibliography.file, deck.bibliography.storage);
+  for (const layout of Object.values(deck.layouts)) {
+    if (layout.backgroundImage) assertReference(deckPath, layout.backgroundImage.src, layout.backgroundImage.storage);
+    for (const element of layout.elements) assertElementPaths(deckPath, element);
+  }
+  for (const component of Object.values(deck.components)) {
+    for (const element of component.elements) assertElementPaths(deckPath, element);
+  }
+  for (const slide of deck.slides) {
+    if (slide.backgroundImage) assertReference(deckPath, slide.backgroundImage.src, slide.backgroundImage.storage);
+    const layout = slide.layout ? deck.layouts[slide.layout] : undefined;
+    for (const [slotId, slot] of Object.entries(slide.slots)) {
+      if (!slot.src) continue;
+      const host = layout?.elements.find((element) => element.id === slotId);
+      const storage = slot.storage ?? (host && (host.type === "image" || host.type === "video") ? host.storage : undefined);
+      if (storage) assertReference(deckPath, slot.src, storage);
+      else assertLinkedRelative(slot.src);
+    }
+    for (const element of slide.elements) assertElementPaths(deckPath, element);
+  }
+}
+
+function assertElementPaths(deckPath: string, element: SlideElement): void {
+  if (element.type === "image" || element.type === "video") {
+    assertReference(deckPath, element.src, element.storage);
+    if (element.type === "video" && element.poster) assertReference(deckPath, element.poster, element.posterStorage);
+  }
+  if (element.type === "manim" && element.outputMedia) assertReference(deckPath, element.outputMedia.src, element.outputMedia.storage);
+  if (element.type === "chart" && element.sheet?.source) assertReference(deckPath, element.sheet.source.src, element.sheet.source.storage);
+}
+
+function assertReference(deckPath: string, reference: string, storage: Storage): void {
+  if (storage === "embedded") resolveAssetPath(deckPath, reference);
+  else assertLinkedRelative(reference);
+}
+
+function assertLinkedRelative(reference: string): void {
+  const normalized = normalizeAssetReference(reference);
+  if (!normalized || normalized.startsWith("/") || /^[a-z]:\//i.test(normalized) || normalized.includes("\0")) {
+    throw new Error("Linked media path must be relative");
+  }
 }
 
 function cloneDeck(deck: Deck): Deck {
@@ -346,6 +555,23 @@ function object(value: unknown, label: string): Record<string, unknown> {
     result[key] = item;
   }
   return result;
+}
+
+function assignKnown(current: unknown, patch: unknown, keys: readonly string[], label: string, stripUnknown: boolean): Record<string, unknown> {
+  const incoming = object(patch, label);
+  if (!stripUnknown) {
+    const unknown = Object.keys(incoming).filter((key) => !keys.includes(key));
+    if (unknown.length) throw new Error(`Unknown ${label} field: ${unknown.join(", ")}.`);
+  }
+  const next: Record<string, unknown> = {};
+  if (current && typeof current === "object" && !Array.isArray(current)) Object.assign(next, current);
+  for (const key of keys) if (incoming[key] !== undefined) next[key] = incoming[key];
+  return next;
+}
+
+function knownFields(value: unknown, keys: readonly string[], label: string): Record<string, unknown> {
+  if (value === undefined) return {};
+  return assignKnown(undefined, value, keys, label, true);
 }
 
 function pick(source: Record<string, unknown>, keys: string[]): Record<string, unknown> {
@@ -366,4 +592,16 @@ function positiveInteger(value: unknown, label: string): number {
 
 function numberOr(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function nextZ(siblings: readonly { z: number }[]): number {
+  let max = -1;
+  for (const sibling of siblings) if (sibling.z > max) max = sibling.z;
+  return max + 1;
+}
+
+function mediaStorage(value: unknown): Storage {
+  if (value === undefined) return "embedded";
+  if (value === "embedded" || value === "linked") return value;
+  throw new Error("storage must be embedded or linked.");
 }

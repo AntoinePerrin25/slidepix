@@ -6,8 +6,8 @@ import { loadDeck, selectSlides } from "./tools";
 
 const selectorSchema = {
   deckPath: z.string().min(1).describe("Absolute path to a .slidepix.json deck"),
-  slideIds: z.array(z.string()).optional().describe("Slide IDs to select"),
-  indices: z.array(z.number().int().positive()).optional().describe("1-based slide indices to select")
+  slideIds: z.array(z.string()).optional().describe("Slide IDs. Results stay in deck order. An empty array selects nothing. Do not combine with indices."),
+  indices: z.array(z.number().int().positive()).optional().describe("1-based slide indices. Results stay in deck order. An empty array selects nothing. Do not combine with slideIds.")
 };
 
 function buildServer(): McpServer {
@@ -29,7 +29,7 @@ function buildServer(): McpServer {
   });
 
   server.registerTool("inspect_slides", {
-    description: "Inspect structured slide and element metadata without modifying the deck.",
+    description: "Inspect structured slide and element metadata without modifying the deck. Results are in deck order. Hidden slides are included when slideIds and indices are omitted. An empty slideIds or indices array selects nothing. Passing both slideIds and indices is an error.",
     inputSchema: z.object(selectorSchema)
   }, async ({ deckPath, slideIds, indices }) => {
     const deck = await loadDeck(deckPath);
@@ -56,7 +56,7 @@ function buildServer(): McpServer {
     inputSchema: z.object({
       deckPath: selectorSchema.deckPath,
       code: z.string().min(1).describe("JavaScript that uses slidepix and returns JSON."),
-      create: z.boolean().optional().describe("Create the file when it does not exist.")
+      create: z.boolean().optional().describe("When the file is missing, start from a new deck that already has a title slide. The file is written only if the script changes that deck.")
     })
   }, async ({ deckPath, code, create }) => textResult(await executeDeck(deckPath, code, create)));
 

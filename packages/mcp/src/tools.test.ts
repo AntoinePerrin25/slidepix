@@ -15,4 +15,32 @@ describe("MCP slide selection", () => {
     expect(() => selectSlides(deck, ["missing"])).toThrow(/Unknown/);
     expect(() => selectSlides(deck, undefined, [8])).toThrow(/out of range/);
   });
+
+  it("includes hidden slides when no filter is given", () => {
+    const deck = createDeck();
+    deck.slides[0]!.hidden = true;
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    expect(selectSlides(deck).map((slide) => slide.id)).toEqual(deck.slides.map((slide) => slide.id));
+  });
+
+  it("selects nothing from an empty filter", () => {
+    const deck = createDeck();
+    expect(selectSlides(deck, [])).toEqual([]);
+    expect(selectSlides(deck, undefined, [])).toEqual([]);
+  });
+
+  it("rejects slideIds and indices together", () => {
+    const deck = createDeck();
+    expect(() => selectSlides(deck, [deck.slides[0]!.id], [1])).toThrow(/not both/);
+    expect(() => selectSlides(deck, [], [])).toThrow(/not both/);
+  });
+
+  it("returns index selections in deck order", () => {
+    const deck = createDeck();
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    expect(selectSlides(deck, undefined, [2, 1]).map((slide) => slide.id)).toEqual([
+      deck.slides[0]!.id,
+      deck.slides[1]!.id
+    ]);
+  });
 });
