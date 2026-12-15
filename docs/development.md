@@ -42,10 +42,11 @@ binary; `pnpm build` and `pnpm package` still succeed there and the editor
 reports that live collaboration is unavailable. An explicit unsupported
 `--target` still fails.
 
-Extension and MCP Vitest configurations alias `@slidepix/core` directly to its
-source. Tests therefore work in a fresh checkout before `packages/core/dist`
-exists; do not remove those aliases or make `pnpm test` depend on stale build
-output.
+Extension and MCP Vitest configurations alias `@slidepix/core` and its
+`assets` and `manim` subpaths directly to source. `tsconfig.base.json` maps
+the same names, so typecheck and tests work in a fresh checkout before
+`packages/core/dist` exists. Do not remove those aliases or make `pnpm test`
+depend on stale build output.
 
 No browser is downloaded by `pnpm install` or embedded in the VSIX. PDF and PNG
 export run inside the editor webview. `scripts/render-smoke.mjs` needs Google

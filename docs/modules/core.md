@@ -193,8 +193,9 @@ response; a host must never apply a replacement against another revision.
 
 ### `src/index.ts`
 
-The package's stable root export surface. Asset helpers deliberately use the
-`@slidepix/core/assets` subpath. Add exports intentionally; consumers should not
+The package's stable root export surface. Asset helpers use the
+`@slidepix/core/assets` subpath. Manim render settings use
+`@slidepix/core/manim`. Add exports intentionally; consumers should not
 reach into `src`.
 
 ## Tests
