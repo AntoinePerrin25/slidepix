@@ -17,7 +17,7 @@ import {
 import type { AnimationStep, Slide, SlideElement } from "@slidepix/core";
 import { NumberField } from "./fields";
 
-export function AnimationBoard({ slide, selectedId, selectElement, mutate }: { slide: Slide; selectedId?: string; selectElement(id?: string): void; mutate(fn: (slide: Slide) => void): void }) {
+export function AnimationBoard({ slide, selectedId, selectElement, mutate, preview, commit }: { slide: Slide; selectedId?: string; selectElement(id?: string): void; mutate(fn: (slide: Slide) => void): void; preview(fn: (slide: Slide) => void): void; commit(): void }) {
   const dragging = useRef<AnimationAddress | null>(null);
   const [hover, setHover] = useState<AnimationDrop | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -27,11 +27,13 @@ export function AnimationBoard({ slide, selectedId, selectElement, mutate }: { s
   const edit = (change: (blocks: AnimationBlock[]) => AnimationBlock[]) => {
     mutate((target) => writeAnimationBlocks(target, change(readAnimationBlocks(target))));
   };
-  const patchStep = (stepId: string, patch: Partial<AnimationStep>) => {
-    mutate((target) => {
+  const patchStep = (stepId: string, patch: Partial<AnimationStep>, live = false) => {
+    const apply = (target: Slide) => {
       const step = target.timeline.find((item) => item.id === stepId);
       if (step) Object.assign(step, patch);
-    });
+    };
+    if (live) preview(apply);
+    else mutate(apply);
   };
   const startDrag = (event: ReactDragEvent, address: AnimationAddress, group: boolean) => {
     dragging.current = address;
@@ -75,14 +77,14 @@ export function AnimationBoard({ slide, selectedId, selectElement, mutate }: { s
     <div className="animation-list">
       {blocks.map((block, index) => <div key={block.kind === "step" ? block.step.id : block.group.id}>
         <DropZone active={sameDrop(hover, { kind: "block", index })} onOver={() => setHover({ kind: "block", index })} onDrop={(event) => dropAt(event, { kind: "block", index })} />
-        {block.kind === "step" ? <StepCard step={block.step} flowLabel={flow(block.step.trigger)} element={slide.elements.find((item) => item.id === block.step.targetElementId)} showStart earlier={canMoveAnimation(blocks, { block: index }, -1)} later={canMoveAnimation(blocks, { block: index }, 1)} selectElement={selectElement} onEarlier={() => edit((current) => moveAnimation(current, { block: index }, -1))} onLater={() => edit((current) => moveAnimation(current, { block: index }, 1))} onDragStart={(event) => startDrag(event, { block: index }, false)} onDragEnd={endDrag} onDragOver={() => setHover({ kind: "block", index })} onItemDrop={(event) => dropAt(event, { kind: "block", index })} patch={(patch) => patchStep(block.step.id, patch)} remove={() => edit((current) => removeAnimationStep(current, block.step.id))} /> : <GroupCard block={block} index={index} flowLabel={groupFlow(block)} elements={slide.elements} selected={selected} blocks={blocks} selectElement={selectElement} edit={edit} patchStep={patchStep} startDrag={startDrag} endDrag={endDrag} hover={hover} setHover={setHover} dropAt={dropAt} acceptMembers={!draggingGroup} />}
+        {block.kind === "step" ? <StepCard step={block.step} flowLabel={flow(block.step.trigger)} element={slide.elements.find((item) => item.id === block.step.targetElementId)} showStart earlier={canMoveAnimation(blocks, { block: index }, -1)} later={canMoveAnimation(blocks, { block: index }, 1)} selectElement={selectElement} onEarlier={() => edit((current) => moveAnimation(current, { block: index }, -1))} onLater={() => edit((current) => moveAnimation(current, { block: index }, 1))} onDragStart={(event) => startDrag(event, { block: index }, false)} onDragEnd={endDrag} onDragOver={() => setHover({ kind: "block", index })} onItemDrop={(event) => dropAt(event, { kind: "block", index })} patch={(patch, live) => patchStep(block.step.id, patch, live)} commit={commit} remove={() => edit((current) => removeAnimationStep(current, block.step.id))} /> : <GroupCard block={block} index={index} flowLabel={groupFlow(block)} elements={slide.elements} selected={selected} blocks={blocks} selectElement={selectElement} edit={edit} patchStep={patchStep} commit={commit} startDrag={startDrag} endDrag={endDrag} hover={hover} setHover={setHover} dropAt={dropAt} acceptMembers={!draggingGroup} />}
       </div>)}
       <DropZone active={sameDrop(hover, { kind: "block", index: blocks.length })} onOver={() => setHover({ kind: "block", index: blocks.length })} onDrop={(event) => dropAt(event, { kind: "block", index: blocks.length })} />
     </div>
   </div>;
 }
 
-function GroupCard({ block, index, flowLabel, elements, selected, blocks, selectElement, edit, patchStep, startDrag, endDrag, hover, setHover, dropAt, acceptMembers }: {
+function GroupCard({ block, index, flowLabel, elements, selected, blocks, selectElement, edit, patchStep, commit, startDrag, endDrag, hover, setHover, dropAt, acceptMembers }: {
   block: Extract<AnimationBlock, { kind: "group" }>;
   index: number;
   flowLabel: string;
@@ -91,7 +93,8 @@ function GroupCard({ block, index, flowLabel, elements, selected, blocks, select
   blocks: AnimationBlock[];
   selectElement(id?: string): void;
   edit(change: (blocks: AnimationBlock[]) => AnimationBlock[]): void;
-  patchStep(stepId: string, patch: Partial<AnimationStep>): void;
+  patchStep(stepId: string, patch: Partial<AnimationStep>, live?: boolean): void;
+  commit(): void;
   startDrag(event: ReactDragEvent, address: AnimationAddress, group: boolean): void;
   endDrag(): void;
   hover: AnimationDrop | null;
@@ -112,7 +115,7 @@ function GroupCard({ block, index, flowLabel, elements, selected, blocks, select
     <div className="animation-group-members">
       {block.members.map((member, memberIndex) => <div key={member.id}>
         {acceptMembers && <DropZone active={sameDrop(hover, { kind: "member", block: index, index: memberIndex })} onOver={() => setHover({ kind: "member", block: index, index: memberIndex })} onDrop={(event) => dropAt(event, { kind: "member", block: index, index: memberIndex })} />}
-        <StepCard step={member} flowLabel={block.group.mode === "together" ? "All at once" : "One after another"} element={elements.find((item) => item.id === member.targetElementId)} showStart={false} earlier={canMoveAnimation(blocks, { block: index, member: memberIndex }, -1)} later={canMoveAnimation(blocks, { block: index, member: memberIndex }, 1)} selectElement={selectElement} onEarlier={() => edit((current) => moveAnimation(current, { block: index, member: memberIndex }, -1))} onLater={() => edit((current) => moveAnimation(current, { block: index, member: memberIndex }, 1))} onDragStart={(event) => startDrag(event, { block: index, member: memberIndex }, false)} onDragEnd={endDrag} onDragOver={() => { if (acceptMembers) setHover({ kind: "member", block: index, index: memberIndex }); }} onItemDrop={(event) => { if (acceptMembers) dropAt(event, { kind: "member", block: index, index: memberIndex }); }} patch={(patch) => patchStep(member.id, patch)} remove={() => edit((current) => removeAnimationStep(current, member.id))} />
+        <StepCard step={member} flowLabel={block.group.mode === "together" ? "All at once" : "One after another"} element={elements.find((item) => item.id === member.targetElementId)} showStart={false} earlier={canMoveAnimation(blocks, { block: index, member: memberIndex }, -1)} later={canMoveAnimation(blocks, { block: index, member: memberIndex }, 1)} selectElement={selectElement} onEarlier={() => edit((current) => moveAnimation(current, { block: index, member: memberIndex }, -1))} onLater={() => edit((current) => moveAnimation(current, { block: index, member: memberIndex }, 1))} onDragStart={(event) => startDrag(event, { block: index, member: memberIndex }, false)} onDragEnd={endDrag} onDragOver={() => { if (acceptMembers) setHover({ kind: "member", block: index, index: memberIndex }); }} onItemDrop={(event) => { if (acceptMembers) dropAt(event, { kind: "member", block: index, index: memberIndex }); }} patch={(patch, live) => patchStep(member.id, patch, live)} commit={commit} remove={() => edit((current) => removeAnimationStep(current, member.id))} />
       </div>)}
       {acceptMembers && <DropZone active={sameDrop(hover, { kind: "member", block: index, index: block.members.length })} onOver={() => setHover({ kind: "member", block: index, index: block.members.length })} onDrop={(event) => dropAt(event, { kind: "member", block: index, index: block.members.length })} />}
       {block.members.length === 0 && <p className="panel-help">Drop an element here, or add the selection.</p>}
@@ -121,7 +124,7 @@ function GroupCard({ block, index, flowLabel, elements, selected, blocks, select
   </section>;
 }
 
-function StepCard({ step, flowLabel, element, showStart, earlier, later, selectElement, onEarlier, onLater, onDragStart, onDragEnd, onDragOver, onItemDrop, patch, remove }: {
+function StepCard({ step, flowLabel, element, showStart, earlier, later, selectElement, onEarlier, onLater, onDragStart, onDragEnd, onDragOver, onItemDrop, patch, commit, remove }: {
   step: AnimationStep;
   flowLabel: string;
   element?: SlideElement;
@@ -135,7 +138,8 @@ function StepCard({ step, flowLabel, element, showStart, earlier, later, selectE
   onDragEnd(): void;
   onDragOver(): void;
   onItemDrop(event: ReactDragEvent): void;
-  patch(patch: Partial<AnimationStep>): void;
+  patch(patch: Partial<AnimationStep>, live?: boolean): void;
+  commit(): void;
   remove(): void;
 }) {
   return <div className="animation-row" onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); onDragOver(); }} onDrop={onItemDrop}>
@@ -149,7 +153,7 @@ function StepCard({ step, flowLabel, element, showStart, earlier, later, selectE
     <label>Effect<select value={step.effect} onChange={(event) => patch({ effect: event.target.value as AnimationStep["effect"] })}><option>appear</option><option>fade</option><option>fly</option></select></label>
     {showStart && <label>Start<select value={step.trigger} onChange={(event) => patch({ trigger: event.target.value as AnimationStep["trigger"] })}><option value="onClick">On click</option><option value="withPrevious">With previous</option><option value="afterPrevious">After previous</option></select></label>}
     {step.effect === "fly" && <label>Direction<select value={step.direction ?? "left"} onChange={(event) => patch({ direction: event.target.value as NonNullable<AnimationStep["direction"]> })}><option>left</option><option>right</option><option>up</option><option>down</option></select></label>}
-    <div className="field-grid"><NumberField label="Delay ms" value={step.delayMs} min={0} max={60000} onChange={(delayMs) => patch({ delayMs })} /><NumberField label="Duration ms" value={step.durationMs} min={0} max={60000} onChange={(durationMs) => patch({ durationMs })} /></div>
+    <div className="field-grid"><NumberField label="Delay ms" value={step.delayMs} min={0} max={60000} onChange={(delayMs) => patch({ delayMs }, true)} onCommit={commit} /><NumberField label="Duration ms" value={step.durationMs} min={0} max={60000} onChange={(durationMs) => patch({ durationMs }, true)} onCommit={commit} /></div>
     <button type="button" className="danger-quiet" onClick={remove}>Remove animation</button>
   </div>;
 }

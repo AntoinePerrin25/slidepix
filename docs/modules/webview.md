@@ -44,18 +44,28 @@ webview. The webview has no direct filesystem or Node access.
 - Only one replacement may be in flight. Later mutations remain optimistic and
   coalesce behind it. Continuous text, numeric, color, notes, and keyboard
   nudging preview locally, debounce for 600 ms, and flush on blur or Done.
+  A rejected edit keeps the open deck, reports a dismissible error, and stays
+  dirty so a later commit can retry. It does not open the invalid-deck screen
+  or stop the flush queue. A failure for an edit that is no longer pending is
+  ignored.
 - A new host revision rebases pending local work through core `mergeDecks`.
   Clean merges retry automatically; structured conflicts stop persistence and
-  require an explicit base/ours/theirs choice. Save/undo/redo wait for the
-  pending edit queue to settle.
+  require an explicit base/ours/theirs choice. Undo and redo are ignored while
+  that dialog is open, and a queued undo is dropped when the conflict is
+  resolved or the latest deck is kept. Save, undo, redo, Present, Presenter,
+  Share, Embed, and exports wait for the pending edit queue to settle, so a
+  keystroke still inside the 600 ms debounce is included.
 - `postMessage(message)` adds `PROTOCOL_VERSION`; `onHostMessage(handler)`
   filters mismatched host messages.
 
 Clipboard/browser file import sends base64 plus metadata to the host. Explorer
 drop and file selection send a file URI to the host, which returns a safe
 workspace-relative linked reference or embeds an outside-workspace file. The
-webview never resolves or reads a local filesystem path itself. `SlideView`
-always calls its resolver with both `src` and `storage`, including thumbnails.
+inserted media uses the slide, layout, or component that is open when the host
+returns the file. A placeholder response fills only the placeholder that
+requested it. The webview never resolves or reads a local filesystem path
+itself. `SlideView` always calls its resolver with both `src` and `storage`,
+including thumbnails.
 
 ## Interaction invariants
 
@@ -75,11 +85,14 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   main-canvas element.
 - A locked item cannot be manipulated from the canvas.
 - Deleting an element also removes timeline steps that target it.
-- Selecting another slide clears element selection.
+- Selecting another slide clears element selection and leaves layout or
+  component editing. Deleting the displayed slide selects the next slide, or
+  the previous one when it was last. Duplicating a slide selects the copy.
 - Hovering the gap between slides shows **+**, which inserts a blank slide at
   that index and selects it. The bottom **Add slide** still appends. Clicking
   a transition gap opens a visual editor for the destination slide's incoming
-  transition and duration. **Apply to all slides** copies that type and
+  transition and duration. Duration changes preview while the control moves
+  and commit once on release. **Apply to all slides** copies that type and
   duration onto every slide.
 - Selecting an image exposes canvas handles for radius and four-sided edge
   fade. The fade uses the same geometry-derived rounded SVG mask in editor and
@@ -96,7 +109,9 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   the element name only when copying to a different slide in the same deck.
 - Double-clicking a text element, pressing `Enter`/`F2`, or inserting a new
   text box opens an in-place Markdown textarea at the element's logical
-  geometry. Double-clicking a layout text placeholder focuses its text in
+  geometry. Those keys are ignored on a button, a slider, or anywhere inside
+  the inspector or ribbon. If opening the editor is blocked, a pending Bold,
+  Italic, or list action is discarded instead of waiting for a later text box. Double-clicking a layout text placeholder focuses its text in
   the inspector. Double-clicking an image placeholder opens the image picker. A small **editing...** badge marks inline Markdown editing versus
   the rendered slide. Moveable forwards its intercepted double-click before
   pausing while editing is active. `Escape` and `Ctrl/Cmd+Enter` finish; the
@@ -105,6 +120,7 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   advanced editor, and table cells; Shift+Tab removes one. Rendered text keeps
   those stops. Text properties include **Vertical spacing**, which sets
   `lineHeight`.
+- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. **Changes**, beside Undo and Redo, asks the host for the committed file and shows the line diff against the open document.
 - The stable second toolbar row is contextual. Text and table selections expose
   compact typography plus icon-button horizontal/vertical alignment. During
   inline text editing, Bold, Italic, and list actions transform the active
@@ -149,7 +165,12 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   64 cells. **Component**
   saves the selection as a reusable object or inserts one. Slide properties
   can save the current slide as a layout and later slides can use it.
-  Editing a layout or a component replaces the canvas until **Done**.
+  Editing a layout or a component replaces the canvas until **Done**. Choosing
+  a slide thumbnail leaves that mode. Speaker notes and the Animations tab do
+  not edit the slide underneath. **Quality** applies to Manim elements in the
+  open layout or component, and stays disabled when that definition has none.
+  **Duplicate on following slides** stays disabled there, because it only
+  copies an element from one slide onto later slides.
   The Insert ribbon adds a 3×3 table. Properties provides direct cell editing,
   add/remove row and column actions, a header toggle, typography, and
   transparent header/cell/border colors. Limits match the core schema.
@@ -157,8 +178,8 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   optional silhouette-aware shadow with color, offsets, and blur. Image borders
   use the same transparent toggle. **Batch edit** is off until toggled and
   resets when another element is selected. While on, color, size, and pose
-  edits — including canvas drag, resize, and rotate — copy onto shapes with
-  the same element name on the other slides. A blank name does not sync, and
+  edits — including canvas drag, resize, grouped resize, rotate, and keyboard
+  nudges — copy onto shapes with the same element name on the other slides. A blank name does not sync, and
   renaming does not rename the matches.
 - Toolbar Undo/Redo and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, or Ctrl+Y flush previews,
   then enter one request-ID-based queue. The host keeps a snapshot stack of
@@ -176,6 +197,7 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   follow timeline order from top to bottom. A group appears all at once or one
   after another, and starts on click, together with the previous item, or
   chained after it. Drag a grip to reorder or move an element between groups.
+  Delay and duration preview while the field changes and commit once on release.
   Arrows move an element or a whole group. The left arrow on a group's first
   element lifts it out in front of the group; the next press puts it at the end
   of the previous group. The right arrow does the opposite. Ungroup releases
@@ -190,9 +212,12 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   separate the control from its label.
 - Numeric Properties fields use large decrement/increment targets, select their
   value on focus, support focused-wheel adjustment, and use Shift for ×10 or
-  Alt for ×0.1 nudges. Dragging on the number itself changes it: right or up
-  increases the value, and left or down decreases it. Holding Shift makes that
-  drag five times finer. A click still selects the number for typing. Range
+  Alt for ×0.1 nudges. The wheel changes a number only while that field is
+  focused. Clearing the field leaves it empty until it is left, and does not
+  write 0 in the meantime. Dragging on the number itself changes it: right or
+  up increases the value, and left or down decreases it. Holding Shift makes
+  that drag five times finer. Alt does not change the drag. A click still
+  selects the number for typing. Range
   properties keep a visible slider with the same drag directions, and Shift
   makes that drag five times finer too. The repeat popover uses the same stepper.
 - All persistent changes go through `mutate` or the `preview`/`commit` queue;
@@ -215,7 +240,10 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   unlocked items by centers or equal gaps. Dragging one selected item moves
   the whole unlocked selection. Resizing several items scales each one, and
   its group members, from its own box. Geometry fields apply the same delta
-  or scale to every selected item.
+  or scale to every selected item. Opacity uses the same delta across the
+  selection. A group stays axis-aligned, so Rotate is disabled for a group.
+  Resizing several items keeps each item's locked aspect ratio the same way a
+  single resize does.
 - A selected arrow shows draggable ends that snap to another element's side
   or center, and an orange bend handle. A path shows a handle on each point
   and curve control. Connector boxes are not resized from their bounds.
@@ -229,6 +257,7 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   The violet frame appears while that chrome is selected, and for five
   seconds after the pointer leaves it. Dragging or resizing one updates
   the deck-wide box, so every slide uses the new place.
+  Header and footer text, color, and number fields commit when the field is left.
   Header, Footer, and Pagination start collapsed; the heading arrow opens them.
   **Hide pagination on this slide** suppresses the number and the bar.
   Slide properties include **Format**: Landscape or Portrait. Portrait swaps
@@ -253,7 +282,9 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   the deck `.assets` folder.
 - Blocking browser alerts are not used. Success toasts auto-dismiss after 2.5
   seconds, errors remain dismissible, and host-owned exports update a progress
-  toast through the versioned protocol.
+  toast through the versioned protocol. PowerPoint, Web, and Project replace
+  that toast when the host replies. PDF and PNG do not announce success from
+  the webview; the host confirms those saves itself.
 - App-wide canvas paste handling ignores inputs, textareas, selects, and
   content-editable targets, so pasting inside the Markdown editor or inspector
   edits that field instead of creating a new slide element.

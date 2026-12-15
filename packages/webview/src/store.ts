@@ -11,6 +11,7 @@ import {
   type WebviewToHostMessage
 } from "@slidepix/core";
 import { canEditDocument } from "./presence";
+import { slideAfterRemoval } from "./rail";
 import { postMessage } from "./vscode";
 
 type PendingEdit = {
@@ -28,7 +29,10 @@ type MergeState = {
   conflicts: DeckMergeConflict[];
 };
 
-type DeferredCommand = Extract<WebviewToHostMessage, { type: "command" }>;
+type DeferredCommand =
+  | Extract<WebviewToHostMessage, { type: "command" }>
+  | Extract<WebviewToHostMessage, { type: "embedMedia" }>
+  | Extract<WebviewToHostMessage, { type: "versionDiff" }>;
 type HistoryCommand = "undo" | "redo";
 
 export type DeckStore = {
@@ -67,7 +71,8 @@ export type DeckStore = {
   scheduleCommit(): void;
   commit(): void;
   mutate(mutator: (draft: Deck) => void): void;
-  runCommand(command: DeferredCommand["command"], slideIds?: string[]): void;
+  runCommand(command: Extract<DeferredCommand, { type: "command" }>["command"], slideIds?: string[], requestId?: string): void;
+  postDeferred(message: DeferredCommand): void;
   resolveMergeConflict(id: string, resolution: DeckMergeResolution): void;
   useLatestDeck(): void;
 };
@@ -188,14 +193,21 @@ export const useDeckStore = create<DeckStore>((set, get) => {
     handleEditResult: (message) => {
       const state = get();
       if (state.pending && state.pending.requestId !== message.requestId) return;
+      const matchesPending = state.pending?.requestId === message.requestId;
+      const delivered = (message.accepted || message.reason === "stale") && message.deck;
+      if (!matchesPending && !delivered) return;
       if (message.canUndo !== undefined || message.canRedo !== undefined || message.edits) {
         set({ canUndo: message.canUndo ?? false, canRedo: message.canRedo ?? false, edits: message.edits ?? get().edits });
       }
-      if ((message.accepted || message.reason === "stale") && message.deck) {
+      if (delivered && message.deck) {
         acceptHostDeck(message.deck, message.revision);
         return;
       }
-      set({ pending: undefined, error: message.message ?? "SlidePix could not apply the document edit." });
+      set({
+        pending: undefined,
+        dirty: Boolean(get().deck),
+        historyError: message.message ?? "SlidePix could not apply the document edit."
+      });
     },
     handleHistoryResult: (message) => {
       const state = get();
@@ -214,7 +226,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
       acceptHostDeck(message.deck, message.revision);
     },
     clearHistoryError: () => set({ historyError: undefined }),
-    selectSlide: (id) => set({ selectedSlideId: id, selectedElementId: undefined, selectedElementIds: [] }),
+    selectSlide: (id) => set({ selectedSlideId: id, selectedElementId: undefined, selectedElementIds: [], designTarget: undefined }),
     selectElement: (id, additive = false) => set((state) => {
       if (!id) return { selectedElementId: undefined, selectedElementIds: [] };
       if (!additive) return { selectedElementId: id, selectedElementIds: [id] };
@@ -253,9 +265,19 @@ export const useDeckStore = create<DeckStore>((set, get) => {
       set({ deck: next, dirty: true });
       flush();
     },
-    runCommand: (command, slideIds) => {
-      if (command === "undo" || command === "redo") set((state) => ({ historyQueue: [...state.historyQueue, command] }));
-      else set((state) => ({ deferredCommands: [...state.deferredCommands, { version: 2, type: "command", command, slideIds }] }));
+    runCommand: (command, slideIds, requestId) => {
+      if (command === "undo" || command === "redo") {
+        if (get().mergeState) return;
+        set((state) => ({ historyQueue: [...state.historyQueue, command] }));
+      } else {
+        set((state) => ({ deferredCommands: [...state.deferredCommands, { version: 2, type: "command", command, slideIds, requestId }] }));
+      }
+      if (commitTimer) clearTimeout(commitTimer);
+      commitTimer = undefined;
+      if (get().dirty) flush(); else drainCommands(get());
+    },
+    postDeferred: (message) => {
+      set((state) => ({ deferredCommands: [...state.deferredCommands, message] }));
       if (commitTimer) clearTimeout(commitTimer);
       commitTimer = undefined;
       if (get().dirty) flush(); else drainCommands(get());
@@ -266,7 +288,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
       const resolutions = { ...mergeState.resolutions, [id]: resolution };
       const result = mergeDecks(mergeState.base, mergeState.ours, mergeState.theirs, resolutions);
       if (result.ok) {
-        set({ deck: result.deck, confirmedDeck: structuredClone(mergeState.theirs), revision: mergeState.theirsRevision, mergeState: undefined, dirty: true });
+        set({ deck: result.deck, confirmedDeck: structuredClone(mergeState.theirs), revision: mergeState.theirsRevision, mergeState: undefined, dirty: true, historyQueue: [] });
         flush();
       } else {
         set({ mergeState: { ...mergeState, resolutions, conflicts: result.conflicts } });
@@ -281,7 +303,8 @@ export const useDeckStore = create<DeckStore>((set, get) => {
         revision: mergeState.theirsRevision,
         mergeState: undefined,
         pending: undefined,
-        dirty: false
+        dirty: false,
+        historyQueue: []
       }));
       drainCommands(get());
     }
@@ -289,7 +312,10 @@ export const useDeckStore = create<DeckStore>((set, get) => {
 });
 
 function selectionState(state: DeckStore, deck: Deck, patch: Partial<DeckStore>): Partial<DeckStore> {
-  const selectedSlideId = deck.slides.some((slide) => slide.id === state.selectedSlideId) ? state.selectedSlideId : deck.slides[0]?.id;
+  const previousIds = state.deck?.slides.map((slide) => slide.id) ?? [];
+  const selectedSlideId = deck.slides.some((slide) => slide.id === state.selectedSlideId)
+    ? state.selectedSlideId
+    : slideAfterRemoval(previousIds, state.selectedSlideId ?? "") ?? deck.slides[0]?.id;
   const slide = deck.slides.find((item) => item.id === selectedSlideId);
   const design = state.designTarget;
   const designElements = design?.kind === "layout"

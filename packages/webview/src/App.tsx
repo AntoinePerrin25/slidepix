@@ -64,11 +64,12 @@ import { applyRepeat, planRepeat, type RepeatGrid } from "./repeat";
 import { applySlideTemplate } from "./templates";
 import { coveredBySelectedGroup, keepsCurrentSelection } from "./selection";
 import { peerBoxes, resizeEdges, snapMove, snapResize, snapThreshold, type SnapGuide } from "./snap";
-import { railDropIndex } from "./rail";
+import { railDropIndex, slideAfterRemoval } from "./rail";
 import { syncNamedShapes } from "./shape-batch";
 import { useDeckStore } from "./store";
 import { insertTextTab, toggleInlineMarkdown, toggleMarkdownList, type TextSelection } from "./text-format";
 import { clearManimProgress, notifyToast, onManimProgress, onManimProgressClear, onToast, publishManimProgress, updateToasts, type ToastMessage } from "./toasts";
+import { VersionDiffPanel } from "./version-diff";
 import { onHostMessage, postMessage } from "./vscode";
 import { assetCacheKey, collaborationView, ghostPoses, localPreview, noteAssets, peerMarks, setCollaboration, subscribeCollaboration, textLockHolder } from "./presence";
 import { jsPDF } from "jspdf";
@@ -120,7 +121,6 @@ export default function App() {
   const dragOrigins = useRef<{ id: string; x: number; y: number; from?: { x: number; y: number; bound: boolean }; to?: { x: number; y: number; bound: boolean }; bend?: { x: number; y: number } }[]>([]);
   const groupResize = useRef<{ origin: { x: number; y: number; width: number; height: number }; members: { id: string; x: number; y: number; width: number; height: number; from?: { x: number; y: number }; to?: { x: number; y: number }; bend?: { x: number; y: number } }[] } | undefined>(undefined);
   const multiResize = useRef<{ id: string; origin: { x: number; y: number; width: number; height: number }; members: { id: string; x: number; y: number; width: number; height: number; from?: { x: number; y: number }; to?: { x: number; y: number }; bend?: { x: number; y: number } }[] }[]>([]);
-  const pendingSlot = useRef<string | undefined>(undefined);
   const snapPeers = useRef<ReturnType<typeof peerBoxes>>([]);
   const snapHold = useRef<SnapGuide[]>([]);
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
@@ -136,7 +136,7 @@ export default function App() {
   }, [store.historyError]);
 
   const deck = store.deck;
-  const citations = useMemo(() => deck ? citedEntries(deck.slides, parseBibliography(bibliographySource)) : [], [deck, bibliographySource]);
+  const citations = useMemo(() => deck ? citedEntries(deck, parseBibliography(bibliographySource)) : [], [deck, bibliographySource]);
   const slide = deck?.slides.find((item) => item.id === store.selectedSlideId) ?? deck?.slides[0];
   const designTarget = deck && store.designTarget && ((store.designTarget.kind === "layout" && deck.layouts[store.designTarget.id]) || (store.designTarget.kind === "component" && deck.components[store.designTarget.id])) ? store.designTarget : undefined;
   const page = deck
@@ -211,6 +211,7 @@ export default function App() {
       const key = event.key.toLowerCase();
       if (accelerator && (key === "z" || key === "y")) {
         event.preventDefault();
+        if (useDeckStore.getState().mergeState) return;
         const redo = key === "y" || (key === "z" && event.shiftKey);
         store.runCommand(redo ? "redo" : "undo");
         return;
@@ -220,6 +221,7 @@ export default function App() {
         setCroppingId(undefined);
         return;
       }
+      if (!isCanvasShortcutTarget(event.target)) return;
       if (!deck || !slide || !selectedElements.length || editingTextId || textEntry) return;
       if ((event.key === "Enter" || event.key === "F2") && selected?.type === "text" && selectedElements.length === 1) {
         event.preventDefault();
@@ -234,7 +236,8 @@ export default function App() {
           const elements = hostElements(draft, slide.id);
           const dx = event.key === "ArrowLeft" ? -delta : event.key === "ArrowRight" ? delta : 0;
           const dy = event.key === "ArrowUp" ? -delta : event.key === "ArrowDown" ? delta : 0;
-          for (const start of dragFamily(elements, selectedElements.filter((item) => !item.locked).map((item) => item.id))) {
+          const family = dragFamily(elements, selectedElements.filter((item) => !item.locked).map((item) => item.id));
+          for (const start of family) {
             const element = elements.find((item) => item.id === start.id);
             if (!element) continue;
             element.x += dx;
@@ -245,6 +248,7 @@ export default function App() {
               if (element.bend && start.bend) { element.bend.x += dx; element.bend.y += dy; }
             }
           }
+          if (batchShapeEdit) for (const start of family) syncNamedShapes(draft, slide.id, start.id);
         });
         store.scheduleCommit();
         requestAnimationFrame(() => moveableRef.current?.updateRect());
@@ -255,7 +259,7 @@ export default function App() {
     };
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
-  }, [deck, slide, selected, selectedElements, editingTextId, croppingId]);
+  }, [deck, slide, selected, selectedElements, editingTextId, croppingId, batchShapeEdit]);
 
   if (store.error) return <InvalidDeck message={store.error} gitConflict={store.gitConflict} />;
   if (!deck || !slide) return <div className="loading">Opening SlidePix…</div>;
@@ -275,41 +279,51 @@ export default function App() {
     } catch { return reference; }
   };
   const addMedia = (kind: "image" | "video", result: MediaResult, name?: string, elementId?: string) => {
+    const slideId = useDeckStore.getState().selectedSlideId;
+    if (!slideId) return;
     let fitId: string | undefined;
     store.mutate((draft) => {
-      const targetElements = hostElements(draft, slide.id);
+      const targetElements = hostElements(draft, slideId);
       const existing = elementId ? targetElements.find((item) => item.id === elementId) : undefined;
-      if (existing?.type === kind) {
-        existing.src = result.reference;
-        existing.storage = result.storage;
-        if (existing.lockAspectRatio) fitId = existing.id;
+      if (elementId) {
+        if (existing?.type === kind) {
+          existing.src = result.reference;
+          existing.storage = result.storage;
+          if (existing.lockAspectRatio) fitId = existing.id;
+        }
         return;
       }
       const common = baseElement(targetElements.length, kind);
       targetElements.push(kind === "image"
         ? { ...common, type: "image", src: result.reference, storage: result.storage, crop: { x: 0, y: 0, width: 1, height: 1 }, borderRadius: 0, edgeFade: 0, border: { width: 0, color: "transparent" }, alt: name ?? "", lockAspectRatio: true }
-        : { ...common, type: "video", src: result.reference, storage: result.storage, poster: undefined, borderRadius: 0, playback: { mode: "manual", muted: false, loop: false, controls: true }, lockAspectRatio: true });
+        : { ...common, type: "video", src: result.reference, storage: result.storage, poster: undefined, posterStorage: "embedded", borderRadius: 0, playback: { mode: "manual", muted: false, loop: false, controls: true }, lockAspectRatio: true });
       fitId = common.id;
     });
     if (!fitId) return;
     const elementToFit = fitId;
     const url = assetUrl(result.reference, result.storage);
-    void measureMediaAspect(url, kind).then((aspectRatio) => lockMediaAspect(slide.id, elementToFit, aspectRatio, store.mutate));
+    void measureMediaAspect(url, kind).then((aspectRatio) => lockMediaAspect(slideId, elementToFit, aspectRatio, store.mutate));
   };
-  const requestMedia = (kind: "image" | "video", uri?: string, elementId?: string) => {
+  const requestMedia = (kind: "image" | "video", uri?: string, elementId?: string, slotId?: string) => {
     const requestId = crypto.randomUUID();
     pendingAssets.set(requestId, (result, error) => {
-      const slot = pendingSlot.current;
-      pendingSlot.current = undefined;
       if (error) return void showError(error);
-      if (result && slot) {
+      if (!result) return;
+      const live = useDeckStore.getState();
+      const slideId = live.selectedSlideId;
+      if (!slideId) return;
+      if (slotId) {
+        if (live.designTarget) return;
         store.mutate((draft) => {
-          const target = draft.slides.find((item) => item.id === slide.id);
-          if (target) target.slots[slot] = { ...target.slots[slot], src: result.reference, storage: result.storage };
+          const target = draft.slides.find((item) => item.id === slideId);
+          if (!target) return;
+          const layout = target.layout ? draft.layouts[target.layout] : undefined;
+          if (!layout?.elements.some((item) => item.id === slotId)) return;
+          target.slots[slotId] = { ...target.slots[slotId], src: result.reference, storage: result.storage };
         });
         return;
       }
-      if (result) addMedia(kind, result, undefined, elementId);
+      addMedia(kind, result, undefined, elementId);
     });
     postMessage(uri ? { type: "linkMedia", requestId, kind, uri } : { type: "selectMedia", requestId, kind });
   };
@@ -317,7 +331,17 @@ export default function App() {
     const requestId = crypto.randomUUID();
     pendingAssets.set(requestId, (result, error) => {
       if (error) return void showError(error);
-      if (result) store.mutate((draft) => { draft.slides.find((item) => item.id === slide.id)!.backgroundImage = { src: result.reference, storage: result.storage }; });
+      if (!result) return;
+      store.mutate((draft) => {
+        const live = useDeckStore.getState();
+        if (live.designTarget?.kind === "layout" && draft.layouts[live.designTarget.id]) {
+          draft.layouts[live.designTarget.id]!.backgroundImage = { src: result.reference, storage: result.storage };
+          return;
+        }
+        if (live.designTarget) return;
+        const target = draft.slides.find((item) => item.id === live.selectedSlideId);
+        if (target) target.backgroundImage = { src: result.reference, storage: result.storage };
+      });
     });
     postMessage({ type: "selectMedia", requestId, kind: "image" });
   };
@@ -390,11 +414,15 @@ export default function App() {
     setSelectAllOnEdit(true);
     setEditingTextId(common.id);
   };
-  const beginTextEditing = (id: string, selectAll = false) => {
+  const beginTextEditing = (id: string, selectAll = false): boolean => {
     const holder = textLockHolder(collaboration.peers, collaboration.self?.id, id);
-    if (holder) return void showError(`${holder.name} is editing this text`);
+    if (holder) {
+      showError(`${holder.name} is editing this text`);
+      return false;
+    }
     setSelectAllOnEdit(selectAll);
     setEditingTextId(id);
+    return true;
   };
   const applyTextFormat = (command: TextFormatCommand) => {
     if (editingText) {
@@ -403,7 +431,7 @@ export default function App() {
     }
     if (selected?.type !== "text") return;
     pendingTextFormat.current = command;
-    beginTextEditing(selected.id, true);
+    if (!beginTextEditing(selected.id, true)) pendingTextFormat.current = undefined;
   };
   const addShape = (shape: "rectangle" | "ellipse" | "triangle") => store.mutate((draft) => hostElements(draft, slide.id).push({
     ...baseElement(activeElements.length, "shape"), type: "shape", shape, fill: deck.theme.accent, stroke: "transparent", strokeWidth: 0, borderRadius: 0,
@@ -451,6 +479,16 @@ export default function App() {
     setTab("properties");
   };
   const setManimQuality = (quality: ManimQuality) => {
+    const design = useDeckStore.getState().designTarget;
+    const designRecord = design?.kind === "layout" ? deck.layouts[design.id] : design?.kind === "component" ? deck.components[design.id] : undefined;
+    if (design && designRecord) {
+      if (!designRecord.elements.some((element) => element.type === "manim")) return;
+      store.mutate((draft) => {
+        const record = design.kind === "layout" ? draft.layouts[design.id] : draft.components[design.id];
+        for (const element of record?.elements ?? []) if (element.type === "manim") element.quality = quality;
+      });
+      return;
+    }
     const hasManim = deck.slides.some((item) => item.elements.some((element) => element.type === "manim"));
     if (!hasManim) return void showError("This deck has no Manim elements.");
     store.mutate((draft) => {
@@ -745,9 +783,10 @@ export default function App() {
         onRepeatGhosts={setRepeatGhost}
         onRepeat={repeatSelection}
         manimLocked={guest}
+        manimQualityDisabled={Boolean(designTarget) && !activeElements.some((element) => element.type === "manim")}
         sharing={collaboration.status === "hosting"}
       />
-      <SlideRail collapsed={railCollapsed} onToggleCollapse={() => setRailCollapsed((value) => !value)} deck={deck} selectedId={slide.id} peerColors={peerMarks(collaboration.peers)} citations={citations} select={(id) => { store.commit(); setEditingTextId(undefined); store.selectSlide(id); }} mutate={store.mutate} resolveAsset={assetUrl} />
+      <SlideRail collapsed={railCollapsed} onToggleCollapse={() => setRailCollapsed((value) => !value)} deck={deck} selectedId={slide.id} peerColors={peerMarks(collaboration.peers)} citations={citations} select={(id) => { store.commit(); setEditingTextId(undefined); store.selectSlide(id); }} mutate={store.mutate} preview={store.preview} commit={store.commit} resolveAsset={assetUrl} />
       <main className={`workspace ${notesCollapsed ? "notes-collapsed" : ""}`}>
         {liveOn && <div className="live-banner" role="status">
           <span>{collaboration.status === "hosting" ? "Sharing this deck" : collaboration.status === "reconnecting" ? "Reconnecting…" : collaboration.status === "ended" ? `Session ended — ${collaboration.hostName ?? "the host"} closed it` : `Connected to ${collaboration.hostName ?? "the host"}`}</span>
@@ -791,11 +830,10 @@ export default function App() {
                 onEditText={(id) => beginTextEditing(id)}
                 onEditSlot={(id, kind) => {
                   if (kind === "image") {
-                    pendingSlot.current = id;
                     store.selectElement(`slot:${id}`);
                     setInspectorCollapsed(false);
                     setTab("properties");
-                    requestMedia("image");
+                    requestMedia("image", undefined, undefined, id);
                     return;
                   }
                   if (kind !== "text") {
@@ -928,7 +966,10 @@ export default function App() {
                       element.height = fitted.height;
                       element.x = fitted.x;
                       element.y = fitted.y;
-                      if (groupResize.current && element.type === "group") scaleMembers(hostElements(draft, slide.id), groupResize.current.members, groupResize.current.origin, fitted);
+                      if (groupResize.current && element.type === "group") {
+                        scaleMembers(hostElements(draft, slide.id), groupResize.current.members, groupResize.current.origin, fitted);
+                        if (batchShapeEdit) for (const member of groupResize.current.members) syncNamedShapes(draft, slide.id, member.id);
+                      }
                       if (batchShapeEdit) syncNamedShapes(draft, slide.id, dragTarget.id);
                     });
                   }}
@@ -946,12 +987,19 @@ export default function App() {
                         const id = ev.target.id.startsWith("element-") ? ev.target.id.slice("element-".length) : "";
                         const snap = multiResize.current.find((item) => item.id === id);
                         if (!snap) continue;
-                        const next = { x: ev.drag.left, y: ev.drag.top, width: Math.max(1, ev.width), height: Math.max(1, ev.height) };
+                        const element = elements.find((item) => item.id === id);
+                        const raw = { x: ev.drag.left, y: ev.drag.top, width: Math.max(1, ev.width), height: Math.max(1, ev.height) };
+                        const ratio = element ? lockedElementAspectRatio(element) : undefined;
+                        const next = ratio ? fitLockedAspectBox(raw, ratio, resizeEdges(ev.direction ?? [])) : raw;
                         scaleMembers(elements, snap.members, snap.origin, next);
                         ev.target.style.left = `${next.x}px`;
                         ev.target.style.top = `${next.y}px`;
                         ev.target.style.width = `${next.width}px`;
                         ev.target.style.height = `${next.height}px`;
+                        if (batchShapeEdit) {
+                          syncNamedShapes(draft, slide.id, id);
+                          for (const member of snap.members) if (member.id !== id) syncNamedShapes(draft, slide.id, member.id);
+                        }
                       }
                     });
                   }}
@@ -998,10 +1046,10 @@ export default function App() {
               <span className={`codicon codicon-chevron-${notesCollapsed ? "up" : "down"}`} />
             </button>
           </header>
-          {!notesCollapsed && <textarea aria-label="Speaker notes" value={slide.notes} onChange={(event) => { store.preview((draft) => { draft.slides.find((item) => item.id === slide.id)!.notes = event.target.value; }); store.scheduleCommit(); }} onBlur={store.commit} />}
+          {!notesCollapsed && (designTarget ? <p className="panel-help">Speaker notes stay with the slide. Finish editing this {designTarget.kind} to change them.</p> : <textarea aria-label="Speaker notes" value={slide.notes} onChange={(event) => { store.preview((draft) => { draft.slides.find((item) => item.id === slide.id)!.notes = event.target.value; }); store.scheduleCommit(); }} onBlur={store.commit} />)}
         </section>
       </main>
-      <Inspector collapsed={inspectorCollapsed} onToggleCollapse={() => setInspectorCollapsed((value) => !value)} tab={tab} setTab={setTab} deck={deck} slide={slide} element={selected} layers={activeElements} slotElement={slotElement} designTarget={designTarget} setDesignTarget={store.setDesignTarget} citations={citations} cropping={cropping} batchShapeEdit={batchShapeEdit} setBatchShapeEdit={setBatchShapeEdit} assetUrl={assetUrl} mutate={store.mutate} preview={store.preview} scheduleCommit={store.scheduleCommit} commit={store.commit} selectElement={store.selectElement} editText={(id) => { store.commit(); setEditingTextId(undefined); setAdvancedTextId(id); }} editImage={(id) => setCroppingId((current) => current === id ? undefined : id)} editChart={(id) => { setChartSheetId(id); setChartFocus(undefined); }} relinkMedia={(kind, id) => requestMedia(kind, undefined, id)} chooseBackgroundImage={requestBackgroundImage} chooseSlotImage={(id) => { pendingSlot.current = id; requestMedia("image"); }} />
+      <Inspector collapsed={inspectorCollapsed} onToggleCollapse={() => setInspectorCollapsed((value) => !value)} tab={tab} setTab={setTab} deck={deck} slide={slide} element={selected} layers={activeElements} slotElement={slotElement} designTarget={designTarget} setDesignTarget={store.setDesignTarget} citations={citations} cropping={cropping} batchShapeEdit={batchShapeEdit} setBatchShapeEdit={setBatchShapeEdit} assetUrl={assetUrl} mutate={store.mutate} preview={store.preview} scheduleCommit={store.scheduleCommit} commit={store.commit} selectElement={store.selectElement} editText={(id) => { store.commit(); setEditingTextId(undefined); setAdvancedTextId(id); }} editImage={(id) => setCroppingId((current) => current === id ? undefined : id)} editChart={(id) => { setChartSheetId(id); setChartFocus(undefined); }} relinkMedia={(kind, id) => requestMedia(kind, undefined, id)} chooseBackgroundImage={requestBackgroundImage} chooseSlotImage={(id) => requestMedia("image", undefined, undefined, id)} />
       {advancedTextId && <TextEditor deck={deck} slideId={slide.id} elementId={advancedTextId} citations={citations} preview={store.preview} scheduleCommit={store.scheduleCommit} commit={store.commit} close={() => setAdvancedTextId(undefined)} />}
       {store.mergeState && <MergeConflictDialog conflict={store.mergeState.conflicts[0]} resolve={store.resolveMergeConflict} useLatest={store.useLatestDeck} />}
       <ToastStack />
@@ -1019,7 +1067,7 @@ export default function App() {
   );
 }
 
-function Toolbar({ slide, element, selectedElements, addText, addShape, addVector, addChart, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection }: {
+function Toolbar({ slide, element, selectedElements, addText, addShape, addVector, addChart, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, manimQualityDisabled, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection }: {
   slide: Slide;
   element?: SlideElement;
   selectedElements: SlideElement[];
@@ -1056,6 +1104,7 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
   onRepeatGhosts(grid: RepeatGrid | undefined): void;
   onRepeat(spec: Parameters<typeof planRepeat>[2]): boolean;
   manimLocked: boolean;
+  manimQualityDisabled: boolean;
   sharing: boolean;
   components: { id: string; name: string }[];
   insertComponent(id: string): void;
@@ -1064,6 +1113,9 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
   ungroupSelection(): void;
 }) {
   const runCommand = useDeckStore((state) => state.runCommand);
+  const postDeferred = useDeckStore((state) => state.postDeferred);
+  const [versionDiff, setVersionDiff] = useState<Extract<HostToWebviewMessage, { type: "versionDiffResult" }> | undefined>();
+  useEffect(() => onHostMessage((message) => { if (message.type === "versionDiffResult") setVersionDiff(message); }), []);
   const zoom = useDeckStore((state) => state.zoom);
   const setZoom = useDeckStore((state) => state.setZoom);
   const zoomPercent = Math.round(zoom * 100);
@@ -1081,9 +1133,10 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
     if (command === "exportPptx" || command === "exportWeb" || command === "exportProject") {
       const requestId = crypto.randomUUID();
       notifyToast({ id: requestId, kind: "progress", message: `Exporting ${label}…` });
-      postMessage({ type: "command", command, requestId, slideIds });
+      useDeckStore.getState().runCommand(command, slideIds, requestId);
       return;
     }
+    useDeckStore.getState().commit();
     const requestId = crypto.randomUUID();
     notifyToast({ id: requestId, kind: "progress", message: `Exporting ${label}…` });
     try {
@@ -1126,7 +1179,7 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
         for (let i = 0; i < u8.length; i += 0x8000) b64 += String.fromCharCode(...u8.subarray(i, i + 0x8000));
         postMessage({ type: "saveExport", format: "pdf", data: `data:application/pdf;base64,${btoa(b64)}` });
       }
-      notifyToast({ id: requestId, kind: "success", message: `Exported ${label}` });
+      notifyToast({ id: requestId, kind: "dismiss" });
     } catch (error) {
       let detail = "Unknown export error";
       try { detail = describeExportError(error); } catch { detail = String(error); }
@@ -1140,10 +1193,10 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
     };
     return () => { requestCapture = undefined; };
   });
-  return <header className="toolbar-shell">
+  return <><header className="toolbar-shell">
     <div className="toolbar toolbar-primary">
       <div className="ribbon-group"><div className="ribbon-actions">
-        <RibbonButton icon="package" label="Embed all media" disabled={!hasLinkedMedia} onClick={() => postMessage({ type: "embedMedia" })} />
+        <RibbonButton icon="package" label="Embed all media" disabled={!hasLinkedMedia} onClick={() => useDeckStore.getState().postDeferred({ version: 2, type: "embedMedia" })} />
         <RibbonButton icon="save" label="Save" onClick={() => runCommand("save")} />
         <RibbonMenu icon="export" label="Export" items={[
           { icon: "file-media", label: "PNG", onClick: () => exportDeck("exportPng", "PNG", [slide.id]) },
@@ -1156,6 +1209,7 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
       <div className="ribbon-group history-actions"><div className="ribbon-actions">
         <RibbonButton icon="discard" label="Undo" disabled={historyBusy || !canUndo} onClick={() => runCommand("undo")} />
         <RibbonButton icon="redo" label="Redo" disabled={historyBusy || !canRedo} onClick={() => runCommand("redo")} />
+        <RibbonButton icon="git-compare" label="Changes" onClick={() => postDeferred({ version: 2, type: "versionDiff", requestId: crypto.randomUUID() })} />
       </div></div>
       <div className="ribbon-group"><div className="ribbon-actions">
         <RibbonButton icon="sparkle" label="AI" onClick={() => postMessage({ type: "command", command: "configureMcp" })} />
@@ -1192,16 +1246,16 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
           { icon: "device-camera-video", label: "Video", onClick: () => addManim("video") },
           { icon: "run-all", label: "Render all", onClick: renderAllManim },
           { icon: "settings-gear", label: "Set up Manim…", onClick: setupManim },
-          { icon: "symbol-number", label: "Quality: Low", onClick: () => setManimQuality("low") },
-          { icon: "symbol-number", label: "Quality: Medium", onClick: () => setManimQuality("medium") },
-          { icon: "symbol-number", label: "Quality: High", onClick: () => setManimQuality("high") },
-          { icon: "symbol-number", label: "Quality: Production", onClick: () => setManimQuality("production") }
+          { icon: "symbol-number", label: "Quality: Low", disabled: manimQualityDisabled, onClick: () => setManimQuality("low") },
+          { icon: "symbol-number", label: "Quality: Medium", disabled: manimQualityDisabled, onClick: () => setManimQuality("medium") },
+          { icon: "symbol-number", label: "Quality: High", disabled: manimQualityDisabled, onClick: () => setManimQuality("high") },
+          { icon: "symbol-number", label: "Quality: Production", disabled: manimQualityDisabled, onClick: () => setManimQuality("production") }
         ].map((item) => manimLocked ? { ...item, onClick: () => showError("Manim runs on the host during live collaboration.") } : item)} />
       </div></div>
       <div className="ribbon-group"><span className="ribbon-label">Slide show</span><div className="ribbon-actions">
-        <RibbonButton icon="play" label="Present" primary onClick={() => postMessage({ type: "command", command: "present" })} />
-        <RibbonButton icon="multiple-windows" label="Presenter" onClick={() => postMessage({ type: "command", command: "presenter" })} />
-        <RibbonButton icon="broadcast" label={sharing ? "Copy invite" : "Share"} onClick={() => postMessage({ type: "command", command: sharing ? "copyLiveInvite" : "startLive" })} />
+        <RibbonButton icon="play" label="Present" primary onClick={() => runCommand("present")} />
+        <RibbonButton icon="multiple-windows" label="Presenter" onClick={() => runCommand("presenter")} />
+        <RibbonButton icon="broadcast" label={sharing ? "Copy invite" : "Share"} onClick={() => runCommand(sharing ? "copyLiveInvite" : "startLive")} />
       </div></div>
     </div>
     <div className="context-toolbar" aria-label="Selection formatting">
@@ -1239,7 +1293,9 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
       </div>
     </div>
     <EditTimeline edits={edits} />
-  </header>;
+  </header>
+  {versionDiff && <VersionDiffPanel result={versionDiff} onClose={() => setVersionDiff(undefined)} />}
+  </>;
 }
 
 function EditTimeline({ edits }: { edits: HistoryEdit[] }) {
@@ -1253,7 +1309,7 @@ function RibbonButton({ icon, label, primary, disabled, onClick }: { icon: strin
   return <button className={`ribbon-button ${primary ? "primary" : ""}`} title={label} disabled={disabled} onClick={onClick}><span className={`codicon codicon-${icon}`} /><span>{label}</span></button>;
 }
 
-function RibbonMenu({ icon, label, items }: { icon: string; label: string; items: { icon: string; label: string; onClick(): void }[] }) {
+function RibbonMenu({ icon, label, items }: { icon: string; label: string; items: { icon: string; label: string; disabled?: boolean; onClick(): void }[] }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1265,7 +1321,7 @@ function RibbonMenu({ icon, label, items }: { icon: string; label: string; items
   return <div className="ribbon-menu-control" ref={menu}>
     <button type="button" className="ribbon-button" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((value) => !value)}><span className={`codicon codicon-${icon}`} /><span>{label}</span><span className="codicon codicon-chevron-down" /></button>
     {open && <div className="ribbon-menu" role="menu">
-      {items.map((item) => <button key={item.label} type="button" role="menuitem" onClick={() => { setOpen(false); item.onClick(); }}><span className={`codicon codicon-${item.icon}`} /> {item.label}</button>)}
+      {items.map((item) => <button key={item.label} type="button" role="menuitem" disabled={item.disabled} onClick={() => { if (item.disabled) return; setOpen(false); item.onClick(); }}><span className={`codicon codicon-${item.icon}`} /> {item.label}</button>)}
     </div>}
   </div>;
 }
@@ -1316,7 +1372,7 @@ function AlignControls({ count, unlocked, align, distribute }: { count: number; 
   </div>;
 }
 
-function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, citations, select, mutate, resolveAsset }: { collapsed: boolean; onToggleCollapse(): void; deck: Deck; selectedId: string; peerColors: Map<string, string[]>; citations: readonly Citation[]; select(id: string): void; mutate(fn: (deck: Deck) => void): void; resolveAsset(source: string, storage: MediaStorage): string }) {
+function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, citations, select, mutate, preview, commit, resolveAsset }: { collapsed: boolean; onToggleCollapse(): void; deck: Deck; selectedId: string; peerColors: Map<string, string[]>; citations: readonly Citation[]; select(id: string): void; mutate(fn: (deck: Deck) => void): void; preview(fn: (deck: Deck) => void): void; commit(): void; resolveAsset(source: string, storage: MediaStorage): string }) {
   const [transitionSlideId, setTransitionSlideId] = useState<string>();
   const [drag, setDrag] = useState<{ id: string; from: number; dy: number; to: number }>();
   const listRef = useRef<HTMLDivElement>(null);
@@ -1393,7 +1449,7 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
         const thumbScale = Math.min(192 / thumbPage.width, 108 / thumbPage.height);
         return <div key={slide.id} className={`rail-entry${drag?.id === slide.id ? " dragging" : ""}${marker === index ? " drop-before" : ""}${marker === deck.slides.length && index === deck.slides.length - 1 ? " drop-after" : ""}`} style={drag?.id === slide.id ? { transform: `translateY(${drag.dy}px)` } : undefined}>
         {index > 0 && <div className="transition-row"><button type="button" className="insert-slide" title="Insert blank slide here" aria-label="Insert blank slide here" onClick={() => addSlide(index)}><span className="codicon codicon-add" /></button><button className={`transition-gap ${transitionSlideId === slide.id ? "active" : ""} ${slide.transition.type !== "none" ? "has-transition" : ""}`} title="Edit incoming transition" onClick={() => setTransitionSlideId((current) => current === slide.id ? undefined : slide.id)}><span className="codicon codicon-arrow-swap" /> <span>{slide.transition.type === "none" ? "Add transition" : transitionLabel(slide.transition.type)}</span></button></div>}
-        {index > 0 && transitionSlideId === slide.id && <TransitionEditor transition={slide.transition} update={(patch) => mutate((draft) => Object.assign(draft.slides[index]!.transition, patch))} applyAll={() => mutate((draft) => { const transition = { ...draft.slides[index]!.transition }; for (const item of draft.slides) item.transition = { ...transition }; })} close={() => setTransitionSlideId(undefined)} />}
+        {index > 0 && transitionSlideId === slide.id && <TransitionEditor transition={slide.transition} update={(patch) => mutate((draft) => Object.assign(draft.slides[index]!.transition, patch))} preview={(patch) => preview((draft) => Object.assign(draft.slides[index]!.transition, patch))} commit={commit} applyAll={() => mutate((draft) => { const transition = { ...draft.slides[index]!.transition }; for (const item of draft.slides) item.transition = { ...transition }; })} close={() => setTransitionSlideId(undefined)} />}
         <button className={`thumbnail ${selectedId === slide.id ? "active" : ""}`} title="Drag up or down to reorder" onPointerDown={(event) => beginDrag(event, index, slide.id)} onPointerMove={moveDrag} onPointerUp={finishDrag} onPointerCancel={() => { dragGesture.current = undefined; setDrag(undefined); }} onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } select(slide.id); }}>
           <span className="slide-index">{index + 1}</span>
           <div className="thumb-clip" style={{ width: thumbPage.width * thumbScale, height: thumbPage.height * thumbScale }}><SlideView deck={deck} slide={slide} citations={citations} scale={thumbScale} resolveAsset={resolveAsset} /></div>
@@ -1401,9 +1457,9 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
           {(peerColors.get(slide.id) ?? []).length > 0 && <span className="live-dots">{(peerColors.get(slide.id) ?? []).map((color, dot) => <i key={`${color}-${dot}`} style={{ background: color }} />)}</span>}
         </button>
         <div className="rail-actions">
-          <IconButton icon="copy" label="Duplicate" onClick={() => mutate((draft) => draft.slides.splice(index + 1, 0, duplicateSlide(draft.slides[index]!)))} />
+          <IconButton icon="copy" label="Duplicate" onClick={() => { let copyId = ""; mutate((draft) => { const from = draft.slides.findIndex((item) => item.id === slide.id); if (from < 0) return; const copy = duplicateSlide(draft.slides[from]!); copyId = copy.id; draft.slides.splice(from + 1, 0, copy); }); if (copyId) select(copyId); }} />
           <IconButton icon={slide.hidden ? "eye-closed" : "eye"} label={slide.hidden ? "Show slide" : "Hide slide"} pressed={slide.hidden} onClick={() => mutate((draft) => { draft.slides[index]!.hidden = !draft.slides[index]!.hidden; })} />
-          <IconButton icon="trash" label="Delete" disabled={deck.slides.length === 1} onClick={() => mutate((draft) => draft.slides.splice(index, 1))} />
+          <IconButton icon="trash" label="Delete" disabled={deck.slides.length === 1} onClick={() => { const removedId = slide.id; const neighbor = slideAfterRemoval(deck.slides.map((item) => item.id), removedId); mutate((draft) => { const from = draft.slides.findIndex((item) => item.id === removedId); if (from >= 0) draft.slides.splice(from, 1); }); if (selectedId === removedId && neighbor) select(neighbor); }} />
         </div>
       </div>;
       })}
@@ -1412,17 +1468,18 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
   </aside>;
 }
 
-function TransitionEditor({ transition, update, applyAll, close }: { transition: Transition; update(patch: Partial<Transition>): void; applyAll(): void; close(): void }) {
+function TransitionEditor({ transition, update, preview, commit, applyAll, close }: { transition: Transition; update(patch: Partial<Transition>): void; preview(patch: Partial<Transition>): void; commit(): void; applyAll(): void; close(): void }) {
   return <div className="transition-editor" onClick={(event) => event.stopPropagation()}>
     <header><strong>Incoming transition</strong><button className="icon-button" aria-label="Close transition editor" onClick={close}><span className="codicon codicon-close" /></button></header>
-    <TransitionControls transition={transition} update={update} applyAll={applyAll} />
+    <TransitionControls transition={transition} update={update} preview={preview} commit={commit} applyAll={applyAll} />
   </div>;
 }
 
-function TransitionControls({ transition, update, applyAll }: { transition: Transition; update(patch: Partial<Transition>): void; applyAll?: () => void }) {
+function TransitionControls({ transition, update, preview, commit, applyAll }: { transition: Transition; update(patch: Partial<Transition>): void; preview?(patch: Partial<Transition>): void; commit?(): void; applyAll?: () => void }) {
+  const changeDuration = preview ?? update;
   return <div className="transition-controls">
     <div className="transition-options">{transitionTypes.map((type) => <button key={type} className={transition.type === type ? "active" : ""} title={transitionLabel(type)} onClick={() => update({ type })}><span className={`codicon codicon-${transitionIcon(type)}`} /><span>{transitionLabel(type)}</span></button>)}</div>
-    <RangeField label="Duration" value={transition.durationMs} min={0} max={3000} step={100} suffix=" ms" onChange={(durationMs) => update({ durationMs })} />
+    <RangeField label="Duration" value={transition.durationMs} min={0} max={3000} step={100} suffix=" ms" onChange={(durationMs) => changeDuration({ durationMs })} onCommit={commit} />
     {applyAll && <button type="button" className="apply-transition" onClick={applyAll}>Apply to all slides</button>}
   </div>;
 }
@@ -1767,15 +1824,15 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
         {element ? <>
           <label>Element name<input autoComplete="off" value={element.name ?? ""} placeholder={elementLabel(element)} onChange={(event) => updateContinuous({ name: event.target.value.trimStart() || undefined })} onBlur={commit} /></label>
           <p className="panel-help">The same name on both slides morphs this object. A blank name, or the same name twice on one slide, does not morph.</p>
-          <DuplicateFollowing deck={deck} slideId={slide.id} elementId={element.id} mutate={mutate} />
+          <DuplicateFollowing deck={deck} slideId={slide.id} elementId={element.id} unavailable={Boolean(designTarget)} mutate={mutate} />
           <h4 className="property-heading">Geometry</h4>
           <div className="field-grid geometry-grid">
             <NumberField label="X" value={element.x} onChange={(x) => updateGeometry({ x })} onCommit={commit} />
             <NumberField label="Y" value={element.y} onChange={(y) => updateGeometry({ y })} onCommit={commit} />
             <NumberField label="W" value={element.width} min={0} onChange={(width) => updateGeometry(elementSizePatch(element, "width", width))} onCommit={commit} />
             <NumberField label="H" value={element.height} min={0} onChange={(height) => updateGeometry(elementSizePatch(element, "height", height))} onCommit={commit} />
-            <NumberField label="Rotate" value={element.rotation} onChange={(rotation) => updateGeometry({ rotation })} onCommit={commit} />
-            <NumberField label="Opacity" value={element.opacity} step={0.05} min={0} max={1} onChange={(opacity) => updateContinuous({ opacity })} onCommit={commit} />
+            <NumberField label="Rotate" value={element.rotation} disabled={element.type === "group"} onChange={(rotation) => updateGeometry({ rotation })} onCommit={commit} />
+            <NumberField label="Opacity" value={element.opacity} step={0.05} min={0} max={1} onChange={(opacity) => updateGeometry({ opacity })} onCommit={commit} />
           </div>
           <h4 className="property-heading">Appearance</h4>
           {element.type === "text" && <>
@@ -1824,7 +1881,7 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
             <span className="inspector-control-label">Vertical alignment</span><AlignmentButtons label="Vertical alignment" value={element.style.verticalAlign} values={["top", "middle", "bottom"]} onChange={(value) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "table") target.style.verticalAlign = value as "top" | "middle" | "bottom"; })} />
           </>}
           {(element.type === "image" || element.type === "video") && <>
-            <div className="media-source-card"><span className={`storage-badge ${element.storage}`}>{element.storage}</span><code title={element.src}>{element.src}</code><div><button onClick={() => relinkMedia(element.type, element.id)}>Choose linked file…</button>{element.storage === "linked" && <button onClick={() => postMessage({ type: "embedMedia", elementIds: [element.id] })}>Embed in .assets</button>}</div></div>
+            <div className="media-source-card"><span className={`storage-badge ${element.storage}`}>{element.storage}</span><code title={element.src}>{element.src}</code><div><button onClick={() => relinkMedia(element.type, element.id)}>Choose linked file…</button>{element.storage === "linked" && <button onClick={() => useDeckStore.getState().postDeferred({ version: 2, type: "embedMedia", elementIds: [element.id] })}>Embed in .assets</button>}</div></div>
             <CheckboxField label="Keep original aspect ratio" checked={element.lockAspectRatio} onChange={(locked) => {
               if (!locked) {
                 mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "image" || target?.type === "video") target.lockAspectRatio = false; });
@@ -1911,12 +1968,12 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
           <CheckboxField label="Bibliography slide" checked={slide.bibliography} onChange={(bibliography) => { mutate((draft) => { const target = draft.slides.find((item) => item.id === slide.id); if (target) target.bibliography = bibliography; }); if (bibliography) setTab("bibliography"); }} />
           <p className="panel-help">A tagged slide lists the reference file. Cite a work from any text with [@citation-key].</p>
           <h4 className="property-heading">Transition</h4>
-          <TransitionControls transition={slide.transition} update={(patch) => mutate((draft) => Object.assign(draft.slides.find((item) => item.id === slide.id)!.transition, patch))} applyAll={() => mutate((draft) => { const source = draft.slides.find((item) => item.id === slide.id); if (!source) return; const transition = { ...source.transition }; for (const item of draft.slides) item.transition = { ...transition }; })} />
+          <TransitionControls transition={slide.transition} update={(patch) => mutate((draft) => Object.assign(draft.slides.find((item) => item.id === slide.id)!.transition, patch))} preview={(patch) => preview((draft) => { const target = draft.slides.find((item) => item.id === slide.id); if (target) Object.assign(target.transition, patch); })} commit={commit} applyAll={() => mutate((draft) => { const source = draft.slides.find((item) => item.id === slide.id); if (!source) return; const transition = { ...source.transition }; for (const item of draft.slides) item.transition = { ...transition }; })} />
         </>}
       </>}
       {tab === "layers" && <><h3>Layers</h3><p className="panel-help">Shift-click to add items to the selection for align and distribute. Indent shows nested groups.</p>{[...layers].sort((a, b) => b.z - a.z).map((item) => <div className={`layer-row ${selectedIds.includes(item.id) ? "active" : ""}`} key={item.id} style={{ paddingLeft: 8 + groupDepth(layers, item.id) * 12 }} onClick={(event) => selectElement(item.id, event.shiftKey)}><span>{item.name ?? `${item.type} ${item.id.slice(0, 4)}`}</span><button title={item.locked ? "Unlock" : "Lock"} aria-label={item.locked ? "Unlock" : "Lock"} onClick={(event) => { event.stopPropagation(); mutate((draft) => { const target = findElement(draft, slide.id, item.id); if (target) target.locked = !target.locked; }); }}><span className={`codicon codicon-${item.locked ? "lock" : "unlock"}`} /></button><button title={item.hidden ? "Show" : "Hide"} aria-label={item.hidden ? "Show" : "Hide"} onClick={(event) => { event.stopPropagation(); mutate((draft) => { const target = findElement(draft, slide.id, item.id); if (target) target.hidden = !target.hidden; }); }}><span className={`codicon codicon-${item.hidden ? "eye-closed" : "eye"}`} /></button><button title="Bring forward" aria-label="Bring forward" onClick={(event) => { event.stopPropagation(); mutate((draft) => { const target = findElement(draft, slide.id, item.id); if (target) target.z += 1; }); }}><span className="codicon codicon-arrow-up" /></button><button title="Send backward" aria-label="Send backward" onClick={(event) => { event.stopPropagation(); mutate((draft) => { const target = findElement(draft, slide.id, item.id); if (target) target.z -= 1; }); }}><span className="codicon codicon-arrow-down" /></button></div>)}</>}
       {tab === "bibliography" && slide.bibliography && <BibliographyFields deck={deck} citations={citations} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} />}
-      {tab === "animations" && <><h3>Animation timeline</h3><AnimationBoard slide={slide} selectedId={element?.id} selectElement={selectElement} mutate={(fn) => mutate((draft) => { const target = draft.slides.find((item) => item.id === slide.id); if (target) fn(target); })} /></>}
+      {tab === "animations" && <><h3>Animation timeline</h3>{designTarget ? <p className="panel-help">Animations stay with the slide. Finish editing this {designTarget.kind} to change them.</p> : <AnimationBoard slide={slide} selectedId={element?.id} selectElement={selectElement} mutate={(fn) => mutate((draft) => { const target = draft.slides.find((item) => item.id === slide.id); if (target) fn(target); })} preview={(fn) => preview((draft) => { const target = draft.slides.find((item) => item.id === slide.id); if (target) fn(target); })} commit={commit} />}</>}
     </div>
   </aside>;
 }
@@ -1936,27 +1993,29 @@ function ChromeTextFields({ item, onChange, onCommit }: { item: Deck["header"]; 
   return <>
     <CheckboxField label="Show" checked={item.enabled} onChange={(enabled) => onChange({ enabled })} />
     <label>Text<input value={item.text} onChange={(event) => onChange({ text: event.target.value })} onBlur={onCommit} /></label>
-    <ColorField label="Color" value={item.color} onChange={(color) => onChange({ color })} />
-    <NumberField label="Font size" value={item.fontSize} onChange={(fontSize) => onChange({ fontSize })} />
+    <ColorField label="Color" value={item.color} onChange={(color) => onChange({ color })} onCommit={onCommit} />
+    <NumberField label="Font size" value={item.fontSize} onChange={(fontSize) => onChange({ fontSize })} onCommit={onCommit} />
     <span className="inspector-control-label">Alignment</span><AlignmentButtons label="Alignment" value={item.align} values={["left", "center", "right"]} onChange={(value) => onChange({ align: value as Deck["header"]["align"] })} />
     <div className="field-grid geometry-grid">
-      <NumberField label="X" value={item.x} onChange={(x) => onChange({ x })} />
-      <NumberField label="Y" value={item.y} onChange={(y) => onChange({ y })} />
-      <NumberField label="W" value={item.width} min={0} onChange={(width) => onChange({ width })} />
-      <NumberField label="H" value={item.height} min={0} onChange={(height) => onChange({ height })} />
+      <NumberField label="X" value={item.x} onChange={(x) => onChange({ x })} onCommit={onCommit} />
+      <NumberField label="Y" value={item.y} onChange={(y) => onChange({ y })} onCommit={onCommit} />
+      <NumberField label="W" value={item.width} min={0} onChange={(width) => onChange({ width })} onCommit={onCommit} />
+      <NumberField label="H" value={item.height} min={0} onChange={(height) => onChange({ height })} onCommit={onCommit} />
     </div>
   </>;
 }
 
-function DuplicateFollowing({ deck, slideId, elementId, mutate }: { deck: Deck; slideId: string; elementId: string; mutate(fn: (deck: Deck) => void): void }) {
+function DuplicateFollowing({ deck, slideId, elementId, unavailable = false, mutate }: { deck: Deck; slideId: string; elementId: string; unavailable?: boolean; mutate(fn: (deck: Deck) => void): void }) {
   const [custom, setCustom] = useState("");
   const last = deck.slides.findIndex((item) => item.id === slideId) >= deck.slides.length - 1;
-  const copy = (every?: number, limit?: number) => mutate((draft) => duplicateElementOntoFollowingSlides(draft, slideId, elementId, every, limit));
+  const off = unavailable || last;
+  const copy = (every?: number, limit?: number) => { if (unavailable) return; mutate((draft) => duplicateElementOntoFollowingSlides(draft, slideId, elementId, every, limit)); };
+  const reason = unavailable ? "Finish editing the layout or component before duplicating onto slides" : undefined;
   return <div className="duplicate-split">
-    <button type="button" className="edit-text-button" disabled={last} title="Duplicate on all following slides" onClick={() => copy()}><span className="duplicate-rest">Duplicate on following slides</span><span className="duplicate-hover">All following slides</span></button>
-    <button type="button" className="edit-text-button duplicate-once" disabled={last} title="Duplicate on the next slide only" onClick={() => copy(1, 1)}>Next slide</button>
-    <button type="button" className="edit-text-button duplicate-next" disabled={last} title="Duplicate on every 2nd following slide" onClick={() => copy(2)}>Every 2 slides</button>
-    <input className="duplicate-custom" aria-label="Duplicate every n following slides" placeholder="Every n" disabled={last} value={custom} onChange={(event) => setCustom(event.target.value)} onKeyDown={(event) => {
+    <button type="button" className="edit-text-button" disabled={off} title={reason ?? "Duplicate on all following slides"} onClick={() => copy()}><span className="duplicate-rest">Duplicate on following slides</span><span className="duplicate-hover">All following slides</span></button>
+    <button type="button" className="edit-text-button duplicate-once" disabled={off} title={reason ?? "Duplicate on the next slide only"} onClick={() => copy(1, 1)}>Next slide</button>
+    <button type="button" className="edit-text-button duplicate-next" disabled={off} title={reason ?? "Duplicate on every 2nd following slide"} onClick={() => copy(2)}>Every 2 slides</button>
+    <input className="duplicate-custom" aria-label="Duplicate every n following slides" placeholder="Every n" disabled={off} value={custom} onChange={(event) => setCustom(event.target.value)} onKeyDown={(event) => {
       if (event.key !== "Enter") return;
       event.preventDefault();
       const every = Number(custom.trim());
@@ -2177,6 +2236,17 @@ function bytesToBase64(bytes: Uint8Array): string {
 function InvalidDeck({ message, gitConflict }: { message: string; gitConflict: boolean }) { return <div className="invalid"><h1>{gitConflict ? "This deck has an unresolved Git conflict" : "SlidePix could not open this deck"}</h1><pre>{message}</pre>{gitConflict ? <p><button onClick={() => postMessage({ type: "command", command: "resolveGitConflict" })}>Resolve with SlidePix</button> <button onClick={() => postMessage({ type: "command", command: "openTextEditor" })}>Open as text</button></p> : <p>Fix the JSON in the text editor. SlidePix will reopen the last valid preview automatically.</p>}</div>; }
 
 function MergeConflictDialog({ conflict, resolve, useLatest }: { conflict?: import("@slidepix/core").DeckMergeConflict; resolve(id: string, resolution: import("@slidepix/core").DeckMergeResolution): void; useLatest(): void }) {
+  useEffect(() => {
+    const swallow = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "z" || key === "y")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", swallow, true);
+    return () => window.removeEventListener("keydown", swallow, true);
+  }, []);
   if (!conflict) return null;
   const context = [conflict.slideId && `slide ${conflict.slideId}`, conflict.elementId && `element ${conflict.elementId}`, conflict.animationId && `animation ${conflict.animationId}`, conflict.animationGroupId && `animation group ${conflict.animationGroupId}`].filter(Boolean).join(" · ");
   const show = (value: unknown) => value === undefined ? "(deleted)" : typeof value === "string" ? value : JSON.stringify(value);
@@ -2238,12 +2308,19 @@ function applySelectionGeometry(elements: SlideElement[], selectedIds: readonly 
   }
   const dx = patch.x !== undefined ? patch.x - originX : 0;
   const dy = patch.y !== undefined ? patch.y - originY : 0;
-  const dRot = patch.rotation !== undefined ? patch.rotation - originRotation : 0;
+  const dRot = patch.rotation !== undefined && primary.type !== "group" ? patch.rotation - originRotation : 0;
+  const dOpacity = patch.opacity !== undefined ? patch.opacity - primary.opacity : 0;
+  if (dOpacity) {
+    for (const id of ids) {
+      const item = elements.find((element) => element.id === id);
+      if (item) item.opacity = clamp(item.opacity + dOpacity, 0, 1);
+    }
+  }
   if (!dx && !dy && !dRot) return;
   for (const id of ids) {
     const item = elements.find((element) => element.id === id);
     if (!item) continue;
-    shiftPose(item, dx, dy, dRot);
+    shiftPose(item, dx, dy, item.type === "group" ? 0 : dRot);
     for (const child of descendants(elements, id)) shiftPose(child, dx, dy, 0);
   }
 }
@@ -2374,6 +2451,10 @@ function shiftHeld(event: Event | undefined): boolean {
 function normalizedTableCells(table: Extract<SlideElement, { type: "table" }>): string[][] { return Array.from({ length: table.rows }, (_, row) => Array.from({ length: table.columns }, (_, column) => table.cells[row]?.[column] ?? "")); }
 function resizeTable(table: Extract<SlideElement, { type: "table" }>, rows: number, columns: number): void { table.rows = clamp(Math.round(rows), 1, 50); table.columns = clamp(Math.round(columns), 1, 20); table.cells = normalizedTableCells(table); }
 function isTextEntryTarget(target: EventTarget | null): boolean { return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)); }
+function isCanvasShortcutTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return true;
+  return !target.closest("[role='slider'], button, .inspector, .toolbar-shell");
+}
 function deleteElements(slideId: string, elementIds: string[], mutate: (fn: (deck: Deck) => void) => void, select: (id?: string) => void) {
   if (!elementIds.length) return;
   mutate((draft) => {
