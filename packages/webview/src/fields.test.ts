@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jumpValue, scrubValue } from "./fields";
+import { SCRUB_SHIFT_GAIN, jumpValue, scrubValue } from "./fields";
 
 describe("axis slider", () => {
   it("increases when the pointer moves right or up", () => {
@@ -9,9 +9,10 @@ describe("axis slider", () => {
     expect(scrubValue(10, 0, 40, 80, 100, 1, 1)).toBe(-40);
   });
 
-  it("uses the same distance for both axes and honors the nudge modifiers", () => {
+  it("uses the same distance for both axes and makes Shift five times finer", () => {
     expect(scrubValue(0, 20, -20, 80, 80, 1, 1)).toBe(40);
-    expect(scrubValue(0, 8, 0, 80, 80, 1, 10)).toBe(80);
+    expect(SCRUB_SHIFT_GAIN).toBe(0.2);
+    expect(scrubValue(0, 40, 0, 80, 80, 1, SCRUB_SHIFT_GAIN)).toBe(8);
     expect(scrubValue(0, 8, 0, 80, 80, 1, 0.1)).toBe(1);
   });
 
