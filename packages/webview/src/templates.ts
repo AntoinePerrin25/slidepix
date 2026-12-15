@@ -252,6 +252,7 @@ export function applySlideTemplate(deck: Deck, slideId: string, templateId: stri
     orientation: current.orientation,
     transition: { type: "none", durationMs: 500, easing: "ease-in-out" },
     timeline: [],
+    animationGroups: [],
     slots: {},
     elements: [],
     layout: layoutId

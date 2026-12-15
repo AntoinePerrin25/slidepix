@@ -360,12 +360,12 @@ button:disabled { opacity: .45; cursor: default; }
 .duplicate-split > button:first-child { grid-column: 1 / -1; }
 .duplicate-split button, .duplicate-split input { min-width: 0; font-size: 11px; }
 .duplicate-split .edit-text-button { width: auto; margin: 0; }
-.duplicate-hover, .duplicate-split .duplicate-next, .duplicate-split .duplicate-custom { display: none; }
-.duplicate-split:hover, .duplicate-split:focus-within { grid-template-columns: minmax(0, 1.3fr) minmax(0, .8fr) minmax(64px, .9fr); }
+.duplicate-hover, .duplicate-split .duplicate-next, .duplicate-split .duplicate-once, .duplicate-split .duplicate-custom { display: none; }
+.duplicate-split:hover, .duplicate-split:focus-within { grid-template-columns: 1fr 1fr; }
 .duplicate-split:hover > button:first-child, .duplicate-split:focus-within > button:first-child { grid-column: auto; }
 .duplicate-split:hover .duplicate-rest, .duplicate-split:focus-within .duplicate-rest { display: none; }
-.duplicate-split:hover .duplicate-hover, .duplicate-split:focus-within .duplicate-hover, .duplicate-split:hover .duplicate-next, .duplicate-split:hover .duplicate-custom, .duplicate-split:focus-within .duplicate-next, .duplicate-split:focus-within .duplicate-custom { display: inline; }
-.duplicate-split:hover .duplicate-next, .duplicate-split:focus-within .duplicate-next, .duplicate-split:hover .duplicate-custom, .duplicate-split:focus-within .duplicate-custom { display: block; }
+.duplicate-split:hover .duplicate-hover, .duplicate-split:focus-within .duplicate-hover, .duplicate-split:hover .duplicate-next, .duplicate-split:hover .duplicate-once, .duplicate-split:hover .duplicate-custom, .duplicate-split:focus-within .duplicate-next, .duplicate-split:focus-within .duplicate-once, .duplicate-split:focus-within .duplicate-custom { display: inline; }
+.duplicate-split:hover .duplicate-next, .duplicate-split:focus-within .duplicate-next, .duplicate-split:hover .duplicate-once, .duplicate-split:focus-within .duplicate-once, .duplicate-split:hover .duplicate-custom, .duplicate-split:focus-within .duplicate-custom { display: block; }
 .slide-progress { position: absolute; z-index: 2147483646; background: #e2e8f0; pointer-events: none; overflow: hidden; }
 .slide-progress-fill { height: 100%; }
 .cheat-sheet { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--vscode-panel-border); border-radius: 8px; background: color-mix(in srgb, var(--vscode-foreground) 8%, var(--vscode-sideBar-background)); color: var(--vscode-foreground); font-size: 12px; line-height: 1.45; }
@@ -409,6 +409,10 @@ button:disabled { opacity: .45; cursor: default; }
 .number-control input::-webkit-inner-spin-button, .number-control input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .number-control button { min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--vscode-descriptionForeground); font-size: 15px; }
 .number-control button:hover { background: var(--vscode-toolbar-hoverBackground); color: var(--vscode-foreground); }
+.axis-slider { position: relative; width: 100%; height: 18px; margin-top: 4px; flex: 1 0 100%; touch-action: none; cursor: ew-resize; }
+.axis-slider-track { position: absolute; left: 7px; right: 7px; top: 7px; height: 4px; border-radius: 2px; background: var(--vscode-input-border, var(--vscode-panel-border)); }
+.axis-slider-thumb { position: absolute; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--vscode-button-background); transform: translateX(-50%); }
+.axis-slider:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 .color-field { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 5px; }
 .color-field input[type=color] { padding: 1px; width: 34px; }
 .transparent-toggle { min-width: 30px; padding-inline: 6px; }
@@ -437,11 +441,18 @@ button:disabled { opacity: .45; cursor: default; }
 .layer-row.active { background: var(--vscode-list-activeSelectionBackground); }
 .layer-row button { padding: 2px; }
 
-.animation-list { display: flex; flex-direction: column; gap: 14px; }
+.animation-list { display: flex; flex-direction: column; gap: 8px; }
 .animation-row { position: relative; display: flex; flex-direction: column; gap: 5px; padding: 9px; border: 1px solid var(--vscode-panel-border); border-radius: 4px; background: var(--vscode-editor-background); }
-.animation-row:not(:last-child)::after { content: ""; position: absolute; left: 20px; bottom: -15px; width: 1px; height: 14px; background: var(--vscode-focusBorder); }
-.animation-row header { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 5px; }
-.animation-index { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--vscode-button-background); color: var(--vscode-button-foreground); font-size: 11px; }
+.animation-row header, .animation-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.animation-move, .animation-grip { display: inline-flex; }
+.animation-move button, .animation-grip { width: 22px; height: 22px; padding: 0; }
+.animation-target { flex: 1; min-width: 0; }
+.animation-drop { height: 8px; margin: 1px 8px; border-radius: 4px; }
+.animation-board.dragging .animation-drop { height: 16px; background: var(--vscode-list-hoverBackground); }
+.animation-drop.active { background: var(--vscode-focusBorder); }
+.animation-group { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--vscode-focusBorder); border-radius: 6px; }
+.animation-group-head .danger-quiet { margin-left: auto; }
+.animation-group-members { display: flex; flex-direction: column; gap: 6px; }
 .animation-target { overflow: hidden; padding: 3px 5px; border-color: transparent; background: transparent; text-align: left; text-overflow: ellipsis; white-space: nowrap; color: var(--vscode-textLink-foreground); }
 .animation-flow { padding: 2px 5px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); font-size: 9px; white-space: nowrap; }
 .animation-summary { padding: 2px 0 5px 29px; color: var(--vscode-descriptionForeground); font-size: 11px; text-transform: capitalize; }

@@ -309,7 +309,15 @@ export const animationStepSchema = z.object({
   direction: z.enum(["left", "right", "up", "down"]).optional(),
   delayMs: z.number().int().min(0).max(60_000).default(0),
   durationMs: z.number().int().min(0).max(60_000).default(500),
-  easing: z.string().default("ease-out")
+  easing: z.string().default("ease-out"),
+  groupId: z.string().min(1).optional()
+});
+
+export const animationGroupSchema = z.object({
+  id: z.string().min(1),
+  mode: z.enum(["together", "chain"]).default("together"),
+  start: z.enum(["click", "together", "chain"]).default("click"),
+  at: z.number().int().min(0).default(0)
 });
 
 export const slideSchema = z.object({
@@ -325,6 +333,7 @@ export const slideSchema = z.object({
   orientation: z.enum(["landscape", "portrait"]).default("landscape"),
   transition: transitionSchema.default({ type: "none", durationMs: 500, easing: "ease-in-out" }),
   timeline: z.array(animationStepSchema).default([]),
+  animationGroups: z.array(animationGroupSchema).default([]),
   slots: z.record(z.string(), z.object({
     markdown: z.string().optional(),
     src: z.string().optional(),
@@ -421,6 +430,14 @@ export const deckSchema = z.object({
       context.addIssue({ code: "custom", path: ["slides", slideIndex, "layout"], message: `Unknown layout: ${slide.layout}` });
     }
 
+    const groupIds = new Set<string>();
+    slide.animationGroups.forEach((group, groupIndex) => {
+      if (groupIds.has(group.id)) {
+        context.addIssue({ code: "custom", path: ["slides", slideIndex, "animationGroups", groupIndex, "id"], message: `Duplicate animation group id: ${group.id}` });
+      }
+      groupIds.add(group.id);
+    });
+
     const slideElementIds = new Set<string>();
     checkOwnedElements(slide.elements, ["slides", slideIndex, "elements"], elementIds, context, {
       allowComponents: true,
@@ -435,6 +452,9 @@ export const deckSchema = z.object({
       animationIds.add(step.id);
       if (!slideElementIds.has(step.targetElementId)) {
         context.addIssue({ code: "custom", path: ["slides", slideIndex, "timeline", stepIndex, "targetElementId"], message: `Unknown animation target: ${step.targetElementId}` });
+      }
+      if (step.groupId && !groupIds.has(step.groupId)) {
+        context.addIssue({ code: "custom", path: ["slides", slideIndex, "timeline", stepIndex, "groupId"], message: `Unknown animation group: ${step.groupId}` });
       }
     });
   });
@@ -694,20 +714,23 @@ export function duplicateSlide(slide: Slide): Slide {
     id: crypto.randomUUID(),
     title: `${slide.title} copy`,
     elements: reidentifyElements(structuredClone(slide.elements), true),
-    timeline: []
+    timeline: [],
+    animationGroups: []
   };
 }
 
-/** Copy one element onto later slides. Omit `every` to copy onto each later slide; otherwise copy every `every` slides, counting from the current one. */
-export function duplicateElementOntoFollowingSlides(deck: Deck, slideId: string, elementId: string, every?: number): Deck {
+/** Copy one element onto later slides. Omit `every` to copy onto each later slide; otherwise copy every `every` slides, counting from the current one. `limit` stops after that many copies. */
+export function duplicateElementOntoFollowingSlides(deck: Deck, slideId: string, elementId: string, every?: number, limit?: number): Deck {
   const index = deck.slides.findIndex((slide) => slide.id === slideId);
   const sourceSlide = index < 0 ? undefined : deck.slides[index];
   const source = sourceSlide?.elements.find((element) => element.id === elementId);
   if (!source || !sourceSlide) return deck;
   const step = every === undefined ? 1 : Math.floor(every);
-  if (step < 1) return deck;
+  const cap = limit === undefined ? Number.POSITIVE_INFINITY : Math.floor(limit);
+  if (step < 1 || cap < 1) return deck;
   const members = source.type === "group" ? collectGroupCopy(sourceSlide.elements, source.id) : [structuredClone(source)];
-  for (let offset = step; index + offset < deck.slides.length; offset += step) {
+  let copied = 0;
+  for (let offset = step; index + offset < deck.slides.length && copied < cap; offset += step, copied += 1) {
     deck.slides[index + offset]!.elements.push(...reidentifyElements(structuredClone(members), true));
   }
   return deck;

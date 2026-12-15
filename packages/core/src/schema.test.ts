@@ -25,6 +25,10 @@ describe("deck schema", () => {
     danglingAnimation.slides[0]!.timeline.push({ id: "animation", targetElementId: "missing", phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out" });
     expect(parseDeckText(JSON.stringify(danglingAnimation))).toMatchObject({ ok: false });
 
+    const unknownGroup = createDeck();
+    unknownGroup.slides[0]!.timeline.push({ id: "animation", targetElementId: unknownGroup.slides[0]!.elements[0]!.id, phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out", groupId: "missing" });
+    expect(parseDeckText(JSON.stringify(unknownGroup))).toMatchObject({ ok: false });
+
     const duplicateAnimations = createDeck();
     const elementId = duplicateAnimations.slides[0]!.elements[0]!.id;
     const step = { id: "animation", targetElementId: elementId, phase: "entrance" as const, effect: "fade" as const, trigger: "onClick" as const, delayMs: 0, durationMs: 500, easing: "ease-out" };
@@ -232,6 +236,16 @@ describe("deck schema", () => {
     expect(stepped.slides[2]!.elements).toHaveLength(1);
     expect(stepped.slides[3]!.elements).toHaveLength(0);
     expect(stepped.slides[4]!.elements).toHaveLength(1);
+    const once = duplicateElementOntoFollowingSlides({
+      ...parsed.deck,
+      slides: [
+        parsed.deck.slides[0]!,
+        { ...parsed.deck.slides[0]!, id: "next", elements: [] },
+        { ...parsed.deck.slides[0]!, id: "after", elements: [] }
+      ]
+    }, parsed.deck.slides[0]!.id, parsed.deck.slides[0]!.elements[0]!.id, 1, 1);
+    expect(once.slides[1]!.elements).toHaveLength(1);
+    expect(once.slides[2]!.elements).toHaveLength(0);
     const fitted = fitAspectBoxInSlide({ x: 100, y: 900, width: 1000, height: 100 }, 0.5, { width: 1920, height: 1080 });
     expect(fitted).toEqual({ x: 100, y: 0, width: 540, height: 1080 });
   });

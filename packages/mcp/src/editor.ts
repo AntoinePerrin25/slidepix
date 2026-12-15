@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   animationStepSchema,
   deckSchema,
+  dropAnimationTargets,
   duplicateElementOntoFollowingSlides,
   elementSchema,
   parseDeckText,
@@ -52,13 +53,14 @@ export function createEditor(initial: Deck): SlidepixEditor {
     addElement: (ref: unknown, input: unknown) => commit((draft) => addElement(draft, ref, object(input, "addElement"))),
     updateElement: (ref: unknown, elementId: unknown, patch: unknown) => commit((draft) => updateElement(draft, ref, elementId, object(patch, "updateElement patch"))),
     removeElement: (ref: unknown, elementId: unknown) => commit((draft) => removeElement(draft, ref, elementId)),
-    duplicateFollowing: (ref: unknown, elementId: unknown, every?: unknown) => commit((draft) => {
+    duplicateFollowing: (ref: unknown, elementId: unknown, every?: unknown, limit?: unknown) => commit((draft) => {
       const slide = resolveSlide(draft, ref);
       const id = stringArg(elementId, "element id");
       if (!slide.elements.some((element) => element.id === id)) throw new Error(`Unknown element ID: ${id}`);
       const step = every === undefined ? undefined : positiveInteger(every, "every");
-      duplicateElementOntoFollowingSlides(draft, slide.id, id, step);
-      return { elementId: id, every: step ?? 1 };
+      const cap = limit === undefined ? undefined : positiveInteger(limit, "limit");
+      duplicateElementOntoFollowingSlides(draft, slide.id, id, step, cap);
+      return { elementId: id, every: step ?? 1, ...(cap === undefined ? {} : { limit: cap }) };
     }),
     setMetadata: (patch: unknown) => commit((draft) => {
       Object.assign(draft.metadata, pick(object(patch, "setMetadata"), ["title", "author", "description"]));
@@ -119,6 +121,7 @@ function addSlide(deck: Deck, input: Record<string, unknown>): { id: string; ind
     orientation: slideOrientation(input.orientation),
     transition: { type: "none", durationMs: 500, easing: "ease-in-out", ...(input.transition && typeof input.transition === "object" ? input.transition as Slide["transition"] : {}) },
     timeline: [],
+    animationGroups: [],
     slots: {},
     elements: []
   };
@@ -194,7 +197,7 @@ function removeElement(deck: Deck, ref: unknown, elementId: unknown): { id: stri
     if (element.type === "chart" && element.dataLink && removed.has(element.dataLink.elementId)) delete element.dataLink;
     return element;
   });
-  slide.timeline = slide.timeline.filter((step) => !removed.has(step.targetElementId));
+  dropAnimationTargets(slide, removed);
   return { id };
 }
 

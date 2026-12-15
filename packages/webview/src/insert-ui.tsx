@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import { NumberField } from "./fields";
 import { defaultRepeatSpec, repeatGrid, repeatSummary, type RepeatGrid, type RepeatMode, type RepeatSpec } from "./repeat";
 import { slideTemplates, templateReference } from "./templates";
 
@@ -128,13 +129,13 @@ export function RepeatControl({ x, y, width, height, pageWidth, pageHeight, tile
         <button type="button" aria-pressed={spec.mode === "fit"} onClick={() => chooseMode("fit")}>Fit in a frame</button>
       </div>
       <div className="repeat-grid">
-        <Stepper label="Across" value={spec.columns} min={1} max={16} autoFocus onChange={(columns) => setSpec((current) => ({ ...current, columns }))} />
-        <Stepper label="Down" value={spec.rows} min={1} max={16} onChange={(rows) => setSpec((current) => ({ ...current, rows }))} />
+        <NumberField label="Across" value={spec.columns} min={1} max={16} autoFocus onChange={(columns) => setSpec((current) => ({ ...current, columns }))} />
+        <NumberField label="Down" value={spec.rows} min={1} max={16} onChange={(rows) => setSpec((current) => ({ ...current, rows }))} />
       </div>
       <div className="repeat-gap">
-        {linked ? <Stepper label="Gap" value={spec.gapX} min={0} max={400} onChange={(gap) => setSpec((current) => ({ ...current, gapX: gap, gapY: gap }))} /> : <>
-          <Stepper label="Horizontal gap" value={spec.gapX} min={0} max={400} onChange={(gapX) => setSpec((current) => ({ ...current, gapX }))} />
-          <Stepper label="Vertical gap" value={spec.gapY} min={0} max={400} onChange={(gapY) => setSpec((current) => ({ ...current, gapY }))} />
+        {linked ? <NumberField className="span-2" label="Gap" value={spec.gapX} min={0} max={400} onChange={(gap) => setSpec((current) => ({ ...current, gapX: gap, gapY: gap }))} /> : <>
+          <NumberField label="Horizontal gap" value={spec.gapX} min={0} max={400} onChange={(gapX) => setSpec((current) => ({ ...current, gapX }))} />
+          <NumberField label="Vertical gap" value={spec.gapY} min={0} max={400} onChange={(gapY) => setSpec((current) => ({ ...current, gapY }))} />
         </>}
         <button type="button" className="repeat-link" aria-pressed={linked} aria-label={linked ? "Set horizontal and vertical gaps separately" : "Use the same gap both ways"} title={linked ? "Set horizontal and vertical gaps separately" : "Use the same gap both ways"} onClick={() => {
           setLinked((value) => {
@@ -144,10 +145,10 @@ export function RepeatControl({ x, y, width, height, pageWidth, pageHeight, tile
         }}><span className={`codicon codicon-${linked ? "link" : "debug-disconnect"}`} /></button>
       </div>
       <div className="repeat-grid">
-        <Stepper label={spec.mode === "step" ? "Box width" : "Frame width"} value={spec.width} min={1} max={8000} onChange={(boxWidth) => setSpec((current) => ({ ...current, width: boxWidth }))} />
-        <Stepper label={spec.mode === "step" ? "Box height" : "Frame height"} value={spec.height} min={1} max={8000} onChange={(boxHeight) => setSpec((current) => ({ ...current, height: boxHeight }))} />
+        <NumberField label={spec.mode === "step" ? "Box width" : "Frame width"} value={spec.width} min={1} max={8000} onChange={(boxWidth) => setSpec((current) => ({ ...current, width: boxWidth }))} />
+        <NumberField label={spec.mode === "step" ? "Box height" : "Frame height"} value={spec.height} min={1} max={8000} onChange={(boxHeight) => setSpec((current) => ({ ...current, height: boxHeight }))} />
       </div>
-      {spec.mode === "fit" && <Stepper label="Padding" value={spec.padding} min={0} max={400} onChange={(padding) => setSpec((current) => ({ ...current, padding }))} />}
+      {spec.mode === "fit" && <NumberField label="Padding" value={spec.padding} min={0} max={400} onChange={(padding) => setSpec((current) => ({ ...current, padding }))} />}
       <p className="repeat-summary" aria-live="polite">{"error" in grid ? grid.error : repeatSummary(grid, spec)}</p>
       <p className="repeat-help">{spec.mode === "step" ? "The selection keeps this box size. The grid grows by the gap." : "Copies resize to fill the frame. Padding is the space inside the frame."} {tileCount > 1 ? "Several objects repeat as one tile, and each extra tile is grouped." : "The first cell stays on the selection."}</p>
       <div className="repeat-actions">
@@ -156,13 +157,4 @@ export function RepeatControl({ x, y, width, height, pageWidth, pageHeight, tile
       </div>
     </form>, document.body)}
   </>;
-}
-
-function Stepper({ label, value, min, max, autoFocus = false, onChange }: { label: string; value: number; min: number; max: number; autoFocus?: boolean; onChange(value: number): void }) {
-  const update = (next: number) => {
-    if (!Number.isFinite(next)) return;
-    onChange(Math.min(max, Math.max(min, Math.round(next))));
-  };
-  const nudge = (direction: -1 | 1, shift: boolean) => update(value + direction * (shift ? 10 : 1));
-  return <label className={`number-field${label === "Gap" ? " span-2" : ""}`}><span>{label}</span><span className="number-control"><button type="button" tabIndex={-1} title={`Decrease ${label}. Shift for 10`} aria-label={`Decrease ${label}`} onClick={(event) => nudge(-1, event.shiftKey)}><span className="codicon codicon-remove" /></button><input aria-label={label} type="number" value={value} min={min} max={max} step={1} autoFocus={autoFocus} onFocus={(event) => event.currentTarget.select()} onWheel={(event) => { if (document.activeElement !== event.currentTarget) return; event.preventDefault(); nudge(event.deltaY > 0 ? -1 : 1, event.shiftKey); }} onChange={(event) => update(Number(event.target.value))} /><button type="button" tabIndex={-1} title={`Increase ${label}. Shift for 10`} aria-label={`Increase ${label}`} onClick={(event) => nudge(1, event.shiftKey)}><span className="codicon codicon-add" /></button></span></label>;
 }

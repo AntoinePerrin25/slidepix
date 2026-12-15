@@ -11,6 +11,7 @@ export type DeckMergeConflict = {
   slideId?: string;
   elementId?: string;
   animationId?: string;
+  animationGroupId?: string;
   base?: unknown;
   ours?: unknown;
   theirs?: unknown;
@@ -21,7 +22,7 @@ export type DeckMergeResult =
   | { ok: true; deck: Deck; text: string; conflicts: [] }
   | { ok: false; deck?: Deck; text?: string; conflicts: DeckMergeConflict[] };
 
-type EntityContext = Pick<DeckMergeConflict, "slideId" | "elementId" | "animationId">;
+type EntityContext = Pick<DeckMergeConflict, "slideId" | "elementId" | "animationId" | "animationGroupId">;
 type MergeState = {
   conflicts: DeckMergeConflict[];
   resolutions: Readonly<Record<string, DeckMergeResolution>>;
@@ -134,6 +135,7 @@ function mergeValue(
     if (field === "slides") return mergeEntityArray(base, ours, theirs, path, "slideId", entity, state);
     if (field === "elements") return mergeEntityArray(base, ours, theirs, path, "elementId", entity, state);
     if (field === "timeline") return mergeEntityArray(base, ours, theirs, path, "animationId", entity, state);
+    if (field === "animationGroups") return mergeEntityArray(base, ours, theirs, path, "animationGroupId", entity, state);
     return mergeIndexedArray(base, ours, theirs, path, entity, state);
   }
 
@@ -203,7 +205,7 @@ function mergeEntityArray(
   ours: unknown[],
   theirs: unknown[],
   path: string[],
-  entityKey: "slideId" | "elementId" | "animationId",
+  entityKey: "slideId" | "elementId" | "animationId" | "animationGroupId",
   parentEntity: EntityContext,
   state: MergeState
 ): unknown[] {
@@ -321,7 +323,7 @@ function addConflict(
 }
 
 function conflictId(kind: DeckMergeConflictKind, path: string[], entity: EntityContext): string {
-  return [kind, entity.slideId, entity.elementId, entity.animationId, ...path].filter(Boolean).join(":");
+  return [kind, entity.slideId, entity.elementId, entity.animationId, entity.animationGroupId, ...path].filter(Boolean).join(":");
 }
 
 function selectResolution(resolution: DeckMergeResolution, base: MaybeValue, ours: MaybeValue, theirs: MaybeValue): MaybeValue {
