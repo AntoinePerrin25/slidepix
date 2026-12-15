@@ -79,8 +79,8 @@ people, and no watermark.
    ```
 
 6. Run the smoke renderer again and visually inspect the contact sheet, PDF,
-   and `slides/` frames. `packages/core/src/example.test.ts` enforces the
-   feature coverage and checks every embedded asset exists.
+   and `slides/` frames. `packages/core/src/example.test.ts` checks that the
+   demo still parses, renders each slide, and that every embedded asset exists.
 
 Do not hand-edit content hashes. If an asset changes, generate its new SHA-256
 name and update the deck through `build-demo.mjs`.
