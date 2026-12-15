@@ -326,6 +326,8 @@ describe("shared document rendering", () => {
     expect(html).toContain("@page slidepix-1080x1920{size:1080px 1920px;margin:0}");
     const present = renderDeckDocument(deck, undefined, { mode: "present" });
     expect(present).toContain("s.style.left='0px'");
+    expect(present).toContain("function complete()");
+    expect(present).toContain("window.slidepixComplete=complete");
     const script = present.match(/<script>([\s\S]*)<\/script>/)?.[1];
     expect(script).toBeTruthy();
     expect(() => new Function(script!)).not.toThrow();

@@ -81,7 +81,8 @@ function addOfflineRuntime(html: string, slideCount: number): string {
 const count=${slideCount},nextKeys=new Set(['ArrowRight','ArrowDown',' ','PageDown']),previousKeys=new Set(['ArrowLeft','ArrowUp','PageUp']);let index=0;
 function next(){if(window.slidepixAdvance?.())return;if(index<count-1){index++;window.slidepixShow?.(index,'initial')}}
 function previous(){if(index>0){index--;window.slidepixShow?.(index,'final')}}
-addEventListener('keydown',event=>{if(nextKeys.has(event.key)){event.preventDefault();next()}else if(previousKeys.has(event.key)){event.preventDefault();previous()}});
+function skip(){if(window.slidepixComplete?.())return;if(index<count-1){index++;window.slidepixShow?.(index,'final')}}
+addEventListener('keydown',event=>{if(event.key==='ArrowRight'&&event.shiftKey){event.preventDefault();skip();return}if(nextKeys.has(event.key)){event.preventDefault();next()}else if(previousKeys.has(event.key)){event.preventDefault();previous()}});
 addEventListener('click',()=>next());
 })();</script>`;
   return html.replace("<head>", `<head>${csp}`).replace("</body>", `${controller}</body>`);
