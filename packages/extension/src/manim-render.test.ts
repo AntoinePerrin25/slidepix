@@ -1,3 +1,5 @@
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import * as path from "node:path";
 import {
@@ -19,6 +21,9 @@ import {
   parseManimProgress,
   resolveManimLaunch,
   scriptContentFingerprint,
+  stageRenderedAsset,
+  publishStagedAsset,
+  discardStagedAsset,
   uvInstallCommand
 } from "./manim-render.js";
 
@@ -194,5 +199,20 @@ class Outro(MovingCameraScene):
   it("fingerprints script content deterministically", () => {
     expect(scriptContentFingerprint("alpha")).toBe(scriptContentFingerprint("alpha"));
     expect(scriptContentFingerprint("alpha")).not.toBe(scriptContentFingerprint("beta"));
+  });
+
+  it("publishes a rendered file only after the staged bytes are accepted", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "slidepix-manim-stage-"));
+    const deckPath = path.join(root, "talk.slidepix.json");
+    const staged = await stageRenderedAsset(deckPath, Buffer.from("new-bytes"), "talk-Scene.png");
+    const previous = path.join(root, "talk.assets", "talk-Scene.png");
+    await import("node:fs/promises").then(({ writeFile }) => writeFile(previous, "old-bytes"));
+    expect(await readFile(previous, "utf8")).toBe("old-bytes");
+    expect(await readFile(staged.stagedPath, "utf8")).toBe("new-bytes");
+    await discardStagedAsset(staged);
+    expect(await readFile(previous, "utf8")).toBe("old-bytes");
+    const again = await stageRenderedAsset(deckPath, Buffer.from("new-bytes"), "talk-Scene.png");
+    await publishStagedAsset(again);
+    expect(await readFile(previous, "utf8")).toBe("new-bytes");
   });
 });

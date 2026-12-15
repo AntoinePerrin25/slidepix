@@ -3,7 +3,15 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import * as path from "node:path";
 import { parseDeckText, type Deck } from "@slidepix/core";
 import { deckMediaReferences, resolveMediaPath, type DeckMediaReference } from "@slidepix/core/assets";
+import { MediaEscapeError, MediaMissingError, resolveContainedMediaPath } from "../contained-media";
 import { LIVE_LIMITS } from "./limits";
+
+export class UnreadableMediaError extends Error {
+  constructor(readonly skipped: string[]) {
+    super(`Could not read media: ${skipped.join(", ")}`);
+    this.name = "UnreadableMediaError";
+  }
+}
 
 export function deckRelativePath(deckFsPath: string, workspaceRoots: string[]): string {
   const resolved = path.resolve(deckFsPath);
@@ -43,22 +51,7 @@ export async function relocateMirror(fromDeck: string, toWorkspace: string, rela
   await writeFile(deckPath, text, "utf8");
   const parsed = parseDeckText(text);
   if (!parsed.ok) return deckPath;
-  for (const item of referencedMedia(parsed.deck)) {
-    let source: string;
-    try {
-      source = resolveMediaPath(fromDeck, item.reference, item.storage, linkedRoots);
-    } catch {
-      continue;
-    }
-    let target: string;
-    try {
-      target = resolveMediaPath(deckPath, item.reference, item.storage, [toWorkspace]);
-    } catch {
-      continue;
-    }
-    await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, await readFile(source));
-  }
+  await copyReferencedMedia(fromDeck, deckPath, parsed.deck, linkedRoots, [toWorkspace]);
   return deckPath;
 }
 
@@ -66,7 +59,13 @@ export async function writeMirroredBytes(deckPath: string, item: DeckMediaRefere
   if (bytes.byteLength > LIVE_LIMITS.maxAssetBytes) throw new Error("Media files are limited to 100 MB.");
   const hash = createHash("sha256").update(bytes).digest("hex");
   if (expectedSha256 && hash !== expectedSha256) throw new Error("The received media did not match its checksum.");
-  const destination = resolveMediaPath(deckPath, item.reference, item.storage, linkedRoots);
+  let destination: string;
+  try {
+    destination = await resolveContainedMediaPath(deckPath, item.reference, item.storage, linkedRoots);
+  } catch (error) {
+    if (!(error instanceof MediaMissingError)) throw error;
+    destination = resolveMediaPath(deckPath, item.reference, item.storage, linkedRoots);
+  }
   await mkdir(path.dirname(destination), { recursive: true });
   const temporary = `${destination}.${process.pid}.partial`;
   await writeFile(temporary, bytes);
@@ -113,20 +112,21 @@ export async function copyDeckSnapshot(deckPath: string, destinationDir: string,
   const destinationDeck = path.join(destinationDir, path.basename(deckPath));
   await writeFile(destinationDeck, text, "utf8");
   if (!parsed.ok) return;
-  for (const item of referencedMedia(parsed.deck)) {
-    let source: string;
+  await copyReferencedMedia(deckPath, destinationDeck, parsed.deck, linkedRoots, [destinationDir]);
+}
+
+async function copyReferencedMedia(fromDeck: string, toDeck: string, deck: Deck, fromRoots: string[], toRoots: string[]): Promise<void> {
+  const skipped: string[] = [];
+  for (const item of referencedMedia(deck)) {
     try {
-      source = resolveMediaPath(deckPath, item.reference, item.storage, linkedRoots);
-    } catch {
-      continue;
+      const source = await resolveContainedMediaPath(fromDeck, item.reference, item.storage, fromRoots);
+      const target = resolveMediaPath(toDeck, item.reference, item.storage, toRoots);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, await readFile(source));
+    } catch (error) {
+      if (error instanceof MediaMissingError || error instanceof MediaEscapeError || (error as NodeJS.ErrnoException).code === "ENOENT") skipped.push(item.reference);
+      else skipped.push(item.reference);
     }
-    let target: string;
-    try {
-      target = resolveMediaPath(destinationDeck, item.reference, item.storage, [destinationDir]);
-    } catch {
-      continue;
-    }
-    await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, await readFile(source));
   }
+  if (skipped.length) throw new UnreadableMediaError(skipped);
 }

@@ -84,6 +84,29 @@ describe("document history", () => {
     expect(undone.text).not.toContain("Local title");
   });
 
+  it("refuses to undo when a collaborator changed the same field", () => {
+    const base = createDeck("History");
+    const edited = structuredClone(base);
+    edited.slides[0]!.title = "Local title";
+    const remote = structuredClone(edited);
+    remote.slides[0]!.title = "Remote title";
+    const history = recordDocumentEdit(emptyDocumentHistory(), serializeDeck(base), serializeDeck(edited));
+    const undone = undoDocument(history, serializeDeck(remote));
+    expect(undone && "error" in undone && undone.error).toContain("could not undo without overwriting another change");
+  });
+
+  it("says redo when a redo would overwrite the same field", () => {
+    const base = createDeck("History");
+    const edited = structuredClone(base);
+    edited.slides[0]!.title = "Local title";
+    const history = undoDocument(recordDocumentEdit(emptyDocumentHistory(), serializeDeck(base), serializeDeck(edited)), serializeDeck(edited))!.history;
+    const remote = structuredClone(base);
+    remote.slides[0]!.title = "Remote title";
+    const redone = redoDocument(history, serializeDeck(remote));
+    expect(redone && "error" in redone && redone.error).toContain("could not redo without overwriting another change");
+    expect(redone && "error" in redone && redone.error).not.toContain("could not undo");
+  });
+
   it("names a slide rename and marks the undone step", () => {
     const base = createDeck("History");
     const edited = structuredClone(base);

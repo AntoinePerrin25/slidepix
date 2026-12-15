@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { lstat, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { createDeck, duplicateSlide, elementSchema } from "@slidepix/core";
@@ -108,9 +108,25 @@ describe("standalone web export", () => {
       x: 0, y: 0, width: 100, height: 100, z: 1
     }));
 
-    await expect(buildWebExport(deck, deckPath, destination, [root])).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(buildWebExport(deck, deckPath, destination, [root])).rejects.toThrow("Missing media file: missing.png");
     expect(await pathExistsForTest(destination)).toBe(false);
     expect((await readdir(root)).some((name) => name.startsWith(".talk-web-"))).toBe(false);
+  });
+
+  it("rejects a symlink whose real target leaves the asset directory", async () => {
+    const root = await temporaryRoot();
+    const deckPath = path.join(root, "talk.slidepix.json");
+    const assets = path.join(root, "talk.assets");
+    await mkdir(assets);
+    const secret = path.join(root, "secret.txt");
+    await writeFile(secret, "secret");
+    await symlink(secret, path.join(assets, "picture.png"));
+    const deck = createDeck("Symlink");
+    deck.slides[0]!.elements.push(elementSchema.parse({
+      id: "linked-out", morphKey: "linked-out", type: "image", src: "picture.png", storage: "embedded",
+      x: 0, y: 0, width: 100, height: 100, z: 1
+    }));
+    await expect(buildWebExport(deck, deckPath, path.join(root, "talk-web"), [root])).rejects.toThrow(/escapes/);
   });
 });
 

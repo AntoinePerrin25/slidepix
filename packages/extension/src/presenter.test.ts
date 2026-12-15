@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createDeck } from "@slidepix/core";
+import { createDeck, duplicateSlide } from "@slidepix/core";
 import { presenterHtml } from "./presenter";
 
 describe("presenter panel HTML", () => {
@@ -19,5 +19,20 @@ describe("presenter panel HTML", () => {
     expect(html).toContain("function animationLabel");
     expect(html).toContain("e.key==='ArrowRight'&&e.shiftKey");
     expect(html).toContain("command:'skip-slide'");
+    expect(html).toContain("e.data.type==='deck'");
+  });
+
+  it("reopens at the session index and keeps the session timer", () => {
+    const deck = createDeck("Presenter");
+    deck.slides[0]!.notes = "Opening notes";
+    const next = duplicateSlide(deck.slides[0]!);
+    next.notes = "Second notes";
+    deck.slides.push(next);
+    const startedAt = 1_700_000_000_000;
+    const html = presenterHtml({ port: 8123, url: (pathname) => `http://127.0.0.1:8123${pathname}?token=test`, startedAt }, deck, 1);
+
+    expect(html).toContain('id="current"><iframe src="http://127.0.0.1:8123/frame?token=test&index=1"');
+    expect(html).toContain("Second notes");
+    expect(html).toContain(`let started=${startedAt}`);
   });
 });

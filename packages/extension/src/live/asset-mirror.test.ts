@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createDeck, serializeDeck } from "@slidepix/core";
-import { containedDeckPath, copyDeckSnapshot, deckRelativePath, mirrorPaths, relocateMirror, removeStaleMirrors, selectGuestPlace, writeMirroredBytes } from "./asset-mirror";
+import { containedDeckPath, copyDeckSnapshot, deckRelativePath, mirrorPaths, relocateMirror, removeStaleMirrors, selectGuestPlace, UnreadableMediaError, writeMirroredBytes } from "./asset-mirror";
 
 describe("asset mirror", () => {
   it("rejects a mirror path that escapes the session workspace", () => {
@@ -85,5 +85,28 @@ describe("asset mirror", () => {
     expect(moved).toBe(containedDeckPath(destination, "notes/talk.slidepix.json"));
     expect(await readFile(path.join(destination, "notes", "talk.assets", "picture.png"), "utf8")).toBe("pixels");
     expect(() => containedDeckPath(destination, "../outside.slidepix.json")).toThrow(/escapes/);
+  });
+
+  it("fails a local copy when a referenced file cannot be read", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "slidepix-live-"));
+    const deckPath = path.join(root, "talk.slidepix.json");
+    const deck = createDeck("Mirror");
+    deck.slides[0]!.elements.push({
+      ...deck.slides[0]!.elements[0]!,
+      id: "image-1",
+      morphKey: "image-1",
+      type: "image",
+      src: "missing.png",
+      storage: "embedded",
+      crop: { x: 0, y: 0, width: 1, height: 1 },
+      borderRadius: 0,
+      edgeFade: 0,
+      border: { width: 0, color: "transparent" },
+      lockAspectRatio: true
+    });
+    await writeFile(deckPath, serializeDeck(deck));
+    const destination = await mkdtemp(path.join(tmpdir(), "slidepix-copy-"));
+    await expect(copyDeckSnapshot(deckPath, destination, [root])).rejects.toBeInstanceOf(UnreadableMediaError);
+    await expect(copyDeckSnapshot(deckPath, destination, [root])).rejects.toThrow("missing.png");
   });
 });
