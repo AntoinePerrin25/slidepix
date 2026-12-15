@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { manimSettingsFingerprint, parseDeckText, serializeDeck, type Deck, type HostToWebviewMessage, type SelectionHighlight, type WebviewToHostMessage } from "@slidepix/core";
+import { manimSettingsFingerprint, parseDeckText, serializeDeck, type Deck, type HistoryEdit, type HostToWebviewMessage, type SelectionHighlight, type WebviewToHostMessage } from "@slidepix/core";
 import { deckAssetDirectory, resolveMediaPath } from "@slidepix/core/assets";
 
 import { exportPptx } from "./pptx-export-command";
@@ -535,7 +535,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     this.setHistory(uri, recordDocumentEdit(this.historyFor(uri), previousText, nextText));
   }
 
-  private historyState(uri: vscode.Uri): { canUndo: boolean; canRedo: boolean } {
+  private historyState(uri: vscode.Uri): { canUndo: boolean; canRedo: boolean; edits: HistoryEdit[] } {
     return historyFlags(this.historyFor(uri));
   }
 
@@ -1204,7 +1204,7 @@ function editResult(
   text: string,
   reason?: "stale" | "invalid" | "applyFailed",
   message?: string,
-  flags?: { canUndo: boolean; canRedo: boolean }
+  flags?: { canUndo: boolean; canRedo: boolean; edits: HistoryEdit[] }
 ): Extract<HostToWebviewMessage, { type: "documentEditResult" }> {
   const parsed = parseDeckText(text);
   return {

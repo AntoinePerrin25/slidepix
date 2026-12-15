@@ -164,7 +164,9 @@ always calls its resolver with both `src` and `storage`, including thumbnails.
   then enter one request-ID-based queue. The host keeps a snapshot stack of
   committed decks and restores the previous or next snapshot through
   `WorkspaceEdit`, so delete/add/move undo works while the webview has focus.
-  The host reports `canUndo`/`canRedo` on deck and history acknowledgements.
+  The host reports `canUndo`/`canRedo` and a display-only edit timeline on deck
+  and history acknowledgements. The strip shows each recorded change; undone
+  steps stay visible and faded. Clicking a step does not restore it.
 - The export ribbon orders PNG, PDF, PPTX, then Web. PPTX delegates destination
   selection and native OOXML generation to the extension host and never reads
   local media from the webview.
