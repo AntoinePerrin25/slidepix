@@ -93,7 +93,10 @@ publishing it.
 Publish by pushing a tag that matches the extension version. `0.4.0` and
 `v0.4.0` both match version `0.4.0`. A branch push does not publish.
 `.github/workflows/publish.yml` checks the tag, runs the tests, then
-`pnpm publish:all`.
+`pnpm publish:all`. It attaches every platform VSIX to the GitHub release
+for that tag, including when a registry upload fails after the packages exist.
+A manual run of the same workflow publishes the Marketplace only: it skips
+Open VSX and does not write the GitHub release.
 
 The Marketplace no longer accepts a Personal Access Token from this workflow.
 Create one Trusted Publishing policy at

@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "*.*.*"
+  workflow_dispatch:
 
 concurrency:
   group: marketplace-publish
@@ -13,7 +14,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       id-token: write
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +27,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Match the tag to the extension version
+        if: github.event_name == 'push'
         run: |
           version="$(node -p "require('./packages/extension/package.json').version")"
           tag="${GITHUB_REF_NAME#v}"
@@ -34,6 +36,7 @@ jobs:
             exit 1
           fi
       - name: Require the Open VSX token
+        if: github.event_name == 'push'
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
@@ -45,6 +48,30 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm docs:check
       - name: Publish to the Marketplace and Open VSX
+        id: registries
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: pnpm publish:all
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            pnpm build
+            pnpm --filter slidepix-deck publish:all -- --marketplace
+          else
+            pnpm publish:all
+          fi
+      - name: Add the VSIX files to the GitHub release
+        if: github.event_name == 'push' && always() && steps.registries.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(packages/extension/slidepix-deck-*-"${GITHUB_REF_NAME#v}".vsix)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No VSIX files were produced."
+            exit 1
+          fi
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" "${files[@]}" --title "$tag" --generate-notes
+          fi
