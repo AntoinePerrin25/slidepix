@@ -302,8 +302,10 @@ keybindings, bundled files, and VS Code engine compatibility. Its build emits
 the extension, MCP server, and standalone semantic merge-driver bundles.
 `scripts/package-targets.mjs` writes every platform VSIX: `vsce package` runs
 once, then each other target is a copy with a different iroh binary and
-manifest `TargetPlatform`. `scripts/publish-all.mjs` uploads those VSIXes
-concurrently. See the script table in root [architecture.md](../../architecture.md)
+manifest `TargetPlatform`. `scripts/publish-all.mjs` uploads every Marketplace VSIX in one
+`vsce publish`, then uploads the same files to Open VSX. A tag push runs
+`.github/workflows/publish.yml`, which calls this script with Marketplace
+trusted publishing. See the script table in root [architecture.md](../../architecture.md)
 before altering build outputs.
 
 The Explorer context menu contributes **SlidePix: Create Deck** so the selected
