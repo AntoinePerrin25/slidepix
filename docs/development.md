@@ -26,7 +26,9 @@ pnpm docs:check
 pnpm test:live
 ```
 
-`pnpm test:live` is separate from `pnpm test`. It binds two local iroh endpoints
+`pnpm test:mutate` is separate from `pnpm test`. It runs Stryker against the
+behavioral modules listed in `architecture.md` and writes JSON reports under
+`reports/mutation/`. `pnpm test:live` is also separate from `pnpm test`. It binds two local iroh endpoints
 with relays disabled. `pnpm package` stages the current platform's iroh binary
 and passes `--target` to vsce from a Node script, so the same command works in
 `cmd.exe`. `pnpm package:all` covers darwin-arm64, linux-x64,

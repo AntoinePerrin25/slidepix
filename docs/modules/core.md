@@ -202,7 +202,12 @@ reach into `src`.
 
 `src/schema.test.ts` covers deck creation, round-trip serialization, invalid
 JSON, future schema versions, identity/reference integrity, morph-key
-duplication, and asset traversal. `src/merge.test.ts` covers clean semantic
+duplication, and asset traversal. `src/assets.test.ts` covers which media a
+deck points at and the real-path containment of embedded and linked files.
+`src/groups.test.ts`, `src/animations.test.ts`, `src/manim.test.ts`, and
+`src/vector.test.ts` cover grouping, animation timing, Manim settings, and
+SVG/path safety. `pnpm test:mutate` mutation-tests those modules.
+`src/merge.test.ts` covers clean semantic
 merges, additions, cells, delete/edit and value conflicts, resolutions,
 ordering, and determinism.
 `src/render.test.ts` covers presenter-frame selection/fitting, presentation

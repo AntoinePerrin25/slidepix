@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { mkdtempSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { createDeck, duplicateElementOntoFollowingSlides, duplicateSlide, fitAspectBoxInSlide, fitChromeBox, morphMatchToken, parseDeckText, serializeDeck, slideSize } from "./schema.js";
 import { renderDeckDocument, renderMarkdown } from "./render.js";
@@ -90,11 +92,11 @@ describe("deck schema", () => {
   });
 
   it("resolves linked media only inside explicitly allowed workspace roots", () => {
-    const workspace = path.resolve("/workspace");
+    const workspace = mkdtempSync(path.join(tmpdir(), "slidepix-schema-"));
     const deckPath = path.join(workspace, "decks", "talk.slidepix.json");
 
     expect(resolveMediaPath(deckPath, "../media/chart.png", "linked", [workspace]))
-      .toBe(path.join(workspace, "media", "chart.png"));
+      .toBe(path.join(realpathSync(workspace), "media", "chart.png"));
     expect(() => resolveMediaPath(deckPath, "../../../secret", "linked", [workspace]))
       .toThrow(/workspace roots/);
   });

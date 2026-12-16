@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSafePath, isSafeSvg, syncVectors, vectorMarkup, type VectorModel } from "./vector.js";
+import { anchorPoint, isSafePath, isSafeSvg, syncVectors, vectorMarkup, type VectorModel } from "./vector.js";
 
 function connector(partial: Partial<VectorModel> = {}): VectorModel {
   return {
@@ -50,5 +50,40 @@ describe("vectors", () => {
     expect(isSafePath("M 0 0 <script>")).toBe(false);
     expect(isSafeSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>`)).toBe(true);
     expect(isSafeSvg(`<svg><script>alert(1)</script></svg>`)).toBe(false);
+    expect(isSafeSvg(`<svg><rect onclick="alert(1)"/></svg>`)).toBe(false);
+    expect(isSafeSvg(`<svg><a href="javascript:alert(1)"/></svg>`)).toBe(false);
+    expect(isSafeSvg(`<svg><foreignObject>x</foreignObject></svg>`)).toBe(false);
+    expect(isSafeSvg(`<svg><!-- hide --><rect/></svg>`)).toBe(false);
+    expect(isSafeSvg(`<div></div>`)).toBe(false);
+    expect(isSafeSvg(`<svg><rect/></svg><script></script>`)).toBe(false);
+    expect(isSafePath("M 0 0 L 10 10".padEnd(20_001, " "))).toBe(false);
+    expect(isSafeSvg("")).toBe(false);
+    expect(isSafeSvg(`  <svg><rect/></svg>  `)).toBe(true);
+    expect(isSafeSvg("<svg><rect/>")).toBe(false);
+    expect(isSafeSvg("prefix</svg>")).toBe(false);
+    expect(isSafeSvg(`<svg>${"x".repeat(100_000)}</svg>`)).toBe(false);
+    expect(isSafePath("M".padEnd(20_000, " "))).toBe(true);
+    for (const svg of [
+      "<svg><iframe src='about:blank'/></svg>",
+      "<svg><object data='x'/></svg>",
+      "<svg><embed src='x'/></svg>",
+      "<svg><image href='x'/></svg>",
+      "<svg><use href='#a'/></svg>",
+      "<svg><link href='x'/></svg>",
+      "<svg><style>rect{fill:url(javascript:alert(1))}</style></svg>",
+      "<svg><animate attributeName='x'/></svg>",
+      "<svg><set attributeName='x'/></svg>",
+      "<svg><rect href='data:text/html,hi'/></svg>"
+    ]) expect(isSafeSvg(svg)).toBe(false);
+  });
+
+  it("rotates an anchor around the element center and refuses to paint an unsafe vector", () => {
+    const rotated = anchorPoint({ x: 0, y: 0, width: 100, height: 100, rotation: 90 }, "right");
+    expect(rotated.x).toBeCloseTo(50);
+    expect(rotated.y).toBeCloseTo(100);
+    const painted = vectorMarkup(connector({ kind: "path", d: "M 0 0 L 10 10", markerEnd: "none", stroke: `red" onload="alert(1)` }));
+    expect(painted.match(/stroke="([^"]*)"/)?.[1]).toBe("red&quot; onload=&quot;alert(1)");
+    expect(vectorMarkup(connector({ kind: "svg", svg: `<svg><script>alert(1)</script></svg>` }))).toBe("");
+    expect(vectorMarkup(connector({ kind: "path", d: "M 0 0 <script>", markerEnd: "none" }))).not.toContain("<script>");
   });
 });

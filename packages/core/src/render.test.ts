@@ -345,4 +345,28 @@ describe("shared document rendering", () => {
     expect(script).toBeTruthy();
     expect(() => new Function(script!)).not.toThrow();
   });
+
+  it("escapes raw HTML and refuses links that are not http, https, mailto, or an anchor", () => {
+    const html = renderMarkdown([
+      "<script>alert(1)</script>",
+      "<img src=x onerror=alert(1)>",
+      "[bad](javascript:alert(1))",
+      "[file](file:///etc/passwd)",
+      "[ok](https://example.com/path)",
+      "[mail](mailto:a@b.example)"
+    ].join("\n\n"));
+    expect(html).not.toMatch(/<script/i);
+    expect(html).not.toMatch(/<img/i);
+    expect(html).not.toMatch(/href\s*=\s*["']?\s*javascript:/i);
+    expect(html).not.toMatch(/href\s*=\s*["']?\s*file:/i);
+    expect(html).toContain('href="https://example.com/path"');
+    expect(html).toContain('href="mailto:a@b.example"');
+  });
+
+  it("keeps speaker notes out of the rendered slide", () => {
+    const deck = createDeck("Notes");
+    deck.slides[0]!.notes = "SPEAKER_ONLY_NOTE";
+    expect(renderDeckDocument(deck, undefined, { mode: "present" })).not.toContain("SPEAKER_ONLY_NOTE");
+    expect(renderDeckDocument(deck, undefined, { mode: "print" })).not.toContain("SPEAKER_ONLY_NOTE");
+  });
 });
