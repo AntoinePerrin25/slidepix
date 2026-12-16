@@ -174,7 +174,8 @@ file must stay inside an open workspace root.
   while keeping the same token. Asset URLs include the file modification time.
   Closing the presenter does not stop the audience server.
 - `command(next|previous|first|last|skip)` clamps visible-slide state and broadcasts
-  only when the index changes. Forward navigation initializes entrance state.
+  only when the index changes. A deck with no visible slides stays at index 0.
+  Forward navigation initializes entrance state.
   `skip` and backward navigation complete the destination's timeline so a
   previously visited slide is not an unexpectedly empty canvas.
 - Shift+Right on the audience finishes the current slide's remaining
@@ -210,7 +211,8 @@ The audience runtime pauses every video on the slide being left and whenever
 the browser becomes hidden; autoplay media resumes only on the active slide.
 
 `src/presentation.test.ts` verifies boundary navigation, audience-less control
-fallback, and the explicit end-of-deck frame.
+fallback, the explicit end-of-deck frame, token rejection, hidden-slide
+clamping, and SVG/CSS sanitizing. `pnpm test:mutate` mutation-tests this server.
 
 ## `src/presenter.ts`
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { manimElementAspectRatio, manimRenderResolution, manimSettingsFingerprint } from "./manim.js";
+import { MANIM_QUALITY_FLAG, manimElementAspectRatio, manimRenderFingerprint, manimRenderResolution, manimScriptFileLabel, manimSettingsFingerprint } from "./manim.js";
 
 describe("manim helpers", () => {
   it("maps orientation to slide aspect ratio", () => {
@@ -25,5 +25,19 @@ describe("manim helpers", () => {
     const horizontal = manimSettingsFingerprint({ ...base, orientation: "horizontal" });
     const vertical = manimSettingsFingerprint({ ...base, orientation: "vertical" });
     expect(horizontal).not.toBe(vertical);
+    expect(manimSettingsFingerprint({ ...base, orientation: "horizontal", script: undefined, scene: undefined })).toContain("\"script\":\"\"");
+    expect(manimSettingsFingerprint({ ...base, orientation: "horizontal", quality: "production", transparent: true })).not.toBe(horizontal);
+    expect(manimRenderResolution("horizontal", "medium")).toEqual({ width: 1280, height: 720 });
+    expect(manimRenderResolution("vertical", "production")).toEqual({ width: 2160, height: 3840 });
+  });
+
+  it("separates a settings key from the script hash and labels the script file", () => {
+    expect(manimRenderFingerprint("settings", "hash")).toBe("settings\0hash");
+    expect(manimRenderFingerprint("settings", "a")).not.toBe(manimRenderFingerprint("settings", "b"));
+    expect(manimRenderFingerprint("left", "script")).not.toBe(manimRenderFingerprint("right", "script"));
+    expect(manimScriptFileLabel()).toBe("manim.py");
+    expect(manimScriptFileLabel("  scenes/intro.manim.py  ")).toBe("intro.manim.py");
+    expect(manimScriptFileLabel("scenes\\intro.manim.py")).toBe("intro.manim.py");
+    expect(MANIM_QUALITY_FLAG).toEqual({ low: "-ql", medium: "-qm", high: "-qh", production: "-qp" });
   });
 });

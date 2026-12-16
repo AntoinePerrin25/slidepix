@@ -113,6 +113,10 @@ export class PresentationServer {
 
   command(command: "next" | "previous" | "first" | "last" | "skip"): void {
     const count = this.deck.slides.filter((slide) => !slide.hidden).length;
+    if (count === 0) {
+      this.index = 0;
+      return;
+    }
     const previousIndex = this.index;
     if (command === "next" || command === "skip") this.index = Math.min(count - 1, this.index + 1);
     if (command === "previous") this.index = Math.max(0, this.index - 1);

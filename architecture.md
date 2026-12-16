@@ -120,6 +120,7 @@ Edit source files, then regenerate outputs with the documented commands.
 | `pnpm build` | Builds core, webview, MCP, extension, and the standalone Git merge driver in dependency order; also generates schema. |
 | `pnpm dev` | Watches the webview and extension packages for local extension development. |
 | `pnpm test` | Runs core schema/rendering tests, extension presentation-state tests, and MCP selection tests. |
+| `pnpm test:mutate` | Runs Stryker mutation testing for asset containment, groups, animations, Manim settings, vector safety, and the presentation server. It is not part of `pnpm test`. |
 | `pnpm typecheck` | Type-checks every workspace package without emitting files. |
 | `pnpm docs:check` | Verifies local Markdown links and required agent-native files. |
 | `pnpm package` | Performs a full workspace build and creates the VSIX for the current platform. The vsce target is computed in Node. Intel macOS skips the missing iroh binary and still packages. |
