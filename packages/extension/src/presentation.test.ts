@@ -1,5 +1,10 @@
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { WebSocket } from "ws";
 import { createDeck, duplicateSlide } from "@slidepix/core";
+import { deckAssetDirectory } from "@slidepix/core/assets";
 import { PresentationServer, renderPresenterFrame } from "./presentation";
 
 describe("PresentationServer navigation", () => {
@@ -186,6 +191,203 @@ describe("PresentationServer navigation", () => {
       const failure = await missing.text();
       expect(failure).toBe("Render error");
       expect(failure).not.toContain(root);
+    } finally {
+      server.dispose();
+    }
+  });
+
+  it("refuses HTTP and WebSocket clients that do not present the session token", async () => {
+    const server = new PresentationServer(createDeck("Token"), "/talks/talk.slidepix.json");
+    await server.start();
+    try {
+      const listening = (server as unknown as { server: { address(): { address: string } | null } }).server.address();
+      expect(listening?.address).toBe("127.0.0.1");
+      const missing = await fetch(`http://127.0.0.1:${server.port}/audience`);
+      const wrong = await fetch(`http://127.0.0.1:${server.port}/audience?token=wrong`);
+      expect(missing.status).toBe(403);
+      expect(wrong.status).toBe(403);
+      expect(missing.headers.get("cache-control")).toContain("no-store");
+      expect(await missing.text()).toBe("Forbidden");
+      const allowed = await fetch(server.url("/audience"));
+      expect(allowed.status).toBe(200);
+      expect(await allowed.text()).toContain("slidepix-slide");
+      const unknown = await fetch(server.url("/missing"));
+      expect(unknown.status).toBe(404);
+
+      const rejected = await new Promise<string>((resolve) => {
+        const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws?token=wrong`);
+        const finish = (reason: string) => {
+          clearTimeout(timer);
+          socket.terminate();
+          resolve(reason);
+        };
+        const timer = setTimeout(() => finish("timeout"), 1000);
+        socket.on("message", () => finish("message"));
+        socket.on("error", () => finish("error"));
+        socket.on("close", () => finish("close"));
+        socket.on("unexpected-response", () => finish("unexpected"));
+      });
+      expect(rejected).not.toBe("message");
+
+      const accepted = await new Promise<string>((resolve, reject) => {
+        const socket = new WebSocket(server.url("/ws").replace("http://", "ws://"));
+        socket.once("message", (data) => {
+          socket.close();
+          resolve(String(data));
+        });
+        socket.once("error", reject);
+      });
+      expect(JSON.parse(accepted)).toMatchObject({ type: "state", index: 0, animationState: "initial" });
+    } finally {
+      server.dispose();
+    }
+  });
+
+  it("skips hidden slides, clamps an empty deck, and keeps the last good deck when reload fails", async () => {
+    const deck = createDeck("Visible");
+    const hidden = duplicateSlide(deck.slides[0]!);
+    hidden.hidden = true;
+    deck.slides.push(hidden, duplicateSlide(deck.slides[0]!));
+    const server = new PresentationServer(deck, "/unused.slidepix.json", undefined, [], async () => {
+      throw new Error("unreadable");
+    });
+    server.command("next");
+    server.command("last");
+    expect(server.slideIndex).toBe(1);
+    server.command("first");
+    expect(server.slideIndex).toBe(0);
+    deck.slides.forEach((slide) => {
+      slide.hidden = true;
+    });
+    server.replaceDeck(deck);
+    server.command("last");
+    server.command("next");
+    expect(server.slideIndex).toBe(0);
+    await server.adoptLatestDeck();
+    expect(server.deck.metadata.title).toBe("Visible");
+  });
+
+  it("ignores a malformed command and an echo that does not match the click in flight", () => {
+    const deck = createDeck("Echo");
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    const server = new PresentationServer(deck, "/unused.slidepix.json");
+    const socket = { readyState: 1, send: () => undefined };
+    (server as unknown as { sockets: Set<typeof socket> }).sockets.add(socket);
+    server.control("next");
+    const receive = (server as unknown as { handleCommand(raw: string): void }).handleCommand.bind(server);
+    receive("not-json");
+    receive(JSON.stringify({ type: "command", command: "explode" }));
+    receive(JSON.stringify({ type: "command", command: "previous", echo: 1 }));
+    expect(server.slideIndex).toBe(0);
+    receive(JSON.stringify({ type: "command", command: "next", echo: 1 }));
+    expect(server.slideIndex).toBe(1);
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    receive(JSON.stringify({ type: "command", command: "last" }));
+    expect(server.slideIndex).toBe(2);
+    receive(JSON.stringify({ type: "command", command: "first" }));
+    expect(server.slideIndex).toBe(0);
+    expect(server.hasAudience()).toBe(true);
+    (server as unknown as { sockets: Set<{ readyState: number }> }).sockets.add({ readyState: 3 });
+    expect(server.hasAudience()).toBe(true);
+    (server as unknown as { sockets: Set<typeof socket> }).sockets.delete(socket);
+    expect(server.hasAudience()).toBe(false);
+  });
+
+  it("strips theme CSS injection from the end frame and active content from SVG assets", async () => {
+    const deck = createDeck("Frame");
+    deck.theme.background = "red;</style><script>alert(1)</script>";
+    deck.theme.foreground = "blue\"onload='alert(1)'";
+    const frame = renderPresenterFrame(deck, 9);
+    expect(frame).toContain("End of presentation");
+    expect(frame).toContain("background:red/stylescriptalert(1)/script");
+    expect(frame).toContain("color:blueonload=alert(1)");
+    expect(frame).not.toContain("<script");
+    expect(frame.match(/<\/style>/g)).toHaveLength(1);
+
+    const root = await mkdtemp(path.join(tmpdir(), "slidepix-svg-"));
+    const deckPath = path.join(root, "talk.slidepix.json");
+    const assets = deckAssetDirectory(deckPath);
+    await mkdir(assets);
+    await writeFile(path.join(assets, "picture.svg"), `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject>x</foreignObject><rect onclick="alert(1)" href="javascript:alert(1)" width="1" height="1"/></svg>`);
+    const outside = path.join(root, "secret.txt");
+    await writeFile(outside, "secret");
+    const server = new PresentationServer(deck, deckPath, undefined, [root]);
+    await server.start();
+    try {
+      const image = await fetch(`${server.url(`/asset/${encodeURIComponent("picture.svg")}`)}&storage=embedded`);
+      const body = await image.text();
+      expect(body).not.toMatch(/foreignObject|onclick|javascript:/i);
+      expect(body).toContain("<rect");
+      const escaped = await fetch(server.url(`/asset/${encodeURIComponent("../secret.txt")}`));
+      expect(escaped.status).toBe(500);
+      expect(await escaped.text()).toBe("Render error");
+      const linked = await fetch(`${server.url(`/asset/${encodeURIComponent("secret.txt")}`)}&storage=linked`);
+      expect(linked.status).toBe(200);
+      expect(await linked.text()).toBe("secret");
+      const disguised = await fetch(`${server.url(`/asset/${encodeURIComponent("../secret.txt")}`)}&storage=LINKED`);
+      expect(disguised.status).toBe(500);
+    } finally {
+      server.dispose();
+    }
+  });
+
+  it("serves print, contact, and frame documents without speaker notes", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "slidepix-routes-"));
+    const deckPath = path.join(root, "talk.slidepix.json");
+    const assets = deckAssetDirectory(deckPath);
+    await mkdir(assets);
+    await writeFile(path.join(assets, "picture.png"), "pixels");
+    const deck = createDeck("Routes");
+    deck.slides[0]!.notes = "SPEAKER_ONLY_NOTE";
+    deck.slides[0]!.elements.push({
+      id: "picture", morphKey: "picture", type: "image", src: "picture.png", storage: "embedded",
+      x: 0, y: 0, width: 100, height: 100, rotation: 0, opacity: 1, z: 1, locked: false, hidden: false,
+      crop: { x: 0, y: 0, width: 1, height: 1 }, borderRadius: 0, edgeFade: 0,
+      border: { width: 0, color: "transparent" }, lockAspectRatio: true
+    }, {
+      id: "missing", morphKey: "missing", type: "image", src: "missing.png", storage: "linked",
+      x: 20, y: 0, width: 100, height: 100, rotation: 0, opacity: 1, z: 1, locked: false, hidden: false,
+      crop: { x: 0, y: 0, width: 1, height: 1 }, borderRadius: 0, edgeFade: 0,
+      border: { width: 0, color: "transparent" }, lockAspectRatio: true
+    });
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    const server = new PresentationServer(deck, deckPath);
+    await server.start();
+    try {
+      expect(server.isRunning()).toBe(true);
+      expect(server.hasAudience()).toBe(false);
+      await server.start();
+      const print = await fetch(server.url("/print"));
+      expect(print.status).toBe(200);
+      expect(await print.text()).not.toContain("SPEAKER_ONLY_NOTE");
+      const contact = await fetch(`${server.url("/contact")}&columns=2&ids=${deck.slides[0]!.id}`);
+      expect((await contact.text())).toContain("slidepix-slide");
+      const frame = await fetch(`${server.url("/frame")}&index=1`);
+      expect(await frame.text()).toContain("slidepix-slide");
+      expect(await (await fetch(`${server.url("/frame")}&index=9`)).text()).toContain("End of presentation");
+      const audience = await (await fetch(server.url("/audience"))).text();
+      expect(audience).toContain("storage=embedded");
+      expect(audience).toMatch(/picture\.png\?token=[^"&]+&amp;storage=embedded&amp;v=\d+/);
+      expect(audience).toContain("missing.png");
+      expect(audience).toContain("storage=linked");
+      expect(audience).toContain("v=0");
+      expect(audience).not.toContain("SPEAKER_ONLY_NOTE");
+    } finally {
+      server.dispose();
+      expect(server.isRunning()).toBe(false);
+    }
+  });
+
+  it("does not put speaker notes in the audience document", async () => {
+    const deck = createDeck("Notes");
+    deck.slides[0]!.notes = "SPEAKER_ONLY_NOTE";
+    const server = new PresentationServer(deck, "/talks/talk.slidepix.json");
+    await server.start();
+    try {
+      const response = await fetch(server.url("/audience"));
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(await response.text()).not.toContain("SPEAKER_ONLY_NOTE");
     } finally {
       server.dispose();
     }

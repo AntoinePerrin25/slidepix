@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDeck, parseDeckText, serializeDeck, type AnimationStep } from "./schema.js";
-import { animationOffsets, dropAnimation, dropAnimationTargets, moveAnimation, readAnimationBlocks, writeAnimationBlocks, type AnimationBlock } from "./animations.js";
+import { animationOffsets, dropAnimation, dropAnimationTargets, insertAnimationGroup, insertAnimationStep, patchAnimationGroup, releaseAnimationGroup, removeAnimationStep, writeAnimationBlocks, readAnimationBlocks, moveAnimation, type AnimationBlock } from "./animations.js";
 
 function step(id: string, target: string): AnimationStep {
   return { id, targetElementId: target, phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out" };
@@ -117,5 +117,57 @@ describe("animation groups", () => {
     expect(slide.timeline[1]?.groupId).toBeUndefined();
     expect(slide.timeline[2]?.groupId).toBeUndefined();
     expect(slide.timeline[0]?.groupId).toBe("A");
+  });
+
+  it("writes together and chain triggers, and ignores an empty removal set", () => {
+    const deck = createDeck();
+    const slide = deck.slides[0]!;
+    const target = slide.elements[0]!.id;
+    writeAnimationBlocks(slide, [
+      grouped("together", [step("t1", target), step("t2", target)], "together", "together"),
+      grouped("chain", [step("c1", target)], "chain", "chain")
+    ]);
+    expect(slide.timeline.map((item) => [item.id, item.trigger, item.groupId])).toEqual([
+      ["t1", "withPrevious", "together"],
+      ["t2", "withPrevious", "together"],
+      ["c1", "afterPrevious", "chain"]
+    ]);
+    dropAnimationTargets(slide, new Set());
+    expect(slide.timeline).toHaveLength(3);
+  });
+
+  it("releases, removes, inserts, and refuses a no-op drop", () => {
+    const target = "e";
+    const blocks = [grouped("A", [step("a1", target), step("a2", target)])];
+    const released = releaseAnimationGroup(blocks, 0);
+    expect(shape(released)).toEqual(["a1", "a2"]);
+    expect(released.every((block) => block.kind === "step" && block.step.trigger === "onClick" && !block.step.groupId)).toBe(true);
+    expect(shape(releaseAnimationGroup(blocks, 4))).toEqual(["A[a1,a2]"]);
+
+    const removed = removeAnimationStep(blocks, "a1");
+    expect(shape(removed)).toEqual(["A[a2]"]);
+    expect(shape(removeAnimationStep(removed, "a2"))).toEqual(["A[]"]);
+
+    const inserted = insertAnimationStep(blocks, step("extra", target), 0);
+    expect(shape(inserted)).toEqual(["A[a1,a2,extra]"]);
+    const loose = insertAnimationStep(blocks, step("loose", target), 9);
+    expect(shape(loose)).toEqual(["A[a1,a2]", "loose"]);
+    const withGroup = insertAnimationGroup(blocks, { id: "B", mode: "chain", start: "click", at: 99 });
+    expect(shape(withGroup)).toEqual(["A[a1,a2]", "B[]"]);
+    const patched = patchAnimationGroup(withGroup, 1, { mode: "together", start: "chain" });
+    expect(shape(patched)).toEqual(["A[a1,a2]", "B[]"]);
+    expect(patched[1]).toMatchObject({ kind: "group", group: { start: "chain", mode: "together", at: 1 } });
+    expect(patchAnimationGroup([{ kind: "step", step: step("loose", target) }], 0, { mode: "together" })).toEqual([{ kind: "step", step: step("loose", target) }]);
+
+    expect(shape(dropAnimation(blocks, { block: 0, member: 0 }, { kind: "member", block: 0, index: 0 }))).toEqual(["A[a1,a2]"]);
+    expect(shape(dropAnimation(blocks, { block: 0, member: 0 }, { kind: "member", block: 0, index: 1 }))).toEqual(["A[a1,a2]"]);
+  });
+
+  it("includes delay when a step waits for the previous one to finish", () => {
+    expect(animationOffsets([
+      { trigger: "onClick", delayMs: 100, durationMs: 500 },
+      { trigger: "afterPrevious", delayMs: 50, durationMs: 200 },
+      { trigger: "withPrevious", delayMs: 25, durationMs: 10 }
+    ])).toEqual([0, 600, 600]);
   });
 });
