@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDeck, parseDeckText, serializeDeck, type AnimationStep } from "./schema.js";
-import { animationOffsets, dropAnimation, dropAnimationTargets, insertAnimationGroup, insertAnimationStep, patchAnimationGroup, releaseAnimationGroup, removeAnimationStep, writeAnimationBlocks, readAnimationBlocks, moveAnimation, type AnimationBlock } from "./animations.js";
+import { animationOffsets, canMoveAnimation, dropAnimation, dropAnimationTargets, insertAnimationGroup, insertAnimationStep, patchAnimationGroup, releaseAnimationGroup, removeAnimationStep, writeAnimationBlocks, readAnimationBlocks, moveAnimation, type AnimationBlock } from "./animations.js";
 
 function step(id: string, target: string): AnimationStep {
   return { id, targetElementId: target, phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out" };
@@ -161,6 +161,66 @@ describe("animation groups", () => {
 
     expect(shape(dropAnimation(blocks, { block: 0, member: 0 }, { kind: "member", block: 0, index: 0 }))).toEqual(["A[a1,a2]"]);
     expect(shape(dropAnimation(blocks, { block: 0, member: 0 }, { kind: "member", block: 0, index: 1 }))).toEqual(["A[a1,a2]"]);
+  });
+
+  it("orders empty groups by position, then by the later declaration", () => {
+    const deck = createDeck();
+    const slide = deck.slides[0]!;
+    slide.timeline = [];
+    slide.animationGroups = [
+      { id: "early", mode: "together", start: "click", at: 0 },
+      { id: "late", mode: "together", start: "click", at: 0 }
+    ];
+    expect(readAnimationBlocks(slide).map((block) => block.kind === "group" ? block.group.id : "step")).toEqual(["early", "late"]);
+    slide.animationGroups = [
+      { id: "low", mode: "together", start: "click", at: 0 },
+      { id: "high", mode: "together", start: "click", at: 3 }
+    ];
+    expect(readAnimationBlocks(slide).map((block) => block.kind === "group" ? block.group.id : "step")).toEqual(["low", "high"]);
+  });
+
+  it("reorders members inside a group and refuses a move that has nowhere to go", () => {
+    const blocks = [grouped("A", [step("a1", "e"), step("a2", "e"), step("a3", "e")])];
+    expect(canMoveAnimation(blocks, { block: 0, member: 1 }, -1)).toBe(true);
+    expect(canMoveAnimation(blocks, { block: 0, member: 1 }, 1)).toBe(true);
+    expect(canMoveAnimation(blocks, { block: 0, member: -1 }, -1)).toBe(false);
+    expect(canMoveAnimation(blocks, { block: 0, member: 3 }, 1)).toBe(false);
+    expect(canMoveAnimation(blocks, { block: 4 }, 1)).toBe(false);
+    expect(canMoveAnimation(blocks, { block: 0 }, -1)).toBe(false);
+    expect(canMoveAnimation(blocks, { block: 0 }, 1)).toBe(false);
+    expect(canMoveAnimation([grouped("A", [step("a1", "e")]), { kind: "step", step: step("b", "e") }], { block: 0 }, 1)).toBe(true);
+    expect(shape(moveAnimation(blocks, { block: 0, member: 1 }, -1))).toEqual(["A[a2,a1,a3]"]);
+    expect(shape(moveAnimation(blocks, { block: 0, member: 1 }, 1))).toEqual(["A[a1,a3,a2]"]);
+    expect(shape(moveAnimation(blocks, { block: 0, member: 9 }, 1))).toEqual(["A[a1,a2,a3]"]);
+    expect(shape(moveAnimation(blocks, { block: 3 }, 1))).toEqual(["A[a1,a2,a3]"]);
+  });
+
+  it("drops a loose step or a whole group, and ignores a drop onto the same place", () => {
+    const loose = [
+      { kind: "step" as const, step: step("a", "e") },
+      { kind: "step" as const, step: step("b", "e") }
+    ];
+    expect(shape(dropAnimation(loose, { block: 0 }, { kind: "block", index: 0 }))).toEqual(["a", "b"]);
+    expect(shape(dropAnimation(loose, { block: 0 }, { kind: "block", index: 1 }))).toEqual(["a", "b"]);
+    expect(shape(dropAnimation(loose, { block: 0 }, { kind: "block", index: 2 }))).toEqual(["b", "a"]);
+    const three = [
+      { kind: "step" as const, step: step("a", "e") },
+      { kind: "step" as const, step: step("b", "e") },
+      { kind: "step" as const, step: step("c", "e") }
+    ];
+    expect(shape(dropAnimation(three, { block: 0 }, { kind: "member", block: 2, index: 0 }))).toEqual(["b", "a", "c"]);
+    expect(shape(dropAnimation(loose, { block: 1 }, { kind: "member", block: 0, index: 0 }))).toEqual(["b", "a"]);
+    expect(shape(dropAnimation(loose, { block: 9 }, { kind: "block", index: 0 }))).toEqual(["a", "b"]);
+
+    const groupedBlocks = [grouped("A", [step("a1", "e"), step("a2", "e"), step("a3", "e")])];
+    expect(shape(dropAnimation(groupedBlocks, { block: 0 }, { kind: "member", block: 0, index: 0 }))).toEqual(["A[a1,a2,a3]"]);
+    expect(shape(dropAnimation(groupedBlocks, { block: 0, member: 0 }, { kind: "member", block: 0, index: 2 }))).toEqual(["A[a2,a1,a3]"]);
+    expect(shape(dropAnimation(groupedBlocks, { block: 0, member: 2 }, { kind: "member", block: 0, index: 0 }))).toEqual(["A[a3,a1,a2]"]);
+    expect(shape(removeAnimationStep([{ kind: "step", step: step("loose", "e") }, ...groupedBlocks], "loose"))).toEqual(["A[a1,a2,a3]"]);
+    expect(shape(removeAnimationStep(loose, "missing"))).toEqual(["a", "b"]);
+
+    const mixed = [grouped("A", [step("a1", "e")]), { kind: "step" as const, step: step("b", "e") }];
+    expect(shape(dropAnimation(mixed, { block: 0 }, { kind: "block", index: 2 }))).toEqual(["b", "A[a1]"]);
   });
 
   it("includes delay when a step waits for the previous one to finish", () => {

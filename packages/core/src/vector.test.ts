@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anchorPoint, isSafePath, isSafeSvg, syncVectors, vectorMarkup, type VectorModel } from "./vector.js";
+import { anchorPoint, connectorBendPoint, isSafePath, isSafeSvg, movePathHandle, nearestAnchor, pathHandles, syncVectors, vectorMarkup, type VectorModel } from "./vector.js";
 
 function connector(partial: Partial<VectorModel> = {}): VectorModel {
   return {
@@ -75,6 +75,62 @@ describe("vectors", () => {
       "<svg><set attributeName='x'/></svg>",
       "<svg><rect href='data:text/html,hi'/></svg>"
     ]) expect(isSafeSvg(svg)).toBe(false);
+  });
+
+  it("picks the nearest side of another element and ignores a bend on a straight route", () => {
+    const box = { x: 10, y: 20, width: 100, height: 40 };
+    expect(anchorPoint(box, "top")).toEqual({ x: 60, y: 20 });
+    expect(anchorPoint(box, "bottom")).toEqual({ x: 60, y: 60 });
+    expect(anchorPoint(box, "left")).toEqual({ x: 10, y: 40 });
+    expect(anchorPoint(box, "center")).toEqual({ x: 60, y: 40 });
+    expect(anchorPoint({ ...box, rotation: 0 }, "right")).toEqual({ x: 110, y: 40 });
+
+    const boxes = [
+      { id: "self", x: 0, y: 0, width: 10, height: 10 },
+      { id: "near", x: 40, y: 0, width: 10, height: 10 },
+      { id: "far", x: 400, y: 0, width: 20, height: 20 }
+    ];
+    expect(nearestAnchor({ x: 5, y: 5 }, boxes, "self", 80)).toMatchObject({ elementId: "near", anchor: "left" });
+    expect(nearestAnchor({ x: 5, y: 5 }, boxes, "self", 10)).toBeUndefined();
+    expect(connectorBendPoint({ x: 0, y: 0 }, { x: 100, y: 10 }, "elbow")).toEqual({ x: 100, y: 0 });
+    expect(connectorBendPoint({ x: 0, y: 0 }, { x: 10, y: 100 }, "elbow")).toEqual({ x: 0, y: 100 });
+    expect(connectorBendPoint({ x: 0, y: 0 }, { x: 10, y: 10 }, "straight", { x: 3, y: 4 })).toEqual({ x: 5, y: 5 });
+    expect(connectorBendPoint({ x: 0, y: 0 }, { x: 10, y: 10 }, "curve", { x: 3, y: 4 })).toEqual({ x: 3, y: 4 });
+
+    const curved = connector({ routing: "curve" });
+    syncVectors([curved], [curved]);
+    expect(curved.d.startsWith("M ")).toBe(true);
+    expect(curved.d).toContain(" C ");
+  });
+
+  it("exposes path handles, moves them, and draws arrowheads on curves", () => {
+    const handles = pathHandles("M 0 0 L 10 10 Q 12 14 20 10 C 22 10 24 12 30 12 Z");
+    expect(handles.map((handle) => `${handle.kind}:${handle.field}`)).toEqual([
+      "anchor:p",
+      "anchor:p",
+      "control:c",
+      "anchor:p",
+      "control:c1",
+      "control:c2",
+      "anchor:p"
+    ]);
+    expect(pathHandles("m 0 0 l 10 10")).toEqual([]);
+    expect(pathHandles("")).toEqual([]);
+    expect(movePathHandle("M 0 0 L 10 10", 1, "p", 4, 5)).toBe("M 0 0 L 4 5");
+    expect(movePathHandle("M 0 0 C 1 2 3 4 5 6", 1, "c1", 8, 9)).toBe("M 0 0 C 8 9 3 4 5 6");
+    expect(movePathHandle("M 0 0 C 1 2 3 4 5 6", 1, "c2", 8, 9)).toBe("M 0 0 C 1 2 8 9 5 6");
+    expect(movePathHandle("M 0 0 Q 1 2 3 4", 1, "c", 7, 8)).toBe("M 0 0 Q 7 8 3 4");
+    expect(movePathHandle("M 0 0 L 10 10", 1, "c", 1, 1)).toBe("M 0 0 L 10 10");
+    expect(movePathHandle("not a path", 0, "p", 1, 1)).toBe("not a path");
+
+    const svg = `  <svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>\n`;
+    expect(vectorMarkup(connector({ kind: "svg", svg, markerEnd: "none" }))).toBe(svg.trim());
+    const cubic = vectorMarkup(connector({ kind: "path", d: "M 0 0 C 10 0 20 0 30 0", markerStart: "arrow", markerEnd: "none" }));
+    const quadratic = vectorMarkup(connector({ kind: "path", d: "M 0 0 Q 10 20 30 0", markerStart: "none", markerEnd: "arrow" }));
+    const both = vectorMarkup(connector({ kind: "path", d: "M 0 0 Q 15 20 30 0", markerStart: "arrow", markerEnd: "arrow" }));
+    const tiny = vectorMarkup(connector({ kind: "path", d: "M 0 0 L 0.1 0", markerStart: "arrow", markerEnd: "arrow" }));
+    for (const markup of [cubic, quadratic, both, tiny]) expect(markup.match(/slidepix-vector-head/g)?.length).toBeGreaterThan(0);
+    expect(vectorMarkup(connector({ kind: "path", d: "m 0 0 l 10 10", markerEnd: "arrow" }))).not.toContain("slidepix-vector-head");
   });
 
   it("rotates an anchor around the element center and refuses to paint an unsafe vector", () => {

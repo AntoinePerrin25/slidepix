@@ -87,9 +87,14 @@ describe("deckMediaReferences", () => {
     deck.slides[0]!.elements.push(poster);
     deck.slides[0]!.slots["inherited"] = { src: "inherited.png" };
     deck.layouts.stage.elements.push(image("inherited", "carrier.png"));
+    deck.slides[0]!.slots["inherited-video"] = { src: "slot.mp4" };
+    deck.layouts.stage.elements.push(elementSchema.parse({
+      id: "inherited-video", morphKey: "inherited-video", type: "video", x: 0, y: 0, width: 10, height: 10, src: "carrier.mp4", storage: "linked"
+    }));
     const withDefaults = [...deckMediaReferences(deck).values()];
     expect(withDefaults).toContainEqual({ reference: "plain-poster.jpg", storage: "embedded" });
     expect(withDefaults).toContainEqual({ reference: "inherited.png", storage: "embedded" });
+    expect(withDefaults).toContainEqual({ reference: "slot.mp4", storage: "linked" });
     deck.slides[0]!.slots["title"] = { src: "ignored.png" };
     expect([...deckMediaReferences(deck).values()].map((item) => item.reference)).not.toContain("ignored.png");
   });

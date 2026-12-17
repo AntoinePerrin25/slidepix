@@ -276,6 +276,7 @@ describe("PresentationServer navigation", () => {
     server.control("next");
     const receive = (server as unknown as { handleCommand(raw: string): void }).handleCommand.bind(server);
     receive("not-json");
+    receive(JSON.stringify({ type: "command" }));
     receive(JSON.stringify({ type: "command", command: "explode" }));
     receive(JSON.stringify({ type: "command", command: "previous", echo: 1 }));
     expect(server.slideIndex).toBe(0);
@@ -291,6 +292,9 @@ describe("PresentationServer navigation", () => {
     expect(server.hasAudience()).toBe(true);
     (server as unknown as { sockets: Set<typeof socket> }).sockets.delete(socket);
     expect(server.hasAudience()).toBe(false);
+    (server as unknown as { sockets: Set<typeof socket> }).sockets.add(socket);
+    (server as unknown as { broadcast(): void }).broadcast();
+    expect(server.connectionState()).toMatchObject({ animationState: "initial" });
   });
 
   it("strips theme CSS injection from the end frame and active content from SVG assets", async () => {
@@ -388,6 +392,26 @@ describe("PresentationServer navigation", () => {
       expect(response.headers.get("cache-control")).toContain("no-store");
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       expect(await response.text()).not.toContain("SPEAKER_ONLY_NOTE");
+    } finally {
+      server.dispose();
+    }
+  });
+
+  it("treats a request without a url as the site root", async () => {
+    const server = new PresentationServer(createDeck("Missing url"), "/unused.slidepix.json");
+    await server.start();
+    try {
+      const httpServer = (server as unknown as { server: import("node:http").Server }).server;
+      const statuses: number[] = [];
+      const response = {
+        writeHead(status: number) { statuses.push(status); },
+        end() { /* the fallback response is discarded */ }
+      };
+      httpServer.emit("request", { url: undefined }, response);
+      expect(statuses).toEqual([403]);
+      let destroyed = false;
+      httpServer.emit("upgrade", { url: undefined }, { destroy() { destroyed = true; } }, Buffer.alloc(0));
+      expect(destroyed).toBe(true);
     } finally {
       server.dispose();
     }
