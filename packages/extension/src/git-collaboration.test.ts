@@ -17,13 +17,13 @@ beforeAll(async () => {
   directory = await mkdtemp(path.join(tmpdir(), "slidepix git driver "));
   driver = path.join(directory, "merge-driver.cjs");
   await build({
-    entryPoints: [path.resolve("src/merge-driver.ts")],
+    entryPoints: [path.resolve(__dirname, "merge-driver.ts")],
     bundle: true,
     platform: "node",
     format: "cjs",
     target: "node20",
     outfile: driver,
-    alias: { "@slidepix/core": path.resolve("../core/src/index.ts") }
+    alias: { "@slidepix/core": path.resolve(__dirname, "../../core/src/index.ts") }
   });
 });
 

@@ -3,6 +3,7 @@ import { MANIM_QUALITY_FLAG, manimElementAspectRatio, manimRenderFingerprint, ma
 
 describe("manim helpers", () => {
   it("maps orientation to slide aspect ratio", () => {
+    expect(manimElementAspectRatio()).toBe(16 / 9);
     expect(manimElementAspectRatio("horizontal")).toBe(16 / 9);
     expect(manimElementAspectRatio("vertical")).toBe(9 / 16);
   });
@@ -26,6 +27,7 @@ describe("manim helpers", () => {
     const vertical = manimSettingsFingerprint({ ...base, orientation: "vertical" });
     expect(horizontal).not.toBe(vertical);
     expect(manimSettingsFingerprint({ ...base, orientation: "horizontal", script: undefined, scene: undefined })).toContain("\"script\":\"\"");
+    expect(manimSettingsFingerprint({ output: "image", quality: "low", transparent: false } as Parameters<typeof manimSettingsFingerprint>[0])).toContain("\"orientation\":\"horizontal\"");
     expect(manimSettingsFingerprint({ ...base, orientation: "horizontal", quality: "production", transparent: true })).not.toBe(horizontal);
     expect(manimRenderResolution("horizontal", "medium")).toEqual({ width: 1280, height: 720 });
     expect(manimRenderResolution("vertical", "production")).toEqual({ width: 2160, height: 3840 });

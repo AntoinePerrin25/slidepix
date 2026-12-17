@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectMembers, descendants, groupElements, parentCycle, reidentifyElements, scaleMembers, topLevelIds, ungroupElements, withoutElements } from "./groups.js";
+import { collectMembers, descendants, groupElements, parentCycle, reidentifyElements, removedElementIds, scaleMembers, topLevelIds, ungroupElements, withoutElements } from "./groups.js";
 import { createDeck, elementSchema, groupElementSchema, parseDeckText, type SlideElement } from "./schema.js";
 
 function box(id: string, x: number, parentId?: string): SlideElement {
@@ -28,6 +28,8 @@ describe("groups", () => {
 
   it("rejects a parent cycle and an unknown component", () => {
     expect(parentCycle([{ id: "outer", parentId: "inner" }, { id: "inner", parentId: "outer" }], "outer")).toBe(true);
+    expect(parentCycle([{ id: "a", parentId: "b" }, { id: "b" }], "a")).toBe(false);
+    expect(parentCycle([{ id: "alone" }], "missing")).toBe(false);
     const deck = createDeck();
     const text = JSON.stringify(deck);
     const broken = text.replace(`"elements":[`, `"elements":[{"id":"instance","morphKey":"instance","type":"component","componentId":"missing","x":0,"y":0,"width":10,"height":10},`);
@@ -60,6 +62,7 @@ describe("groups", () => {
       to: { x: 10, y: 10, anchor: "center" }
     });
     elements.push(arrow);
+    expect([...removedElementIds(elements, ["a"])].sort()).toEqual(["a", "b"]);
     const remaining = withoutElements(elements, ["a"]);
     expect(remaining.map((item) => item.id)).toEqual(["c", "g", "arrow"]);
     const kept = remaining.find((item) => item.id === "arrow");
