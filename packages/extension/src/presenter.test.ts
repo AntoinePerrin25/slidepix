@@ -17,6 +17,10 @@ describe("presenter panel HTML", () => {
     expect(html).toContain('data-command="skip"');
     expect(html).toContain("0 animations");
     expect(html).toContain("function animationLabel");
+    expect(html).toContain("e.key==='Escape'");
+    expect(html).toContain('id="overview"');
+    expect(html).toContain("background:var(--vscode-editor-background,#1e1e1e)");
+    expect(html).toContain("command:'show'");
     expect(html).toContain("e.key==='ArrowRight'&&e.shiftKey");
     expect(html).toContain("command:'skip-slide'");
     expect(html).toContain("e.data.type==='deck'");

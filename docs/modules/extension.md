@@ -174,7 +174,8 @@ file must stay inside an open workspace root.
   while keeping the same token. Asset URLs include the file modification time.
   Closing the presenter does not stop the audience server.
 - `command(next|previous|first|last|skip)` clamps visible-slide state and broadcasts
-  only when the index changes. A deck with no visible slides stays at index 0.
+  only when the index changes. `show(index)` jumps to a visible slide from the
+  presenter overview. A deck with no visible slides stays at index 0.
   Forward navigation initializes entrance state.
   `skip` and backward navigation complete the destination's timeline so a
   previously visited slide is not an unexpectedly empty canvas.
@@ -224,6 +225,9 @@ posts the current index, notes, and a frame revision instead of replacing the
 HTML. Keep speaker notes in this private
 panel and out of audience HTML. The panel shows how many animations the current
 slide has. **Skip to next** opens the next slide with that timeline finished.
+Escape opens a grid of the visible slides. Clicking a thumbnail jumps the
+audience to that slide and closes the grid. Escape again closes it without
+changing the slide.
 
 ## `src/pptx-export.ts` and `src/pptx-export-command.ts`
 
@@ -241,7 +245,7 @@ slide has. **Skip to next** opens the next slide with that timeline finished.
   dependency or conversion step.
 - A chart data file is linked or embedded with the same path rules as an image.
   The deck stores the cell snapshot, so a presentation does not reread the file.
-- Vectors and charts become SVG pictures. Groups emit nothing. A component
+- Vectors, charts, and Mermaid diagrams become SVG pictures. Groups emit nothing. A component
   instance expands into scaled copies of its definition. A missing component
   is a warning.
 - Rich Markdown and Highlight.js tokens become editable PowerPoint text runs.

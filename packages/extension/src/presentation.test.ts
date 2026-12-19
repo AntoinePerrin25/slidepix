@@ -22,6 +22,21 @@ describe("PresentationServer navigation", () => {
     expect(states).toEqual([1, 0]);
   });
 
+  it("jumps to a visible slide from the presenter overview", () => {
+    const deck = createDeck("Overview jump");
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    deck.slides.push(duplicateSlide(deck.slides[0]!));
+    const states: number[] = [];
+    const server = new PresentationServer(deck, "/unused.slidepix.json", (index) => states.push(index));
+
+    server.show(2);
+    server.show(2);
+    server.show(0);
+    server.show(9);
+
+    expect(states).toEqual([2, 0, 2]);
+  });
+
   it("opens forward slides at their initial step and previous slides at their completed step", () => {
     const deck = createDeck("Animation navigation");
     deck.slides.push(duplicateSlide(deck.slides[0]!));

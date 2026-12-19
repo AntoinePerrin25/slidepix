@@ -111,6 +111,16 @@ export class PresentationServer {
     }
   }
 
+  show(index: number): void {
+    const count = this.deck.slides.filter((slide) => !slide.hidden).length;
+    if (count === 0 || !Number.isInteger(index)) return;
+    const next = Math.max(0, Math.min(count - 1, index));
+    if (next === this.index) return;
+    const backward = next < this.index;
+    this.index = next;
+    this.broadcast(backward ? "final" : "initial");
+  }
+
   command(command: "next" | "previous" | "first" | "last" | "skip"): void {
     const count = this.deck.slides.filter((slide) => !slide.hidden).length;
     if (count === 0) {

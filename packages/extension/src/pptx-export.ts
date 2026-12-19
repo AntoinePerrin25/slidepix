@@ -16,6 +16,7 @@ import {
   parsePresentationMarkdown,
   slideSize,
   syncVectors,
+  mermaidSvg,
   vectorMarkup,
   vectorsForPaint,
   type Citation,
@@ -176,7 +177,7 @@ async function addNativeElement(
     return [name];
   }
   if (element.type === "group") return [];
-  if (element.type === "vector" || element.type === "chart") return addDrawing(slide, element, name, peers, sourceSlide, context);
+  if (element.type === "vector" || element.type === "chart" || element.type === "mermaid") return addDrawing(slide, element, name, peers, sourceSlide, context);
   if (element.type === "component") return addComponentInstance(pptx, slide, element, name, sourceSlide, patch, context);
   if (element.type === "image" && isPlaceholderImage(element)) {
     slide.addShape(pptx.ShapeType.rect, { ...position(element, name), fill: { type: "none" }, line: { color: "94A3B8", width: 1 } });
@@ -442,14 +443,14 @@ function nativeObjectName(element: SlideElement, slide: Slide, warnings: PptxExp
   return `!!${token}`;
 }
 
-function addDrawing(slide: PptxGenJS.Slide, element: Extract<SlideElement, { type: "vector" | "chart" }>, name: string, peers: readonly SlideElement[], sourceSlide: Slide, context: BuildContext): string[] {
-  const svg = element.type === "vector" ? vectorMarkup(element) : chartMarkup(element, peers.filter((item) => item.type === "table"));
+function addDrawing(slide: PptxGenJS.Slide, element: Extract<SlideElement, { type: "vector" | "chart" | "mermaid" }>, name: string, peers: readonly SlideElement[], sourceSlide: Slide, context: BuildContext): string[] {
+  const svg = element.type === "vector" ? vectorMarkup(element) : element.type === "chart" ? chartMarkup(element, peers.filter((item) => item.type === "table")) : mermaidSvg(element.source);
   if (!svg) {
     addPptxWarning(context.warnings, "drawn-as-svg", "The drawing had no exportable SVG.", sourceSlide.id, element.id);
     return [];
   }
   slide.addImage({ data: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`, ...position(element, name), rotate: element.rotation });
-  addPptxWarning(context.warnings, "drawn-as-svg", element.type === "chart" ? "The chart is exported as an SVG picture." : "The vector drawing is exported as an SVG picture.", sourceSlide.id, element.id);
+  addPptxWarning(context.warnings, "drawn-as-svg", element.type === "chart" ? "The chart is exported as an SVG picture." : element.type === "mermaid" ? "The Mermaid diagram is exported as an SVG picture." : "The vector drawing is exported as an SVG picture.", sourceSlide.id, element.id);
   context.nativeObjectCount += 1;
   return [name];
 }

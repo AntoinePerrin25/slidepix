@@ -107,6 +107,14 @@ including thumbnails.
 - Copy/cut writes a typed SlidePix clipboard payload plus a private marker.
   Paste checks it before plain text, assigns new element IDs, and preserves
   the element name only when copying to a different slide in the same deck.
+- A canvas drag starts only after the pointer moves 4 CSS pixels, so a click
+  on text does not nudge the box. Double-clicking a text element, even when it
+  was not already the only selection, opens the in-place editor. The selection
+  box lets pointer events through, so Shift-click can add an element that sits
+  under that box. A repeated click at the same point selects the next element
+  under that point, front to back. Appearance edits on a multi-selection apply
+  to every selected element of the same type. Names, Markdown, and table cells
+  stay on the primary element.
 - Double-clicking a text element, pressing `Enter`/`F2`, or inserting a new
   text box opens an in-place Markdown textarea at the element's logical
   geometry. Those keys are ignored on a button, a slider, or anywhere inside
@@ -143,8 +151,9 @@ including thumbnails.
   the element **Render** button is not implemented yet.
   Until a render exists, image and video Manim elements both show the same
   bordered placeholder with the linked `.py` filename centered in the box.
-  The Insert ribbon also adds a line, arrow, elbow, or SVG shape, and a bar,
-  line, area, or pie chart. **Edit data** opens a grid on the canvas: type, paste,
+  The Insert ribbon also adds a line, arrow, elbow, or SVG shape, a bar,
+  line, area, or pie chart, and a Mermaid diagram. Properties edits the
+  Mermaid source. **Edit data** opens a grid on the canvas: type, paste,
   or drop a CSV, TSV, or XLSX file, and mark each column as categories, a series,
   or ignored. A linked file can be refreshed. Dragging a bar or a point changes
   that cell. A chart can still read a table on the same slide.
@@ -228,7 +237,8 @@ including thumbnails.
   edges and center. Resize snaps only the dragged edges, and stays on a guide
   until the pointer pulls away. The catch radius is 24 CSS pixels, divided by
   canvas zoom. Guidelines are overlay lines on the canvas frame (no distance
-  digits). Shift-click adds items to the selection. Pressing an item that is
+  digits). Slide thumbnails stay clipped to their rail rectangle, including
+  when the canvas is zoomed. Shift-click adds items to the selection. Pressing an item that is
   already selected, or a child of a selected group, keeps that selection so a
   drag, resize, or geometry edit does not drop it. A click without a drag
   reduces a multi-selection to that item. Children of a selected group do not

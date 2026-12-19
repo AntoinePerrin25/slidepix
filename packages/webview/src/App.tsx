@@ -62,7 +62,7 @@ import { applyAlign, applyDistribute, type AlignAction, type AlignRelativeTo, ty
 import { RepeatControl, TemplateMenu, useMenuAnchor } from "./insert-ui";
 import { applyRepeat, planRepeat, type RepeatGrid } from "./repeat";
 import { applySlideTemplate } from "./templates";
-import { coveredBySelectedGroup, keepsCurrentSelection } from "./selection";
+import { coveredBySelectedGroup, drillSelection, elementsAtPoint, keepsCurrentSelection } from "./selection";
 import { peerBoxes, resizeEdges, snapMove, snapResize, snapThreshold, type SnapGuide } from "./snap";
 import { railDropIndex, slideAfterRemoval } from "./rail";
 import { syncNamedShapes } from "./shape-batch";
@@ -118,6 +118,8 @@ export default function App() {
   const pendingTextFormat = useRef<TextFormatCommand | undefined>(undefined);
   const moveableRef = useRef<Moveable | null>(null);
   const gestureMoved = useRef(false);
+  const dragPointer = useRef<{ x: number; y: number } | undefined>(undefined);
+  const lastPick = useRef<{ x: number; y: number } | undefined>(undefined);
   const dragOrigins = useRef<{ id: string; x: number; y: number; from?: { x: number; y: number; bound: boolean }; to?: { x: number; y: number; bound: boolean }; bend?: { x: number; y: number } }[]>([]);
   const groupResize = useRef<{ origin: { x: number; y: number; width: number; height: number }; members: { id: string; x: number; y: number; width: number; height: number; from?: { x: number; y: number }; to?: { x: number; y: number }; bend?: { x: number; y: number } }[] } | undefined>(undefined);
   const multiResize = useRef<{ id: string; origin: { x: number; y: number; width: number; height: number }; members: { id: string; x: number; y: number; width: number; height: number; from?: { x: number; y: number }; to?: { x: number; y: number }; bend?: { x: number; y: number } }[] }[]>([]);
@@ -448,6 +450,9 @@ export default function App() {
   const addChart = (chart: "bar" | "line" | "area" | "pie") => store.mutate((draft) => hostElements(draft, slide.id).push({
     ...baseElement(activeElements.length, "chart"), type: "chart", chart, width: 880, height: 520, categories: ["North", "South", "East", "West"], series: [{ name: "This year", values: [12, 18, 9, 15], color: deck.theme.accent }, { name: "Last year", values: [8, 11, 14, 10] }], legend: true, valueLabels: false
   }));
+  const addMermaid = () => store.mutate((draft) => hostElements(draft, slide.id).push({
+    ...baseElement(activeElements.length, "mermaid"), type: "mermaid", width: 880, height: 520, source: "flowchart TD\n  Start --> Finish"
+  }));
   const addTable = () => store.mutate((draft) => hostElements(draft, slide.id).push({
     ...baseElement(activeElements.length, "table"), type: "table", width: 960, height: 420, rows: 3, columns: 3, headerRow: true,
     cells: [["Header 1", "Header 2", "Header 3"], ["", "", ""], ["", "", ""]],
@@ -562,18 +567,31 @@ export default function App() {
     window.setTimeout(() => { gestureMoved.current = false; }, 240);
   };
   const focusClickedSelection = ({ isDouble, moveableTarget, inputEvent }: { isDouble: boolean; moveableTarget: HTMLElement | SVGElement | null; inputEvent?: Event }) => {
-    if (gestureMoved.current || !dragTarget) return;
-    if (isDouble && selectedElements.length === 1) {
-      if (dragTarget.type === "text") beginTextEditing(dragTarget.id);
-      if (dragTarget.type === "image") setCroppingId(dragTarget.id);
+    if (gestureMoved.current) return;
+    const id = moveableTarget?.id.startsWith("element-") ? moveableTarget.id.slice("element-".length) : dragTarget?.id;
+    const clicked = activeElements.find((item) => item.id === id);
+    if (isDouble && clicked?.type === "text") {
+      store.selectElement(clicked.id);
+      beginTextEditing(clicked.id);
       return;
     }
-    if (selectedElements.length < 2 || !moveableTarget || shiftHeld(inputEvent)) return;
-    const id = moveableTarget.id.startsWith("element-") ? moveableTarget.id.slice("element-".length) : "";
-    if (id) store.selectElement(id);
+    if (isDouble && clicked?.type === "image") {
+      store.selectElement(clicked.id);
+      setCroppingId(clicked.id);
+      return;
+    }
+    if (selectedElements.length < 2 || !id || shiftHeld(inputEvent)) return;
+    store.selectElement(id);
+  };
+  const dragStarted = (clientX: number, clientY: number) => {
+    const start = dragPointer.current;
+    if (!start) return true;
+    return Math.hypot(clientX - start.x, clientY - start.y) >= 4;
   };
   const moveByPointer = (left: number, top: number, inputEvent: Event | undefined, elementTarget: HTMLElement | SVGElement) => {
     if (!dragTarget) return;
+    const pointer = inputEvent instanceof MouseEvent || inputEvent instanceof PointerEvent ? inputEvent : undefined;
+    if (pointer && !dragStarted(pointer.clientX, pointer.clientY)) return;
     gestureMoved.current = true;
     const origin = dragOrigins.current.find((item) => item.id === dragTarget.id);
     if (!origin) return;
@@ -680,6 +698,7 @@ export default function App() {
         addShape={addShape}
         addVector={addVector}
         addChart={addChart}
+        addMermaid={addMermaid}
         addTable={addTable}
         components={Object.entries(deck.components).map(([id, component]) => ({ id, name: component.name }))}
         insertComponent={(componentId) => {
@@ -818,14 +837,24 @@ export default function App() {
                 blinkSelected={blinkSelected}
                 editingElementId={editingTextId}
                 resolveAsset={assetUrl}
-                onSelectElement={(id, additive) => {
-                  if (!id) {
+                onSelectElement={(id, additive, point) => {
+                  if (!id || !point) {
                     if (gestureMoved.current) return;
+                    lastPick.current = undefined;
                     store.selectElement();
                     return;
                   }
+                  const stack = elementsAtPoint(activeElements, point.x, point.y);
+                  const previous = lastPick.current;
+                  const sameSpot = Boolean(previous && Math.hypot(point.x - previous.x, point.y - previous.y) < 4);
+                  lastPick.current = point;
+                  if (!additive && sameSpot && stack.length > 1) {
+                    const next = drillSelection(stack, store.selectedElementId, true);
+                    if (next) store.selectElement(next);
+                    return;
+                  }
                   if (keepsCurrentSelection(activeElements, store.selectedElementIds, id, Boolean(additive))) return;
-                  store.selectElement(id, additive);
+                  store.selectElement(additive ? id : drillSelection(stack, store.selectedElementId, false) ?? id, additive);
                 }}
                 onEditText={(id) => beginTextEditing(id)}
                 onEditSlot={(id, kind) => {
@@ -886,17 +915,20 @@ export default function App() {
                   resizable={groupMove || !(dragTarget.type === "vector" && dragTarget.kind === "connector")}
                   rotatable={!groupMove && dragTarget.type !== "group" && !(dragTarget.type === "vector" && dragTarget.kind === "connector")}
                   clickable
+                  passDragArea
                   origin={false}
                   zoom={1 / store.zoom}
                   onClick={focusClickedSelection}
                   onClickGroup={focusClickedSelection}
-                  onDragStart={() => {
+                  onDragStart={({ clientX, clientY }) => {
                     gestureMoved.current = false;
+                    dragPointer.current = { x: clientX, y: clientY };
                     dragOrigins.current = dragFamily(activeElements, selectedElements.filter((item) => !item.locked).map((item) => item.id));
                     snapPeers.current = peerBoxes(activeElements, new Set(dragOrigins.current.map((item) => item.id)));
                   }}
-                  onDragGroupStart={() => {
+                  onDragGroupStart={({ clientX, clientY }) => {
                     gestureMoved.current = false;
+                    dragPointer.current = { x: clientX, y: clientY };
                     dragOrigins.current = dragFamily(activeElements, selectedElements.filter((item) => !item.locked).map((item) => item.id));
                     snapPeers.current = peerBoxes(activeElements, new Set(dragOrigins.current.map((item) => item.id)));
                   }}
@@ -1067,7 +1099,7 @@ export default function App() {
   );
 }
 
-function Toolbar({ slide, element, selectedElements, addText, addShape, addVector, addChart, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, manimQualityDisabled, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection }: {
+function Toolbar({ slide, element, selectedElements, addText, addShape, addVector, addChart, addMermaid, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, manimQualityDisabled, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection }: {
   slide: Slide;
   element?: SlideElement;
   selectedElements: SlideElement[];
@@ -1075,6 +1107,7 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
   addShape(shape: "rectangle" | "ellipse" | "triangle"): void;
   addVector(kind: "path" | "connector" | "elbow" | "svg"): void;
   addChart(chart: "bar" | "line" | "area" | "pie"): void;
+  addMermaid(): void;
   addTable(): void;
   chooseImage(): void;
   chooseVideo(): void;
@@ -1122,8 +1155,10 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
   const updateStyle = (patch: Record<string, unknown>, continuous = false) => {
     if (!element || (element.type !== "text" && element.type !== "table")) return;
     const apply = (draft: Deck) => {
-      const target = findElement(draft, slide.id, element.id);
-      if (target?.type === "text" || target?.type === "table") Object.assign(target.style, patch);
+      for (const item of selectedElements.length > 1 ? selectedElements : [element]) {
+        const target = findElement(draft, slide.id, item.id);
+        if (target?.type === element.type && (target.type === "text" || target.type === "table")) Object.assign(target.style, patch);
+      }
     };
     if (continuous) { preview(apply); scheduleCommit(); } else { commit(); mutate(apply); }
   };
@@ -1235,7 +1270,8 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
           { icon: "graph", label: "Bar", onClick: () => addChart("bar") },
           { icon: "graph-line", label: "Line", onClick: () => addChart("line") },
           { icon: "pulse", label: "Area", onClick: () => addChart("area") },
-          { icon: "pie-chart", label: "Pie", onClick: () => addChart("pie") }
+          { icon: "pie-chart", label: "Pie", onClick: () => addChart("pie") },
+          { icon: "type-hierarchy", label: "Mermaid", onClick: () => addMermaid() }
         ]} />
         <RibbonMenu icon="symbol-misc" label="Component" items={[
           { icon: "save", label: "Save selection", onClick: saveComponent },
@@ -1784,6 +1820,17 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
   const selectedIds = useDeckStore((state) => state.selectedElementIds);
   const page = slideSize(deck.size, designTarget?.kind === "component" ? "landscape" : slide.orientation);
   const update = (patch: Partial<SlideElement>) => element && mutate((draft) => Object.assign(findElement(draft, slide.id, element.id)!, patch));
+  const paintSelected = (fn: (target: SlideElement) => void, live = true) => {
+    if (!element) return;
+    const apply = (draft: Deck) => {
+      const ids = selectedIds.length > 1 ? selectedIds : [element.id];
+      for (const id of ids) {
+        const target = findElement(draft, slide.id, id);
+        if (target?.type === element.type) fn(target);
+      }
+    };
+    if (live) { preview(apply); scheduleCommit(); } else mutate(apply);
+  };
   const updateContinuous = (patch: Partial<SlideElement>) => {
     if (!element) return;
     preview((draft) => {
@@ -1809,10 +1856,13 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
   const editShape = (fn: (target: Extract<SlideElement, { type: "shape" }>) => void, live = true) => {
     if (!element) return;
     const apply = (draft: Deck) => {
-      const target = findElement(draft, slide.id, element.id);
-      if (target?.type !== "shape") return;
-      fn(target);
-      if (batchShapeEdit) syncNamedShapes(draft, slide.id, element.id);
+      const ids = selectedIds.length > 1 ? selectedIds : [element.id];
+      for (const id of ids) {
+        const target = findElement(draft, slide.id, id);
+        if (target?.type !== "shape") continue;
+        fn(target);
+        if (batchShapeEdit) syncNamedShapes(draft, slide.id, target.id);
+      }
     };
     if (live) { preview(apply); scheduleCommit(); }
     else mutate(apply);
@@ -1844,12 +1894,12 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
           <h4 className="property-heading">Appearance</h4>
           {element.type === "text" && <>
             <button className="edit-text-button" onClick={() => editText(element.id)}>Open advanced Markdown · LaTeX · Code editor…</button>
-            <ColorField label="Text color" value={element.style.color} onChange={(color) => continuous((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "text") target.style.color = color; })} onCommit={commit} />
-            <NumberField label="Font size" value={element.style.fontSize} onChange={(fontSize) => continuous((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "text") target.style.fontSize = fontSize; })} onCommit={commit} />
-            <NumberField label="Vertical spacing" value={element.style.lineHeight} step={0.1} min={0.5} max={4} onChange={(lineHeight) => continuous((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "text") target.style.lineHeight = lineHeight; })} onCommit={commit} />
-            <FontFamilyPicker value={element.style.fontFamily} onChange={(fontFamily) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "text") target.style.fontFamily = fontFamily; })} />
-            <span className="inspector-control-label">Horizontal alignment</span><AlignmentButtons label="Horizontal alignment" value={element.style.textAlign} values={["left", "center", "right"]} onChange={(value) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "text") target.style.textAlign = value as "left" | "center" | "right"; })} />
-            <span className="inspector-control-label">Vertical alignment</span><AlignmentButtons label="Vertical alignment" value={element.style.verticalAlign} values={["top", "middle", "bottom"]} onChange={(value) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "text") target.style.verticalAlign = value as "top" | "middle" | "bottom"; })} />
+            <ColorField label="Text color" value={element.style.color} onChange={(color) => paintSelected((target) => { if (target.type === "text") target.style.color = color; })} onCommit={commit} />
+            <NumberField label="Font size" value={element.style.fontSize} onChange={(fontSize) => paintSelected((target) => { if (target.type === "text") target.style.fontSize = fontSize; })} onCommit={commit} />
+            <NumberField label="Vertical spacing" value={element.style.lineHeight} step={0.1} min={0.5} max={4} onChange={(lineHeight) => paintSelected((target) => { if (target.type === "text") target.style.lineHeight = lineHeight; })} onCommit={commit} />
+            <FontFamilyPicker value={element.style.fontFamily} onChange={(fontFamily) => paintSelected((target) => { if (target.type === "text") target.style.fontFamily = fontFamily; }, false)} />
+            <span className="inspector-control-label">Horizontal alignment</span><AlignmentButtons label="Horizontal alignment" value={element.style.textAlign} values={["left", "center", "right"]} onChange={(value) => paintSelected((target) => { if (target.type === "text") target.style.textAlign = value as "left" | "center" | "right"; }, false)} />
+            <span className="inspector-control-label">Vertical alignment</span><AlignmentButtons label="Vertical alignment" value={element.style.verticalAlign} values={["top", "middle", "bottom"]} onChange={(value) => paintSelected((target) => { if (target.type === "text") target.style.verticalAlign = value as "top" | "middle" | "bottom"; }, false)} />
           </>}
           {element.type === "shape" && <>
             <h4 className="property-heading">Batch edit</h4>
@@ -1877,15 +1927,15 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
             <div className="table-cell-editor" style={{ gridTemplateColumns: `repeat(${element.columns}, minmax(86px, 1fr))` }}>
               {Array.from({ length: element.rows }, (_, row) => Array.from({ length: element.columns }, (_, column) => <textarea className={row === 0 && element.headerRow ? "header-cell" : ""} key={`${row}-${column}`} aria-label={`Row ${row + 1}, column ${column + 1}`} value={element.cells[row]?.[column] ?? ""} onKeyDown={(event) => applyTextTab(event, element.cells[row]?.[column] ?? "", (text) => { preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type !== "table") return; target.cells = normalizedTableCells(target); target.cells[row]![column] = text; }); scheduleCommit(); })} onChange={(event) => { preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type !== "table") return; target.cells = normalizedTableCells(target); target.cells[row]![column] = event.target.value; }); scheduleCommit(); }} onBlur={commit} />))}
             </div>
-            <NumberField label="Font size" value={element.style.fontSize} onChange={(fontSize) => continuous((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "table") target.style.fontSize = Math.max(0, fontSize); })} onCommit={commit} />
-            <FontFamilyPicker value={element.style.fontFamily} onChange={(fontFamily) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "table") target.style.fontFamily = fontFamily; })} />
-            <ColorField label="Text color" value={element.style.color} onChange={(color) => continuous((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "table") target.style.color = color; })} onCommit={commit} />
-            <ColorField label="Header fill" value={element.style.headerFill} allowTransparent onChange={(headerFill) => continuous((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "table") target.style.headerFill = headerFill; })} onCommit={commit} />
-            <ColorField label="Cell fill" value={element.style.cellFill} allowTransparent onChange={(cellFill) => continuous((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "table") target.style.cellFill = cellFill; })} onCommit={commit} />
-            <NumberField label="Border width" value={element.style.borderWidth} onChange={(borderWidth) => continuous((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "table") target.style.borderWidth = Math.max(0, borderWidth); })} onCommit={commit} />
-            <ColorField label="Border color" value={element.style.borderColor} allowTransparent onChange={(borderColor) => continuous((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "table") target.style.borderColor = borderColor; })} onCommit={commit} />
-            <span className="inspector-control-label">Horizontal alignment</span><AlignmentButtons label="Horizontal alignment" value={element.style.textAlign} values={["left", "center", "right"]} onChange={(value) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "table") target.style.textAlign = value as "left" | "center" | "right"; })} />
-            <span className="inspector-control-label">Vertical alignment</span><AlignmentButtons label="Vertical alignment" value={element.style.verticalAlign} values={["top", "middle", "bottom"]} onChange={(value) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "table") target.style.verticalAlign = value as "top" | "middle" | "bottom"; })} />
+            <NumberField label="Font size" value={element.style.fontSize} onChange={(fontSize) => paintSelected((target) => { if (target.type === "table") target.style.fontSize = Math.max(0, fontSize); })} onCommit={commit} />
+            <FontFamilyPicker value={element.style.fontFamily} onChange={(fontFamily) => paintSelected((target) => { if (target.type === "table") target.style.fontFamily = fontFamily; }, false)} />
+            <ColorField label="Text color" value={element.style.color} onChange={(color) => paintSelected((target) => { if (target.type === "table") target.style.color = color; })} onCommit={commit} />
+            <ColorField label="Header fill" value={element.style.headerFill} allowTransparent onChange={(headerFill) => paintSelected((target) => { if (target.type === "table") target.style.headerFill = headerFill; })} onCommit={commit} />
+            <ColorField label="Cell fill" value={element.style.cellFill} allowTransparent onChange={(cellFill) => paintSelected((target) => { if (target.type === "table") target.style.cellFill = cellFill; })} onCommit={commit} />
+            <NumberField label="Border width" value={element.style.borderWidth} onChange={(borderWidth) => paintSelected((target) => { if (target.type === "table") target.style.borderWidth = Math.max(0, borderWidth); })} onCommit={commit} />
+            <ColorField label="Border color" value={element.style.borderColor} allowTransparent onChange={(borderColor) => paintSelected((target) => { if (target.type === "table") target.style.borderColor = borderColor; })} onCommit={commit} />
+            <span className="inspector-control-label">Horizontal alignment</span><AlignmentButtons label="Horizontal alignment" value={element.style.textAlign} values={["left", "center", "right"]} onChange={(value) => paintSelected((target) => { if (target.type === "table") target.style.textAlign = value as "left" | "center" | "right"; }, false)} />
+            <span className="inspector-control-label">Vertical alignment</span><AlignmentButtons label="Vertical alignment" value={element.style.verticalAlign} values={["top", "middle", "bottom"]} onChange={(value) => paintSelected((target) => { if (target.type === "table") target.style.verticalAlign = value as "top" | "middle" | "bottom"; }, false)} />
           </>}
           {(element.type === "image" || element.type === "video") && <>
             <div className="media-source-card"><span className={`storage-badge ${element.storage}`}>{element.storage}</span><code title={element.src}>{element.src}</code><div><button onClick={() => relinkMedia(element.type, element.id)}>Choose linked file…</button>{element.storage === "linked" && <button onClick={() => useDeckStore.getState().postDeferred({ version: 2, type: "embedMedia", elementIds: [element.id] })}>Embed in .assets</button>}</div></div>
@@ -1902,13 +1952,13 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
               });
             }} />
             <p className="panel-help">Locks the current frame ratio. Cropping updates that ratio; normal resize keeps it.</p>
-            <RangeField label="Corner radius" value={element.borderRadius} min={0} max={Math.max(1, Math.round(Math.min(element.width, element.height) / 2))} onChange={(borderRadius) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "image" || target?.type === "video") target.borderRadius = borderRadius; })} onCommit={commit} />
+            <RangeField label="Corner radius" value={element.borderRadius} min={0} max={Math.max(1, Math.round(Math.min(element.width, element.height) / 2))} onChange={(borderRadius) => paintSelected((target) => { if (target.type === "image" || target.type === "video") target.borderRadius = borderRadius; })} onCommit={commit} />
             <p className="panel-help">Drag the yellow point on the top edge to round corners.</p>
           </>}
           {element.type === "image" && <>
-            <RangeField label="Border width" value={element.border.width} min={0} max={40} onChange={(width) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "image") target.border.width = width; })} onCommit={commit} />
-            <ColorField label="Border color" value={element.border.color} allowTransparent onChange={(color) => continuous((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "image") target.border.color = color; })} onCommit={commit} />
-            <RangeField label="Edge fade" value={element.edgeFade} min={0} max={Math.max(1, Math.round(Math.min(element.width, element.height) / 2))} onChange={(edgeFade) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "image") target.edgeFade = edgeFade; })} onCommit={commit} />
+            <RangeField label="Border width" value={element.border.width} min={0} max={40} onChange={(width) => paintSelected((target) => { if (target.type === "image") target.border.width = width; })} onCommit={commit} />
+            <ColorField label="Border color" value={element.border.color} allowTransparent onChange={(color) => paintSelected((target) => { if (target.type === "image") target.border.color = color; })} onCommit={commit} />
+            <RangeField label="Edge fade" value={element.edgeFade} min={0} max={Math.max(1, Math.round(Math.min(element.width, element.height) / 2))} onChange={(edgeFade) => paintSelected((target) => { if (target.type === "image") target.edgeFade = edgeFade; })} onCommit={commit} />
             <p className="panel-help">Drag the blue point upward from the bottom edge to fade all four sides.</p>
             <button className={`edit-text-button ${cropping ? "active" : ""}`} onClick={() => editImage(element.id)}>{cropping ? "Done cropping" : "Crop edges"}</button>
             <label>Alt text<textarea value={element.alt ?? ""} onChange={(event) => updateContinuous({ alt: event.target.value })} onBlur={commit} /></label>
@@ -1919,8 +1969,9 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
             <CheckboxField label="Loop" checked={element.playback.loop} onChange={(loop) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "video") target.playback.loop = loop; })} />
             <CheckboxField label="Controls" checked={element.playback.controls} onChange={(controls) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "video") target.playback.controls = controls; })} />
           </>}
-          {element.type === "vector" && <VectorFields element={element} peers={layers} slideId={slide.id} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} />}
-          {element.type === "chart" && <ChartFields element={element} peers={layers} slideId={slide.id} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} onEdit={() => editChart(element.id)} />}
+          {element.type === "vector" && <VectorFields element={element} peers={layers} slideId={slide.id} selectedIds={selectedIds} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} />}
+          {element.type === "chart" && <ChartFields element={element} peers={layers} slideId={slide.id} selectedIds={selectedIds} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} onEdit={() => editChart(element.id)} />}
+          {element.type === "mermaid" && <label>Mermaid<textarea value={element.source} onChange={(event) => { preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "mermaid") target.source = event.target.value; }); scheduleCommit(); }} onBlur={commit} /></label>}
           {element.type === "group" && <p className="panel-help">A group moves and scales every nested member, including groups inside it. The frame stays axis-aligned.</p>}
           {element.type === "component" && <>
             <p className="panel-help">{deck.components[element.componentId]?.name ?? "Missing component"}. Editing the component updates every instance.</p>
@@ -2480,9 +2531,15 @@ function deleteElements(slideId: string, elementIds: string[], mutate: (fn: (dec
   });
   select();
 }
-function VectorFields({ element, peers, slideId, mutate, preview, scheduleCommit, commit }: { element: Extract<SlideElement, { type: "vector" }>; peers: readonly SlideElement[]; slideId: string; mutate(fn: (deck: Deck) => void): void; preview(fn: (deck: Deck) => void): void; scheduleCommit(): void; commit(): void }) {
+function VectorFields({ element, peers, slideId, selectedIds, mutate, preview, scheduleCommit, commit }: { element: Extract<SlideElement, { type: "vector" }>; peers: readonly SlideElement[]; slideId: string; selectedIds: readonly string[]; mutate(fn: (deck: Deck) => void): void; preview(fn: (deck: Deck) => void): void; scheduleCommit(): void; commit(): void }) {
   const edit = (fn: (target: Extract<SlideElement, { type: "vector" }>) => void, live = true) => {
-    const apply = (draft: Deck) => { const target = findElement(draft, slideId, element.id); if (target?.type === "vector") fn(target); };
+    const apply = (draft: Deck) => {
+      const ids = selectedIds.length > 1 ? selectedIds : [element.id];
+      for (const id of ids) {
+        const target = findElement(draft, slideId, id);
+        if (target?.type === "vector" && target.kind === element.kind) fn(target);
+      }
+    };
     if (live) { preview(apply); scheduleCommit(); } else mutate(apply);
   };
   const choices = peers.filter((item) => item.id !== element.id && item.type !== "vector");
@@ -2513,10 +2570,16 @@ function AnchorFields({ label, value, choices, onChange }: { label: string; valu
     <label>{label} side<select value={anchor.anchor} onChange={(event) => onChange({ ...anchor, anchor: event.target.value as typeof anchor.anchor })}><option value="center">Center</option><option value="top">Top</option><option value="right">Right</option><option value="bottom">Bottom</option><option value="left">Left</option></select></label>
   </>;
 }
-function ChartFields({ element, peers, slideId, mutate, onEdit }: { element: Extract<SlideElement, { type: "chart" }>; peers: readonly SlideElement[]; slideId: string; mutate(fn: (deck: Deck) => void): void; preview(fn: (deck: Deck) => void): void; scheduleCommit(): void; commit(): void; onEdit(): void }) {
+function ChartFields({ element, peers, slideId, selectedIds, mutate, onEdit }: { element: Extract<SlideElement, { type: "chart" }>; peers: readonly SlideElement[]; slideId: string; selectedIds: readonly string[]; mutate(fn: (deck: Deck) => void): void; preview(fn: (deck: Deck) => void): void; scheduleCommit(): void; commit(): void; onEdit(): void }) {
   const tables = peers.filter((item) => item.type === "table");
   const resolved = resolveChartData(element, tables);
-  const edit = (fn: (target: Extract<SlideElement, { type: "chart" }>) => void) => mutate((draft) => { const target = findElement(draft, slideId, element.id); if (target?.type === "chart") fn(target); });
+  const edit = (fn: (target: Extract<SlideElement, { type: "chart" }>) => void) => mutate((draft) => {
+    const ids = selectedIds.length > 1 ? selectedIds : [element.id];
+    for (const id of ids) {
+      const target = findElement(draft, slideId, id);
+      if (target?.type === "chart") fn(target);
+    }
+  });
   return <>
     <label>Chart<select value={element.chart} onChange={(event) => edit((target) => { target.chart = event.target.value as typeof element.chart; })}><option value="bar">Bar</option><option value="line">Line</option><option value="area">Area</option><option value="pie">Pie</option></select></label>
     <button className="edit-text-button" onClick={onEdit}>Edit data</button>
