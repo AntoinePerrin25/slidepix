@@ -224,11 +224,11 @@ button:disabled { opacity: .45; cursor: default; }
 .transition-options button { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px; border-color: transparent; background: transparent; font-size: 8px; }
 .transition-options button .codicon { font-size: 14px; }
 .transition-options button.active { border-color: var(--vscode-focusBorder); background: var(--vscode-list-activeSelectionBackground); }
-.thumbnail { position: relative; width: 100%; padding: 8px; background: transparent; border: 1px solid transparent; text-align: left; cursor: grab; touch-action: none; }
+.thumbnail { position: relative; width: 100%; padding: 8px; overflow: hidden; background: transparent; border: 1px solid transparent; text-align: left; cursor: grab; touch-action: none; }
 .thumbnail:active, .rail-entry.dragging .thumbnail { cursor: grabbing; }
 .thumbnail.active { border-color: var(--vscode-focusBorder); background: var(--vscode-list-activeSelectionBackground); }
-.thumb-clip { position: relative; overflow: hidden; background: #000; margin: auto; }
-.thumb-clip .slide { transform-origin: top left; }
+.thumb-clip { position: relative; max-width: 100%; overflow: clip; contain: paint; isolation: isolate; background: #000; margin: auto; }
+.thumb-clip .slide { position: absolute; left: 0; top: 0; transform-origin: top left; }
 .slide-index { position: absolute; left: -5px; top: 6px; color: var(--vscode-descriptionForeground); }
 .slide-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 5px; }
 .rail-actions { display: flex; justify-content: flex-end; opacity: 0; }
@@ -368,8 +368,9 @@ button:disabled { opacity: .45; cursor: default; }
 .chrome-edit.chrome-fade .chrome-edit-label, .chrome-edit.chrome-fade .chrome-handle { opacity: 0; }
 .chrome-handle { position: absolute; width: 8px; height: 8px; padding: 0; border: 1px solid #fff; border-radius: 1px; background: #7c3aed; opacity: 0; pointer-events: none; }
 .chrome-edit.chrome-visible .chrome-handle, .chrome-edit.chrome-armed .chrome-handle, .chrome-edit.chrome-fade .chrome-handle { pointer-events: auto; }
-.vector-frame, .chart-frame, .component-frame, .vector-frame svg, .chart-frame svg { width: 100%; height: 100%; }
-.vector-frame svg, .chart-frame svg { display: block; overflow: visible; }
+.vector-frame, .chart-frame, .mermaid-frame, .component-frame, .vector-frame svg, .chart-frame svg, .mermaid-frame .slidepix-mermaid, .mermaid-frame .slidepix-mermaid > svg { width: 100%; height: 100%; }
+.vector-frame svg, .chart-frame svg, .mermaid-frame .slidepix-mermaid > svg { display: block; overflow: visible; }
+.mermaid-frame, .mermaid-frame .slidepix-mermaid { position: relative; }
 .chart-frame [data-chart-row] { cursor: ns-resize; }
 .chart-sheet { position: absolute; left: 12px; right: 12px; bottom: calc(var(--notes-height) + 12px); z-index: 6; max-height: min(320px, 46%); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); color: var(--vscode-foreground); border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); }
 .chart-sheet-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

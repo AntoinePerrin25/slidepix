@@ -2484,6 +2484,118 @@
                     "valueLabels"
                   ],
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "morphKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "default": 1,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "z": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "locked": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "hidden": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "alt": {
+                      "type": "string"
+                    },
+                    "parentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "placeholder": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "title",
+                            "subtitle",
+                            "body",
+                            "content",
+                            "image",
+                            "chart"
+                          ]
+                        },
+                        "prompt": {
+                          "default": "Edit",
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "mermaid"
+                    },
+                    "source": {
+                      "default": "flowchart TD\n  Start --> Finish",
+                      "type": "string",
+                      "maxLength": 20000
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "morphKey",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "rotation",
+                    "opacity",
+                    "z",
+                    "locked",
+                    "hidden",
+                    "type",
+                    "source"
+                  ],
+                  "additionalProperties": false
                 }
               ]
             }
@@ -4476,6 +4588,118 @@
                     "series",
                     "legend",
                     "valueLabels"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "morphKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "default": 1,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "z": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "locked": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "hidden": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "alt": {
+                      "type": "string"
+                    },
+                    "parentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "placeholder": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "title",
+                            "subtitle",
+                            "body",
+                            "content",
+                            "image",
+                            "chart"
+                          ]
+                        },
+                        "prompt": {
+                          "default": "Edit",
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "mermaid"
+                    },
+                    "source": {
+                      "default": "flowchart TD\n  Start --> Finish",
+                      "type": "string",
+                      "maxLength": 20000
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "morphKey",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "rotation",
+                    "opacity",
+                    "z",
+                    "locked",
+                    "hidden",
+                    "type",
+                    "source"
                   ],
                   "additionalProperties": false
                 }
@@ -6708,6 +6932,118 @@
                     "series",
                     "legend",
                     "valueLabels"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "morphKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "default": 1,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "z": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "locked": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "hidden": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "alt": {
+                      "type": "string"
+                    },
+                    "parentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "placeholder": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "title",
+                            "subtitle",
+                            "body",
+                            "content",
+                            "image",
+                            "chart"
+                          ]
+                        },
+                        "prompt": {
+                          "default": "Edit",
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "mermaid"
+                    },
+                    "source": {
+                      "default": "flowchart TD\n  Start --> Finish",
+                      "type": "string",
+                      "maxLength": 20000
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "morphKey",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "rotation",
+                    "opacity",
+                    "z",
+                    "locked",
+                    "hidden",
+                    "type",
+                    "source"
                   ],
                   "additionalProperties": false
                 }

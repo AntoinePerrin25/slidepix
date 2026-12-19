@@ -17,6 +17,32 @@ export function keepsCurrentSelection(elements: readonly SelectionNode[], select
   });
 }
 
+export type HitBox = { id: string; x: number; y: number; width: number; height: number; rotation?: number; z: number; hidden?: boolean };
+
+/** Elements under a slide point, frontmost first. A rotated box is tested in its own axes. */
+export function elementsAtPoint(elements: readonly HitBox[], x: number, y: number): string[] {
+  return elements
+    .filter((element) => !element.hidden && containsPoint(element, x, y))
+    .sort((left, right) => right.z - left.z)
+    .map((element) => element.id);
+}
+
+/** A repeated click at the same point selects the next element under that point. */
+export function drillSelection(stack: readonly string[], selectedId: string | undefined, sameSpot: boolean): string | undefined {
+  if (!stack.length) return undefined;
+  if (!sameSpot || !selectedId || !stack.includes(selectedId)) return stack[0];
+  return stack[(stack.indexOf(selectedId) + 1) % stack.length];
+}
+
+function containsPoint(element: HitBox, x: number, y: number): boolean {
+  const radians = (-(element.rotation ?? 0) * Math.PI) / 180;
+  const dx = x - (element.x + element.width / 2);
+  const dy = y - (element.y + element.height / 2);
+  const localX = dx * Math.cos(radians) - dy * Math.sin(radians);
+  const localY = dx * Math.sin(radians) + dy * Math.cos(radians);
+  return Math.abs(localX) <= element.width / 2 && Math.abs(localY) <= element.height / 2;
+}
+
 /** Members drawn above a selected group. They should not take the hit while the group stays selected. */
 export function coveredBySelectedGroup(elements: readonly SelectionNode[], selectedIds: readonly string[]): Set<string> {
   const covered = new Set<string>();

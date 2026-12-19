@@ -270,7 +270,7 @@ describe("shared document rendering", () => {
 
     const html = renderDeckDocument(deck, undefined, { mode: "present" });
 
-    expect(html).toContain(".slidepix-vector svg,.slidepix-chart{width:100%;height:100%;display:block;overflow:visible}");
+    expect(html).toContain(".slidepix-vector svg,.slidepix-chart,.slidepix-mermaid,.slidepix-mermaid>svg{width:100%;height:100%;display:block;overflow:visible}");
     expect(html).toContain('class="slidepix-element slidepix-vector"');
     expect(html).toContain('width="100%"');
     expect(html).toContain("position:absolute;inset:0;width:100%;height:100%");

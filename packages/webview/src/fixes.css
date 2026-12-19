@@ -1,5 +1,7 @@
 .thumb-clip {
   position: relative;
+  overflow: clip;
+  contain: paint;
 }
 
 .slidepix-text-content h1,

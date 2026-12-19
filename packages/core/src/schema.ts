@@ -264,6 +264,11 @@ const chartSeriesSchema = z.object({
   color: color.optional()
 });
 
+export const mermaidElementSchema = baseElementSchema.extend({
+  type: z.literal("mermaid"),
+  source: z.string().max(20_000).default("flowchart TD\n  Start --> Finish")
+});
+
 export const chartElementSchema = baseElementSchema.extend({
   type: z.literal("chart"),
   chart: z.enum(["bar", "line", "area", "pie"]),
@@ -293,7 +298,8 @@ export const elementSchema = z.discriminatedUnion("type", [
   vectorElementSchema,
   groupElementSchema,
   componentInstanceSchema,
-  chartElementSchema
+  chartElementSchema,
+  mermaidElementSchema
 ]);
 
 export const animationStepSchema = z.object({
@@ -535,6 +541,7 @@ export type VectorElement = z.infer<typeof vectorElementSchema>;
 export type GroupElement = z.infer<typeof groupElementSchema>;
 export type ComponentInstanceElement = z.infer<typeof componentInstanceSchema>;
 export type ChartElement = z.infer<typeof chartElementSchema>;
+export type MermaidElement = z.infer<typeof mermaidElementSchema>;
 export type MediaStorage = z.infer<typeof mediaStorageSchema>;
 export type AnimationStep = z.infer<typeof animationStepSchema>;
 export type Transition = z.infer<typeof transitionSchema>;

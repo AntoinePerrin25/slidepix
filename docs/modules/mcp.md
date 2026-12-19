@@ -56,7 +56,7 @@ elements on that slide, and a position that starts at x 96, y 140 and steps by
 32 and 28. That origin is not the editor's 240, 240.
 
 `slide()` returns full markdown. Text longer than 800 characters also includes
-`preview`. `updateElement` applies the schema fields that are safe to change,
+`preview`. A Mermaid element stores `source`. `updateElement` applies the schema fields that are safe to change,
 including `transparent`, `aspectRatio`, `bend`, `outputMedia`, and `morphKey`.
 Unknown fields throw. Unknown style fields are stripped. Video rejects `crop`,
 `edgeFade`, and `border`. Changing a Manim element's orientation refits its box

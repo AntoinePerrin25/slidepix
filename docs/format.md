@@ -130,7 +130,7 @@ citation format decides whether that marker shows a number, the author, the
 date, or another token.
 
 Element types are `text`, `image`, `video`, `manim`, `shape`, `table`, `vector`,
-`group`, `component`, and `chart`. Shared geometry fields
+`group`, `component`, `chart`, and `mermaid`. Shared geometry fields
 are `x`, `y`, `width`, `height`, `rotation`, `opacity`, and `z`; shared behavior
 includes locking, hiding, optional name, optional accessibility text, and an
 optional `parentId` that must name a group in the same slide, layout, or
@@ -154,7 +154,9 @@ linked or embedded CSV, TSV, or XLSX file; the cells are the snapshot used for
 painting, and Refresh reads the file again. A `dataLink` still reads a table
 in the same collection, with the same column roles. Without a sheet or a link,
 `categories` and `series` are the values. A sheet is used instead of those
-fields when both are present and there is no table link.
+fields when both are present and there is no table link. A `mermaid` element
+stores `source` text. The shared renderer draws that source as SVG. Invalid
+source stays in the deck and the element shows the parse error.
 Image and video elements also carry `storage: "linked" | "embedded"`; the
 `src` string alone is never enough to decide its security boundary. A video
 poster uses `posterStorage` (`embedded` when omitted) and is resolved like

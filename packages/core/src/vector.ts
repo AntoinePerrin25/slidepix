@@ -288,16 +288,33 @@ export function vectorMarkup(element: VectorModel): string {
 
 /** Source attributes such as `width="1em"` would paint at the font size. The element box is the viewport. */
 function fitSvgToBox(value: string): string {
-  return value.replace(/<svg\b([^>]*)>/gi, (_tag, raw: string) => {
-    let attrs = raw.replace(/\s*\/\s*$/, "");
-    attrs = attrs.replace(/\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/gi, "");
-    const style = attrs.match(/\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-    const existing = style?.[1] ?? style?.[2] ?? "";
-    const kept = existing.split(";").map((part) => part.trim()).filter((part) => part && !/^(?:position|inset|top|right|bottom|left|width|height)\s*:/i.test(part));
-    const body = [...kept, "position:absolute", "inset:0", "width:100%", "height:100%"].join(";");
-    if (style) attrs = attrs.replace(style[0], "");
-    return `<svg${attrs} width="100%" height="100%" style="${body.replace(/"/g, "&quot;")}">`;
-  });
+  return value.replace(/<svg\b([^>]*)>/gi, (_tag, raw: string) => sizedSvg(raw));
+}
+
+/** Stretch only the outer diagram. Nested icon `<svg>` elements keep their own size. */
+export function fitRootSvgToBox(value: string): string {
+  return value.replace(/<svg\b([^>]*)>/i, (_tag, raw: string) => sizedSvg(raw));
+}
+
+function sizedSvg(raw: string): string {
+  let attrs = raw.replace(/\s*\/\s*$/, "");
+  attrs = attrs.replace(/\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/gi, "");
+  const style = attrs.match(/\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+  const existing = style?.[1] ?? style?.[2] ?? "";
+  const kept = existing.split(";").map((part) => part.trim()).filter((part) => part && !/^(?:position|inset|top|right|bottom|left|width|height)\s*:/i.test(part));
+  const body = [...kept, "position:absolute", "inset:0", "width:100%", "height:100%"].join(";");
+  if (style) attrs = attrs.replace(style[0], "");
+  return `<svg${attrs} width="100%" height="100%" style="${body.replace(/"/g, "&quot;")}">`;
+}
+
+/** Generated diagrams may nest `<svg>` icons. Scripts, handlers, and external references stay rejected. */
+export function isSafeGeneratedSvg(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > 500_000) return false;
+  const withoutComments = stripHtmlComments(trimmed);
+  if (withoutComments === undefined || !/^<svg[\s>]/i.test(withoutComments) || !/<\/svg>\s*$/i.test(withoutComments)) return false;
+  const scanned = decodeSvgForScan(withoutComments);
+  return !BLOCKED_SVG.test(scanned) && usesStayInsideDocument(scanned);
 }
 
 function arrowheadMarkup(d: string, strokeWidth: number, start: boolean, end: boolean, color: string): { d: string; heads: string } {

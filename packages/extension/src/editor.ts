@@ -195,9 +195,10 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const presenterPanel = vscode.window.createWebviewPanel("slidepix.presenter", "SlidePix Presenter", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
     this.presenterPanels.set(key, presenterPanel);
     presenterPanel.webview.html = presenterHtml(session, deck, session.slideIndex);
-    presenterPanel.webview.onDidReceiveMessage((message: { command?: "next" | "previous" | "first" | "last" | "skip" | "skip-slide" }) => {
-      if (message.command === "next" || message.command === "previous" || message.command === "skip-slide") session.control(message.command);
-      else if (message.command) session.command(message.command);
+    presenterPanel.webview.onDidReceiveMessage((message: { command?: "next" | "previous" | "first" | "last" | "skip" | "skip-slide" | "show"; index?: number }) => {
+      if (message.command === "show" && Number.isInteger(message.index)) session.show(message.index!);
+      else if (message.command === "next" || message.command === "previous" || message.command === "skip-slide") session.control(message.command);
+      else if (message.command === "first" || message.command === "last" || message.command === "skip") session.command(message.command);
     });
     presenterPanel.onDidDispose(() => { if (this.presenterPanels.get(key) === presenterPanel) this.presenterPanels.delete(key); });
     return presenterPanel;

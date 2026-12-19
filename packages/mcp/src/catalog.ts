@@ -87,7 +87,8 @@ export const codemodeCatalog = {
     vector: { fields: ["kind", "d", "svg", "fill", "stroke", "strokeWidth", "markerStart", "markerEnd", "routing", "bend", "from", "to"], kind: ["path", "connector", "svg"], routing: ["straight", "elbow", "curve"], note: "stroke follows theme.foreground unless set. path d uses a 0–100 box. connector from/to may set elementId and anchor (center, top, right, bottom, left). svg must be one safe <svg> document." },
     group: { fields: ["parentId"], note: "Members point at the group with parentId. Groups can contain groups. duplicateFollowing copies the descendants." },
     component: { fields: ["componentId"], note: "An instance of a component created with defineComponent." },
-    chart: { fields: ["chart", "categories", "series", "legend", "valueLabels", "dataLink", "sheet"], chart: ["bar", "line", "area", "pie"], note: "sheet is { headers, roles, rows } with roles category, series, or ignore. dataLink: { elementId, roles? } reads a table on the same slide. Without either, series is [{ name, values }]. A table link is used first. Otherwise a sheet wins over categories. setSlot cannot fill a chart placeholder." }
+    chart: { fields: ["chart", "categories", "series", "legend", "valueLabels", "dataLink", "sheet"], chart: ["bar", "line", "area", "pie"], note: "sheet is { headers, roles, rows } with roles category, series, or ignore. dataLink: { elementId, roles? } reads a table on the same slide. Without either, series is [{ name, values }]. A table link is used first. Otherwise a sheet wins over categories. setSlot cannot fill a chart placeholder." },
+    mermaid: { fields: ["source"], note: "source is Mermaid text. The shared renderer draws it as SVG. Invalid source shows the parse error in the element box." }
   },
   transitions: ["none", "fade", "slide-left", "slide-right", "slide-up", "slide-down", "morph"],
   effects: ["appear", "fade", "fly"],

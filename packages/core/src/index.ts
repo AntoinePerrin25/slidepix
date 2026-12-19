@@ -10,3 +10,4 @@ export * from "./chart-sheet.js";
 export * from "./compose.js";
 export * from "./groups.js";
 export * from "./vector.js";
+export * from "./mermaid.js";
