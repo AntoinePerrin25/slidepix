@@ -51,7 +51,7 @@ const ELEMENT_PATCH: Record<SlideElement["type"], { scalars: readonly string[]; 
   group: { scalars: [], nested: {} },
   component: { scalars: ["componentId"], nested: {} },
   chart: { scalars: ["chart", "categories", "series", "legend", "valueLabels"], nested: { dataLink: DATA_LINK_KEYS, sheet: SHEET_KEYS } },
-  mermaid: { scalars: ["source"], nested: {} }
+  mermaid: { scalars: ["source", "background", "foreground", "accent"], nested: {} }
 };
 
 type Storage = "embedded" | "linked";
@@ -364,7 +364,13 @@ function elementInput(input: Record<string, unknown>, defaults: ElementDefaults)
     return { ...base, chart: input.chart ?? "bar", categories: Array.isArray(input.categories) ? input.categories : ["A", "B", "C"], series: Array.isArray(input.series) ? input.series : [{ name: "Series", values: [1, 2, 3] }], legend: input.legend !== false, valueLabels: input.valueLabels === true, dataLink: input.dataLink, sheet: input.sheet };
   }
   if (type === "mermaid") {
-    return { ...base, source: typeof input.source === "string" ? input.source : "flowchart TD\n  Start --> Finish" };
+    return {
+      ...base,
+      source: typeof input.source === "string" ? input.source : "flowchart TD\n  Start --> Finish",
+      ...(typeof input.background === "string" ? { background: input.background } : {}),
+      ...(typeof input.foreground === "string" ? { foreground: input.foreground } : {}),
+      ...(typeof input.accent === "string" ? { accent: input.accent } : {})
+    };
   }
   throw new Error(`Unknown element type: ${type}`);
 }
@@ -470,7 +476,7 @@ function viewElement(element: SlideElement) {
   if (element.type === "group") return common;
   if (element.type === "component") return { ...common, componentId: element.componentId };
   if (element.type === "chart") return { ...common, chart: element.chart, categories: element.categories, series: element.series.map((series) => series.name) };
-  if (element.type === "mermaid") return { ...common, source: element.source };
+  if (element.type === "mermaid") return { ...common, source: element.source, background: element.background, foreground: element.foreground, accent: element.accent };
   if (element.type === "manim") return { ...common, output: element.output, scene: element.scene ?? "" };
   return common;
 }

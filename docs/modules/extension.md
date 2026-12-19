@@ -10,7 +10,9 @@ PDF, PNG, PowerPoint, and standalone web exports.
 
 `activate(context)` constructs one `SlidePixEditorProvider`, creates the
 SlidePix log output channel, reveals it, and registers every public command.
-**SlidePix: Show Log** opens that channel again. Command IDs must stay
+**SlidePix: Show Log** opens that channel again.
+**SlidePix: Dismiss Warnings** hides the current deck warnings until those
+warning keys change. Command IDs must stay
 aligned with `package.json` contributions and webview command union members.
 Deck open/close, commands, Manim setup, and failed edits are written to that
 channel. Successful document replacements are not logged on every keystroke.
@@ -46,7 +48,7 @@ Private command helpers:
 | `resolveCustomTextEditor(document, panel)` | Configures safe webview roots/CSP, tracks panels, installs message handlers, and preserves multiple views per document. On ready, and when `slidepix.selection.highlight` changes, it sends `editorSettings`. That setting is `outline`, `dim-others`, `blink`, or `dim-and-blink` (the default). It only changes the open editor. |
 | `currentDocument()` | Returns the most recently active SlidePix text document for commands. |
 | `present(document, presenter?)` | Validates, creates an authenticated loopback session, opens the audience browser, and optionally creates the presenter panel. |
-| `updatePanels` / `postDeck` | Reparse every document change and send either a valid deck or diagnostic plus its exact-text revision. |
+| `updatePanels` / `postDeck` | Reparse every document change and send either a valid deck or diagnostic plus its exact-text revision. The same parse publishes Problems warnings for a repeated element name on one slide and for a name whose type changes on the next slide. |
 | `receive` | Validates protocol/base revisions and deck text before applying a `WorkspaceEdit`, records a snapshot, acknowledges the result, and routes host-owned commands. |
 | `applyHistory` | Restores the previous or next recorded snapshot through `WorkspaceEdit`. |
 | `importAsset` | Enforces the 100 MB limit and stores clipboard/browser file bytes as deduplicated embedded content. |
@@ -64,7 +66,7 @@ stack and a snapshot that does not parse are failures. A history command
 without a request id still refreshes the editor flags when the stack changes.
 `replaceDocument` applies one `WorkspaceEdit` per document URI at a time and
 keeps the base-revision check.
-`versionDiff` reads `HEAD` through `src/version-diff.ts` and returns that committed text next to the current document. It does not write the file.
+`versionDiff` reads `HEAD` through `src/version-diff.ts` and returns that committed text next to the current document. The webview turns those two texts into a before/after slide comparison. It does not write the file.
 
 `src/editor-recovery.ts` works around a Cursor case where the workbench holds
 a deck's text model without synchronizing it to extensions. The custom editor

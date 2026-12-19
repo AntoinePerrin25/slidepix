@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { manimSettingsFingerprint, parseDeckText, serializeDeck, type Deck, type HistoryEdit, type HostToWebviewMessage, type SelectionHighlight, type WebviewToHostMessage } from "@slidepix/core";
+import { deckWarnings, manimSettingsFingerprint, parseDeckText, serializeDeck, type Deck, type HistoryEdit, type HostToWebviewMessage, type SelectionHighlight, type WebviewToHostMessage } from "@slidepix/core";
 import { deckAssetDirectory, resolveMediaPath } from "@slidepix/core/assets";
 
 import { exportPptx } from "./pptx-export-command";
@@ -59,7 +59,19 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     report: (error) => void vscode.window.showErrorMessage(`SlidePix could not reopen the deck: ${error instanceof Error ? error.message : String(error)}`)
   });
 
-  constructor(private readonly context: vscode.ExtensionContext) {}
+  private readonly diagnostics = vscode.languages.createDiagnosticCollection("slidepix");
+  private readonly dismissedWarnings = new Set<string>();
+
+  constructor(private readonly context: vscode.ExtensionContext) {
+    const stored = context.workspaceState.get<string[]>("slidepix.dismissedWarnings") ?? [];
+    for (const key of stored) this.dismissedWarnings.add(key);
+  }
+
+  dismissWarning(key: string): void {
+    this.dismissedWarnings.add(key);
+    void this.context.workspaceState.update("slidepix.dismissedWarnings", [...this.dismissedWarnings]);
+    for (const document of vscode.workspace.textDocuments) this.publishWarnings(document);
+  }
 
   attachLive(live: LiveDeckHost): void {
     this.live = live;
@@ -116,7 +128,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const tabs = vscode.window.tabGroups.onDidChangeTabs((event) => { for (const tab of [...event.opened, ...event.changed]) this.watchTab(tab); });
     const settings = vscode.workspace.onDidChangeConfiguration((event) => { if (event.affectsConfiguration("slidepix.selection.highlight")) this.postEditorSettings(); });
     for (const group of vscode.window.tabGroups.all) for (const tab of group.tabs) this.watchTab(tab);
-    return vscode.Disposable.from(provider, changes, saves, tabs, settings, this.recovery, { dispose: () => { for (const timer of this.presentationReloads.values()) clearTimeout(timer); for (const session of this.sessions.values()) session.dispose(); for (const watcher of this.bibliographyWatchers.values()) watcher.dispose(); } });
+    return vscode.Disposable.from(provider, changes, saves, tabs, settings, this.recovery, this.diagnostics, { dispose: () => { for (const timer of this.presentationReloads.values()) clearTimeout(timer); for (const session of this.sessions.values()) session.dispose(); for (const watcher of this.bibliographyWatchers.values()) watcher.dispose(); } });
   }
 
   async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): Promise<void> {
@@ -136,11 +148,13 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     };
     panel.webview.html = this.webviewHtml(panel.webview);
     this.log(`opened ${document.uri.fsPath}`);
+    this.publishWarnings(document);
     panel.onDidChangeViewState(() => { if (panel.active) this.activeDocument = document; });
     panel.onDidDispose(() => {
       set.delete(panel);
       if (!set.size) {
         this.panels.delete(key);
+        this.diagnostics.delete(document.uri);
         this.histories.delete(key);
         this.stopPresentation(key);
         this.log(`closed ${document.uri.toString()}`);
@@ -213,6 +227,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
       this.schedulePresentationReload(key);
     }
     this.live?.documentChanged(document);
+    this.publishWarnings(document);
     void this.projectBibliography(document);
     const set = this.panels.get(key);
     if (!set) return;
@@ -1234,6 +1249,24 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const style = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media", "webview.css"));
     const media = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media"));
     return `<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data: blob:; media-src ${webview.cspSource} blob:; font-src ${webview.cspSource}; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src ${webview.cspSource} data: blob:;"><link rel="stylesheet" href="${style}"></head><body data-media="${media}"><script nonce="${nonce}" type="module" src="${script}"></script></body></html>`;
+  }
+
+  private publishWarnings(document: vscode.TextDocument): void {
+    if (!document.uri.fsPath.endsWith(".slidepix.json")) return;
+    const parsed = parseDeckText(document.getText());
+    if (!parsed.ok) {
+      this.diagnostics.delete(document.uri);
+      return;
+    }
+    const diagnostics = deckWarnings(parsed.deck)
+      .filter((warning) => !this.dismissedWarnings.has(warning.key))
+      .map((warning) => {
+        const diagnostic = new vscode.Diagnostic(new vscode.Range(0, 0, 0, 1), warning.message, vscode.DiagnosticSeverity.Warning);
+        diagnostic.source = "SlidePix";
+        diagnostic.code = warning.key;
+        return diagnostic;
+      });
+    this.diagnostics.set(document.uri, diagnostics);
   }
 }
 

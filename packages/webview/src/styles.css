@@ -2,7 +2,7 @@
   font-family: var(--vscode-font-family);
   color: var(--vscode-foreground);
   background: var(--vscode-editor-background);
-  --toolbar: 92px;
+  --toolbar: 120px;
   --rail: 246px;
   --inspector: 300px;
 }
@@ -290,7 +290,11 @@ button:disabled { opacity: .45; cursor: default; }
   user-select: none;
   white-space: nowrap;
 }
-.inline-text-editor { position: absolute; inset: 0; width: 100%; height: 100%; overflow: auto; resize: none; outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px; border: 0; border-radius: 0; background: transparent; white-space: pre-wrap; tab-size: 4; }
+.inline-text-editor { position: absolute; inset: 0; width: 100%; height: 100%; overflow: auto; resize: none; outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px; border: 0; border-radius: 0; background: transparent; white-space: pre-wrap; tab-size: 4; user-select: text; }
+.slide-element:has(.mermaid-frame), .slide-element:has(.mermaid-frame) .mermaid-frame, .slide-element:has(.mermaid-frame) .mermaid-frame svg { pointer-events: none; }
+.slide-element:has(.mermaid-frame) .mermaid-frame svg * { pointer-events: visiblePainted; }
+textarea, input { user-select: text; }
+.edit-timeline-label { color: var(--vscode-foreground); font-weight: 600; }
 .inline-text-editor:focus { box-shadow: 0 0 0 1px color-mix(in srgb, var(--vscode-focusBorder) 50%, transparent); }
 .slidepix-text-content { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: visible; white-space: pre-wrap; tab-size: 4; }
 .slidepix-citation-sup { font-size: .65em; line-height: 0; vertical-align: super; }
@@ -680,7 +684,7 @@ progress.toast-progress::-webkit-progress-value, progress.manim-progress::-webki
   top: 96px;
   right: 16px;
   bottom: 16px;
-  width: min(760px, calc(100vw - 32px));
+  width: min(920px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
   background: var(--vscode-editorWidget-background);
@@ -695,5 +699,19 @@ progress.toast-progress::-webkit-progress-value, progress.manim-progress::-webki
 .version-diff code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .version-diff-add { background: color-mix(in srgb, var(--vscode-gitDecoration-addedResourceForeground, #3fb950) 18%, transparent); }
 .version-diff-remove { background: color-mix(in srgb, var(--vscode-gitDecoration-deletedResourceForeground, #f85149) 18%, transparent); }
-.version-diff-gap { display: block; padding: 8px 10px; color: var(--vscode-descriptionForeground); }
+.version-diff-body { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.version-diff-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; }
+.version-diff-slides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 10px 10px; }
+.version-diff-pane { margin: 0; }
+.version-diff-pane figcaption { margin-bottom: 6px; color: var(--vscode-descriptionForeground); font-size: 12px; }
+.version-diff-stage { position: relative; overflow: hidden; border: 1px solid var(--vscode-panel-border); background: #fff; }
+.version-diff-mark { position: absolute; box-sizing: border-box; pointer-events: none; border: 2px solid transparent; }
+.version-diff-mark-added { border-color: #3fb950; }
+.version-diff-mark-removed { border-color: #f85149; }
+.version-diff-mark-modified { border-color: #d29922; }
+.version-diff-changes { margin: 0; padding: 0 10px 12px; list-style: none; font-size: 12px; }
+.version-diff-changes li { padding: 2px 0; }
+.version-diff-added { color: #3fb950; }
+.version-diff-removed { color: #f85149; }
+.version-diff-modified { color: #d29922; }
 

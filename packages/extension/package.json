@@ -52,6 +52,10 @@
         "title": "SlidePix: Show Log"
       },
       {
+        "command": "slidepix.dismissWarnings",
+        "title": "SlidePix: Dismiss Warnings"
+      },
+      {
         "command": "slidepix.createDeck",
         "title": "SlidePix: Create Deck",
         "icon": "$(new-file)"

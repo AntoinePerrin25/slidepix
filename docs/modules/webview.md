@@ -109,12 +109,20 @@ including thumbnails.
   the element name only when copying to a different slide in the same deck.
 - A canvas drag starts only after the pointer moves 4 CSS pixels, so a click
   on text does not nudge the box. Double-clicking a text element, even when it
-  was not already the only selection, opens the in-place editor. The selection
+  was not already the only selection, opens the in-place editor. A second click
+  within 350 ms on the same text also opens that editor, so a fast double-click
+  is not treated as a drill. The selection
   box lets pointer events through, so Shift-click can add an element that sits
-  under that box. A repeated click at the same point selects the next element
-  under that point, front to back. Appearance edits on a multi-selection apply
+  under that box. Hit testing follows paint order: a higher `z` is in front,
+  and equal `z` keeps the later element in front. The first click selects the
+  element that received the pointer. A later click within about 12 CSS pixels
+  selects the next element under that point, front to back. Empty space in a
+  Mermaid box does not capture the pointer, so a title beside the drawing can
+  be selected. Appearance edits on a multi-selection apply
   to every selected element of the same type. Names, Markdown, and table cells
-  stay on the primary element.
+  stay on the primary element. Cmd/Ctrl+A selects the text in a focused
+  textarea or input. Cmd/Ctrl+Z is handled in the capture phase so it does not
+  also undo the Cursor prompt; inside a text field it undoes that field.
 - Double-clicking a text element, pressing `Enter`/`F2`, or inserting a new
   text box opens an in-place Markdown textarea at the element's logical
   geometry. Those keys are ignored on a button, a slider, or anywhere inside
@@ -128,7 +136,7 @@ including thumbnails.
   advanced editor, and table cells; Shift+Tab removes one. Rendered text keeps
   those stops. Text properties include **Vertical spacing**, which sets
   `lineHeight`.
-- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. Template, Shape, Draw, and the other ribbon menus open above that formatting row. **Changes**, beside Undo and Redo, asks the host for the committed file and shows the line diff against the open document.
+- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. Template, Shape, Draw, and the other ribbon menus open above that formatting row. **Changes**, beside Undo and Redo, asks the host for the committed file and opens a before/after slide view. Added, removed, and modified elements are outlined and listed. The slide colors themselves stay unchanged.
 - The stable second toolbar row is contextual. Text and table selections expose
   compact typography plus icon-button horizontal/vertical alignment. During
   inline text editing, Bold, Italic, and list actions transform the active
@@ -153,16 +161,20 @@ including thumbnails.
   bordered placeholder with the linked `.py` filename centered in the box.
   The Insert ribbon also adds a line, arrow, elbow, or SVG shape, a bar,
   line, area, or pie chart, and a Mermaid diagram. Properties edits the
-  Mermaid source. **Edit data** opens a grid on the canvas: type, paste,
+  Mermaid source, including indented diagrams such as mindmap. Tab inserts two
+  spaces in that source. Background, foreground, and accent override the deck
+  theme for that diagram. **Edit data** opens a grid on the canvas: type, paste,
   or drop a CSV, TSV, or XLSX file, and mark each column as categories, a series,
   or ignored. A linked file can be refreshed. Dragging a bar or a point changes
   that cell. A chart can still read a table on the same slide.
   **Template** inserts a ready-made layout: a title, text, and image
   placeholders such as two pictures on the left and text on the right. An
-  empty slide receives that layout; a slide that already has objects gets a
-  new slide after it. Choosing the same template again reuses the layout of
+  empty slide, or a slide that already uses a layout, receives that layout in
+  place. A slide that has its own objects and no layout gets a new slide after
+  it. Choosing the same template again reuses the layout of
   that name, so a later layout edit is shared, while each slide fills its own
-  placeholders. A portrait slide uses a separate layout built for the swapped
+  placeholders. **Edit layout** opens the layout. There you can add a text or
+  image placeholder, change its prompt, or delete it. A portrait slide uses a separate layout built for the swapped
   page. **Group** wraps the selection; groups can contain groups.
   **Repeat**, beside Duplicate, lays the selection out in columns and rows.
   **Keep size** uses the selection’s box plus a gap and grows the grid.
@@ -195,8 +207,10 @@ including thumbnails.
   committed decks and restores the previous or next snapshot through
   `WorkspaceEdit`, so delete/add/move undo works while the webview has focus.
   The host reports `canUndo`/`canRedo` and a display-only edit timeline on deck
-  and history acknowledgements. The strip shows each recorded change; undone
-  steps stay visible and faded. Clicking a step does not restore it.
+  and history acknowledgements. The **Edit history** strip under the ribbon
+  shows each recorded change; undone steps stay visible and faded. Clicking a
+  step does not restore it. The animation timeline is the inspector
+  **animations** tab.
 - The export ribbon orders PNG, PDF, PPTX, then Web. PPTX delegates destination
   selection and native OOXML generation to the extension host and never reads
   local media from the webview.

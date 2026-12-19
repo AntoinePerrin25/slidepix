@@ -73,5 +73,10 @@ describe("slide templates", () => {
     expect(deck.slides).toHaveLength(3);
     expect(Object.keys(deck.layouts)).toHaveLength(1);
     expect(deck.slides.find((slide) => slide.id === blankId)).toMatchObject({ title: "Image and text", layout: deck.slides[1]!.layout });
+
+    const replaced = applySlideTemplate(deck, blankId, "title", ids);
+    expect(replaced).toMatchObject({ slideId: blankId });
+    expect(deck.slides).toHaveLength(3);
+    expect(deck.slides.find((slide) => slide.id === blankId)?.layout).not.toBe(deck.slides[1]!.layout);
   });
 });

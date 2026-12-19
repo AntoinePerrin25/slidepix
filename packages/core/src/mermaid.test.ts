@@ -35,4 +35,12 @@ describe("mermaid diagrams", () => {
     expect(html).toContain(".slidepix-mermaid>svg");
     expect(html).toContain("Start");
   });
+
+  it("renders an indented mindmap", () => {
+    const markup = mermaidMarkup("mindmap\n  root((SlidePix))\n    Editor\n    Export");
+    expect(markup).toContain("pele-mindmap");
+    expect(markup).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(markup).toContain("SlidePix");
+    expect(markup).not.toContain("slidepix-placeholder");
+  });
 });
