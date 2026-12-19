@@ -16,7 +16,7 @@ type Props = {
   citations?: readonly Citation[];
   onChromeGeometry?: (kind: ChromeKind, box: ChromeBox) => void;
   onChromeCommit?: () => void;
-  onSelectElement?: (id?: string, additive?: boolean, point?: { x: number; y: number }) => void;
+  onSelectElement?: (id?: string, additive?: boolean, point?: { x: number; y: number }, event?: MouseEvent) => void;
   onEditText?: (id: string) => void;
   onEditSlot?: (id: string, kind: "text" | "image" | "other") => void;
   onEditImage?: (id: string) => void;
@@ -58,15 +58,20 @@ export function SlideView({
   const covered = coveredBySelectedGroup(slide.elements, selectedElementIds);
   const stop = (event: MouseEvent, id: string) => {
     if (!interactive) return;
+    event.preventDefault();
     event.stopPropagation();
-    onSelectElement?.(id, event.shiftKey, slidePoint(event, page));
+    onSelectElement?.(id, event.shiftKey, slidePoint(event, page), event);
   };
   return (
     <div
       className="slide"
       data-slide-id={slide.id}
       style={{ width: page.width, height: page.height, backgroundColor: background, backgroundImage, backgroundSize: "100% 100%", backgroundRepeat: "no-repeat", transform: `scale(${scale})` }}
-      onMouseDown={() => interactive && onSelectElement?.()}
+      onMouseDown={(event) => {
+        if (!interactive) return;
+        event.preventDefault();
+        onSelectElement?.();
+      }}
     >
       {paintLayoutElements(slide, layout, interactive ? "prompt" : "blank").sort((a, b) => a.z - b.z).map((element) => (
         <ElementView
@@ -88,7 +93,8 @@ export function SlideView({
           onMouseDown={(event) => {
             if (!interactive || !element.placeholder) return;
             event.stopPropagation();
-            onSelectElement?.(`slot:${element.id}`, event.shiftKey, slidePoint(event, page));
+            event.preventDefault();
+            onSelectElement?.(`slot:${element.id}`, event.shiftKey, slidePoint(event, page), event);
           }}
           onDoubleClick={() => {
             if (!interactive || !element.placeholder) return;
@@ -530,7 +536,7 @@ export function slidePoint(event: { clientX: number; clientY: number; currentTar
   const slide = fromTarget ?? fromCurrent ?? document.querySelector(".canvas-scale .slide");
   const host = slide?.closest(".canvas-scale");
   const hostZoom = host instanceof HTMLElement ? Number(host.style.zoom) : Number.NaN;
-  return slidePointFromClient(event.clientX, event.clientY, page, slide, zoom === 1 && hostZoom > 0 ? hostZoom : zoom);
+  return slidePointFromClient(event.clientX, event.clientY, page, slide, hostZoom > 0 ? hostZoom : zoom);
 }
 
 export function slidePointFromClient(clientX: number, clientY: number, page: { width: number; height: number }, slide: Element | null = document.querySelector(".canvas-scale .slide"), zoom = 1): { x: number; y: number } {

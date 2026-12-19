@@ -248,8 +248,8 @@ button:disabled { opacity: .45; cursor: default; }
 }
 .canvas-frame { position: relative; flex: none; box-shadow: 0 12px 50px #0008; }
 .canvas-scale { position: absolute; inset: 0; transform-origin: top left; }
-.slide { position: absolute; left: 0; top: 0; overflow: hidden; isolation: isolate; transform-origin: top left; }
-.slide-element { position: absolute; transform-origin: center center; }
+.slide { position: absolute; left: 0; top: 0; overflow: hidden; isolation: isolate; transform-origin: top left; user-select: none; }
+.slide-element { position: absolute; transform-origin: center center; user-select: none; }
 .slide-element:has(.manim-frame) { overflow: hidden; }
 .slide-element[data-element-id]:has(.slidepix-text-content) { cursor: text; }
 .slide-element.selected { outline: 2px solid var(--vscode-focusBorder, #0078d4); outline-offset: 2px; }
