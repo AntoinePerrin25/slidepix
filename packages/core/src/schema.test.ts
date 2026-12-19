@@ -16,8 +16,15 @@ describe("deck schema", () => {
 
   it("rejects duplicate identities and dangling references", () => {
     const duplicateSlides = createDeck();
-    duplicateSlides.slides.push(structuredClone(duplicateSlides.slides[0]!));
-    expect(parseDeckText(JSON.stringify(duplicateSlides))).toMatchObject({ ok: false });
+    const repeated = structuredClone(duplicateSlides.slides[0]!);
+    repeated.elements.forEach((element, index) => {
+      element.id = `copy-${index}`;
+      element.morphKey = `copy-morph-${index}`;
+    });
+    duplicateSlides.slides.push(repeated);
+    const duplicateSlideResult = parseDeckText(JSON.stringify(duplicateSlides));
+    expect(duplicateSlideResult.ok).toBe(false);
+    if (!duplicateSlideResult.ok) expect(duplicateSlideResult.message).toContain("Duplicate slide id");
 
     const duplicateElements = createDeck();
     duplicateElements.slides[0]!.elements.push(structuredClone(duplicateElements.slides[0]!.elements[0]!));
@@ -36,6 +43,17 @@ describe("deck schema", () => {
     const step = { id: "animation", targetElementId: elementId, phase: "entrance" as const, effect: "fade" as const, trigger: "onClick" as const, delayMs: 0, durationMs: 500, easing: "ease-out" };
     duplicateAnimations.slides[0]!.timeline.push(step, { ...step });
     expect(parseDeckText(JSON.stringify(duplicateAnimations))).toMatchObject({ ok: false });
+
+    const duplicateGroups = createDeck();
+    const target = duplicateGroups.slides[0]!.elements[0]!.id;
+    duplicateGroups.slides[0]!.animationGroups = [
+      { id: "same", mode: "together", start: "click", at: 0 },
+      { id: "same", mode: "chain", start: "click", at: 1 }
+    ];
+    duplicateGroups.slides[0]!.timeline = [{ id: "step-a", targetElementId: target, phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 400, easing: "ease-out", groupId: "same" }];
+    const duplicateGroupResult = parseDeckText(JSON.stringify(duplicateGroups));
+    expect(duplicateGroupResult.ok).toBe(false);
+    if (!duplicateGroupResult.ok) expect(duplicateGroupResult.message).toContain("Duplicate animation group id");
   });
 
   it("rejects unknown layouts", () => {
