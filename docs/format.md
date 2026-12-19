@@ -131,7 +131,9 @@ date, or another token.
 
 Element types are `text`, `image`, `video`, `manim`, `shape`, `table`, `vector`,
 `group`, `component`, `chart`, and `mermaid`. Shared geometry fields
-are `x`, `y`, `width`, `height`, `rotation`, `opacity`, and `z`; shared behavior
+are `x`, `y`, `width`, `height`, `rotation`, `opacity`, and `z`. The editor
+writes `x`, `y`, `width`, `height`, and `rotation` as whole numbers. `opacity`
+stays between 0 and 1. Shared behavior
 includes locking, hiding, optional name, optional accessibility text, and an
 optional `parentId` that must name a group in the same slide, layout, or
 component. A `placeholder` (`role` and `prompt`) marks a layout element that a

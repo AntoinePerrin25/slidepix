@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coveredBySelectedGroup, drillSelection, elementsAtPoint, keepsCurrentSelection } from "./selection";
+import { coveredBySelectedGroup, drillSelection, elementsAtPoint, keepsCurrentSelection, nextCanvasClick } from "./selection";
 
 const elements = [
   { id: "group", type: "group" },
@@ -32,6 +32,23 @@ describe("selection gestures", () => {
     expect(drillSelection(stack, "front", true)).toBe("back");
     expect(drillSelection(stack, "back", true)).toBe("front");
     expect(drillSelection(stack, "front", false)).toBe("front");
+    expect(nextCanvasClick("front", stack, undefined, false, false)).toBe("front");
+    expect(nextCanvasClick("front", stack, "front", true, false)).toBe("back");
+    expect(nextCanvasClick("front", stack, "back", true, false)).toBe("front");
+    expect(nextCanvasClick("back", stack, "back", true, false)).toBe("front");
+    expect(nextCanvasClick("bottom", ["bottom"], "front", true, false)).toBe("bottom");
+  });
+
+  it("keeps the three title boxes apart so a click on the bottom title does not hit the pair above", () => {
+    const titles = [
+      { id: "bottom", x: 119, y: 631, width: 1560, height: 300, z: 0 },
+      { id: "top", x: 137, y: 209, width: 1560, height: 300, z: 0 },
+      { id: "middle", x: 175, y: 231, width: 1560, height: 300, z: 0 }
+    ];
+    expect(elementsAtPoint(titles, 900, 780)).toEqual(["bottom"]);
+    expect(elementsAtPoint(titles, 900, 400)).toEqual(["middle", "top"]);
+    expect(nextCanvasClick("bottom", elementsAtPoint(titles, 900, 780), "middle", true, false)).toBe("bottom");
+    expect(nextCanvasClick("middle", elementsAtPoint(titles, 900, 400), undefined, false, false)).toBe("middle");
   });
 
   it("treats the later element as frontmost when z values match", () => {

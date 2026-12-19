@@ -109,14 +109,18 @@ including thumbnails.
   the element name only when copying to a different slide in the same deck.
 - A canvas drag starts only after the pointer moves 4 CSS pixels, so a click
   on text does not nudge the box. Double-clicking a text element, even when it
-  was not already the only selection, opens the in-place editor. A second click
-  within 350 ms on the same text also opens that editor, so a fast double-click
-  is not treated as a drill. The selection
+  was not already the only selection, opens the in-place editor. The selection
   box lets pointer events through, so Shift-click can add an element that sits
   under that box. Hit testing follows paint order: a higher `z` is in front,
   and equal `z` keeps the later element in front. The first click selects the
-  element that received the pointer. A later click within about 12 CSS pixels
-  selects the next element under that point, front to back. Empty space in a
+  element that received the pointer. Later clicks at that same point cycle
+  every element under that point, front to back, then back to the front. When
+  that point covers more than one element, those clicks drill and do not open
+  the text editor.
+  A click on an element that
+  is not in the current stack selects that element. The same drill runs
+  when the selection handle receives the click, so a selected box does not
+  block the element underneath. Empty space in a
   Mermaid box does not capture the pointer, so a title beside the drawing can
   be selected. Appearance edits on a multi-selection apply
   to every selected element of the same type. Names, Markdown, and table cells
@@ -250,9 +254,17 @@ including thumbnails.
   visible peer left/center/right and top/middle/bottom edges and to the slide
   edges and center. Resize snaps only the dragged edges, and stays on a guide
   until the pointer pulls away. The catch radius is 24 CSS pixels, divided by
-  canvas zoom. Guidelines are overlay lines on the canvas frame (no distance
-  digits). Slide thumbnails stay clipped to their rail rectangle, including
-  when the canvas is zoomed. Shift-click adds items to the selection. Pressing an item that is
+  canvas zoom. Shift snaps whether it is held before the click or pressed after
+  the drag has started. While Shift is held, nearby peer edges draw as high-contrast
+  preview rays, and guides that land on the same edge draw as one line. The gap to the nearest neighbor on each side is labeled in
+  whole slide units. The dimension line runs between the two facing edges, with
+  those edges highlighted. An overlapping neighbor hides the gap on that side
+  instead of measuring through it to a farther box. A box between two neighbors
+  snaps to equal gaps. Drag, resize, and geometry
+  fields write whole numbers. Opacity and line height stay fractional. Slide thumbnails stay clipped to their rail rectangle, including
+  when the canvas is zoomed. Shift-click without a drag adds or removes items
+  from the selection. Shift-click followed by a drag keeps the selection and
+  moves it on the snap guides. Pressing an item that is
   already selected, or a child of a selected group, keeps that selection so a
   drag, resize, or geometry edit does not drop it. A click without a drag
   reduces a multi-selection to that item. Children of a selected group do not
@@ -329,4 +341,4 @@ render/export comparison because the core renderer is a second consumer.
 `src/store.test.ts` covers write serialization, debounce, rebasing, conflicts,
 failed edits, deferred document commands, and host undo availability. `src/presence.test.ts` covers the 15 Hz limit, the text lock, slide marks, and ghost poses. `src/export-capture.test.ts` covers image error-event formatting, CSS `url()` extraction, capture timeouts, data-URI inlining, and the video play control. `src/align.test.ts` covers page
 and selection alignment plus distribution. `src/snap.test.ts` covers edge
-snapping and the zoom-aware catch radius.
+snapping, equal neighbor gaps, blocked overlapping neighbors, merged coincident guides, whole-unit rounding, and the zoom-aware catch radius. `src/selection.test.ts` covers stacked hit order, first-click selection of the pointed element, and repeated-click drilling.

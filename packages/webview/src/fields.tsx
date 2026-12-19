@@ -29,6 +29,13 @@ export function dragScrubGain(shiftKey: boolean): number {
   return shiftKey ? SCRUB_SHIFT_GAIN : 1;
 }
 
+/** Whole-number fields hide float noise such as 360.00000000000006. */
+export function formatFieldValue(value: number, step: number): string {
+  if (!Number.isFinite(value)) return "0";
+  if (step >= 1 && Number.isInteger(step)) return String(Math.round(value));
+  return String(roundStep(value, step));
+}
+
 /** Empty or unfinished text is not a number yet, so a cleared field does not become 0. */
 export function parseCommittedNumber(raw: string): number | undefined {
   const trimmed = raw.trim();
@@ -107,7 +114,7 @@ export function AxisSlider({ value, min, max, step = 1, label, overlay = false, 
 export function NumberField({ label, value, step = 1, min, max, autoFocus = false, disabled = false, className, onChange, onCommit }: { label: string; value: number; step?: number; min?: number; max?: number; autoFocus?: boolean; disabled?: boolean; className?: string; onChange(value: number): void; onCommit?(): void }) {
   const [draft, setDraft] = useState<string | undefined>(undefined);
   const safeValue = Number.isFinite(value) ? value : 0;
-  const shown = draft ?? String(safeValue);
+  const shown = draft ?? formatFieldValue(safeValue, step);
   const update = (next: number) => onChange(roundStep(clampOptional(next, min, max), step));
   const nudge = (direction: -1 | 1, event: { shiftKey: boolean; altKey: boolean }) => update(safeValue + direction * step * (event.shiftKey ? 10 : event.altKey ? 0.1 : 1));
   return <label className={className ? `number-field ${className}` : "number-field"}><span>{label}</span><span className="number-control"><button type="button" tabIndex={-1} disabled={disabled} title={`Decrease ${label} · Shift for ×10, Alt for ×0.1`} aria-label={`Decrease ${label}`} onClick={(event) => { if (disabled) return; setDraft(undefined); nudge(-1, event); onCommit?.(); }}><span className="codicon codicon-remove" /></button><span className="number-scrub"><input type="number" aria-label={label} disabled={disabled} value={shown} step={step} min={min} max={max} autoFocus={autoFocus} onFocus={(event) => event.currentTarget.select()} onChange={(event) => { const parsed = parseCommittedNumber(event.target.value); if (parsed === undefined) { setDraft(event.target.value); return; } setDraft(undefined); update(parsed); }} onBlur={() => { setDraft(undefined); onCommit?.(); }} /><AxisSlider overlay disabled={disabled} label={label} value={safeValue} min={min} max={max} step={step} onChange={(next) => { setDraft(undefined); update(next); }} onCommit={onCommit} /></span><button type="button" tabIndex={-1} disabled={disabled} title={`Increase ${label} · Shift for ×10, Alt for ×0.1`} aria-label={`Increase ${label}`} onClick={(event) => { if (disabled) return; setDraft(undefined); nudge(1, event); onCommit?.(); }}><span className="codicon codicon-add" /></button></span></label>;

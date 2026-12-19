@@ -268,10 +268,27 @@ button:disabled { opacity: .45; cursor: default; }
 .align-controls { display: flex; align-items: center; gap: 6px; margin-left: 4px; padding-left: 8px; border-left: 1px solid var(--vscode-panel-border); }
 .align-relative { height: 28px; display: flex; align-items: center; gap: 4px; color: var(--vscode-descriptionForeground); font-size: 10px; }
 .align-relative select { height: 28px; max-width: 96px; padding: 2px 4px; }
-.snap-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
-.snap-guide { position: absolute; background: var(--vscode-focusBorder); }
+.snap-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 8; }
+.snap-guide { position: absolute; background: #ff2d8a; box-shadow: 0 0 0 1px #fff, 0 0 0 2px #ff2d8a; }
 .snap-guide-x { top: 0; bottom: 0; width: 2px; margin-left: -1px; }
 .snap-guide-y { left: 0; right: 0; height: 2px; margin-top: -1px; }
+.snap-guide-preview { opacity: 0.92; background: repeating-linear-gradient(#ff2d8a 0 8px, transparent 8px 13px); box-shadow: none; }
+.snap-guide-preview.snap-guide-y { background: repeating-linear-gradient(90deg, #ff2d8a 0 8px, transparent 8px 13px); }
+.snap-edge { position: absolute; background: #ff2d8a; box-shadow: 0 0 0 1px #fff; }
+.snap-edge-x { height: 3px; margin-top: -1.5px; }
+.snap-edge-y { width: 3px; margin-left: -1.5px; }
+.snap-gap { position: absolute; color: #fff; font-size: 13px; font-weight: 700; line-height: 1; pointer-events: none; }
+.snap-gap-x { height: 0; border-top: 2px solid #ff2d8a; transform: translateY(-50%); }
+.snap-gap-y { width: 0; border-left: 2px solid #ff2d8a; transform: translateX(-50%); }
+.snap-gap-x::before, .snap-gap-x::after, .snap-gap-y::before, .snap-gap-y::after { content: ""; position: absolute; background: #ff2d8a; box-shadow: 0 0 0 1px #fff; }
+.snap-gap-x::before, .snap-gap-x::after { top: -7px; width: 2px; height: 12px; }
+.snap-gap-x::before { left: 0; }
+.snap-gap-x::after { right: 0; }
+.snap-gap-y::before, .snap-gap-y::after { left: -7px; width: 12px; height: 2px; }
+.snap-gap-y::before { top: 0; }
+.snap-gap-y::after { bottom: 0; }
+.snap-gap span { position: absolute; left: 50%; top: 50%; padding: 3px 6px; border-radius: 4px; background: #e11d74; color: #fff; box-shadow: 0 0 0 1px #fff, 0 1px 4px #0007; transform: translate(-50%, -50%); white-space: nowrap; }
+.snap-gap-y span { left: 10px; transform: translate(0, -50%); }
 .slide-element.editing .slidepix-text-content { visibility: hidden; }
 .inline-text-editor-shell { position: absolute; transform-origin: center center; }
 .inline-text-editor-badge {

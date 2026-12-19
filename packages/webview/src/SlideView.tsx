@@ -524,9 +524,20 @@ function dragChartMark(event: ReactPointerEvent, element: Extract<SlideElement, 
   window.addEventListener("pointerup", up);
 }
 
-function slidePoint(event: MouseEvent, page: { width: number; height: number }): { x: number; y: number } {
-  const slide = (event.currentTarget as HTMLElement).closest(".slide");
+export function slidePoint(event: { clientX: number; clientY: number; currentTarget: EventTarget | null; target?: EventTarget | null }, page: { width: number; height: number }, zoom = 1): { x: number; y: number } {
+  const fromTarget = event.target instanceof Element ? event.target.closest(".slide") : null;
+  const fromCurrent = event.currentTarget instanceof Element ? event.currentTarget.closest(".slide") : null;
+  const slide = fromTarget ?? fromCurrent ?? document.querySelector(".canvas-scale .slide");
+  const host = slide?.closest(".canvas-scale");
+  const hostZoom = host instanceof HTMLElement ? Number(host.style.zoom) : Number.NaN;
+  return slidePointFromClient(event.clientX, event.clientY, page, slide, zoom === 1 && hostZoom > 0 ? hostZoom : zoom);
+}
+
+export function slidePointFromClient(clientX: number, clientY: number, page: { width: number; height: number }, slide: Element | null = document.querySelector(".canvas-scale .slide"), zoom = 1): { x: number; y: number } {
   const rect = slide?.getBoundingClientRect();
   if (!rect || rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
-  return { x: (event.clientX - rect.left) * page.width / rect.width, y: (event.clientY - rect.top) * page.height / rect.height };
+  const unzoomed = Math.abs(rect.width - page.width) <= 1 && Math.abs(rect.height - page.height) <= 1 && Math.abs(zoom - 1) > 0.01;
+  const width = unzoomed ? page.width * zoom : rect.width;
+  const height = unzoomed ? page.height * zoom : rect.height;
+  return { x: (clientX - rect.left) * page.width / width, y: (clientY - rect.top) * page.height / height };
 }
