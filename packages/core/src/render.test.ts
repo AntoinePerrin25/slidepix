@@ -201,6 +201,12 @@ describe("shared document rendering", () => {
     expect(html).toContain('data-language="python"');
     expect(html).toContain("hljs-keyword");
     expect(html).toContain("hljs-title");
+    expect(renderMarkdown("```js\nconst value = 1;\n```")).toContain('data-language="js"');
+    expect(renderMarkdown("```js\nconst value = 1;\n```")).toContain("hljs-keyword");
+    expect(renderMarkdown("```not-a-language\nplain text\n```")).toContain('data-language="not-a-language"');
+    expect(renderMarkdown("```\nplain text\n```")).toContain('data-language="text"');
+    expect(renderMarkdown("[ok](https://example.com) [bad](javascript:alert(1))")).toContain('href="https://example.com"');
+    expect(renderMarkdown("[ok](https://example.com) [bad](javascript:alert(1))")).not.toContain('href="javascript:');
   });
 
   it("exposes the shared Markdown structure for semantic exporters", () => {
@@ -252,6 +258,23 @@ describe("shared document rendering", () => {
     expect(mask).toContain(encodeURIComponent('viewBox="0 0 600 400"'));
     expect(mask).toContain(encodeURIComponent('rx="44"'));
     expect(roundedEdgeFadeMask(600, 400, 80, 0)).toBeUndefined();
+  });
+
+  it("stretches a pasted SVG to its element box in presentation HTML", () => {
+    const deck = createDeck("Wheel");
+    deck.slides[0]!.elements.push(elementSchema.parse({
+      id: "wheel", morphKey: "wheel", type: "vector", kind: "svg",
+      x: 240, y: 240, width: 1315, height: 779, z: 1,
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><path d="M12 2v4"/></svg>`
+    }));
+
+    const html = renderDeckDocument(deck, undefined, { mode: "present" });
+
+    expect(html).toContain(".slidepix-vector svg,.slidepix-chart{width:100%;height:100%;display:block;overflow:visible}");
+    expect(html).toContain('class="slidepix-element slidepix-vector"');
+    expect(html).toContain('width="100%"');
+    expect(html).toContain("position:absolute;inset:0;width:100%;height:100%");
+    expect(html).not.toContain('width="1em"');
   });
 
   it("keeps editor font sizes literal and disables browser text autoscaling", () => {

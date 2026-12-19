@@ -86,6 +86,9 @@ paint order. `render.ts` and the editor call those helpers instead of keeping
 a second implementation. `syncDeckGeometry` rewrites connector boxes from
 their anchors before a deck is painted or saved. An arrow marker is a triangle
 whose tip is the path end; the stroke stops at the base of that triangle.
+Pasted SVG fills its element box. `vectorMarkup` rewrites each root `svg` to
+`width="100%"` and `height="100%"` and positions it against that box, matching
+the editor, so a source attribute such as `width="1em"` is not what gets painted.
 `src/color.ts` converts solid CSS colors to OKLCH for the morph runtime.
 
 ### `src/render.ts`
