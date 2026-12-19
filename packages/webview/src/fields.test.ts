@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SCRUB_SHIFT_GAIN, dragScrubGain, jumpValue, parseCommittedNumber, scrubValue } from "./fields";
+import { SCRUB_SHIFT_GAIN, dragScrubGain, formatFieldValue, jumpValue, parseCommittedNumber, scrubValue } from "./fields";
 
 describe("axis slider", () => {
   it("increases when the pointer moves right or up", () => {
@@ -16,6 +16,11 @@ describe("axis slider", () => {
     expect(dragScrubGain(false)).toBe(1);
     expect(scrubValue(0, 40, 0, 80, 80, 1, SCRUB_SHIFT_GAIN)).toBe(8);
     expect(scrubValue(0, 8, 0, 80, 80, 1, 0.1)).toBe(1);
+  });
+
+  it("shows whole-number fields without float noise", () => {
+    expect(formatFieldValue(360.00000000000006, 1)).toBe("360");
+    expect(formatFieldValue(1.1, 0.1)).toBe("1.1");
   });
 
   it("keeps an empty or unfinished number from becoming zero", () => {

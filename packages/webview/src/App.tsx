@@ -56,14 +56,14 @@ import {
 } from "@slidepix/core";
 import { AnimationBoard } from "./animation-board";
 import { NumberField, RangeField } from "./fields";
-import { SlideView, type ChromeBox, type ChromeKind } from "./SlideView";
+import { SlideView, slidePoint, type ChromeBox, type ChromeKind } from "./SlideView";
 import { clamp, cropBoxByEdges, localPointerDelta, panCrop, type CropBox } from "./geometry";
 import { applyAlign, applyDistribute, type AlignAction, type AlignRelativeTo, type DistributeAction } from "./align";
 import { RepeatControl, TemplateMenu, useMenuAnchor } from "./insert-ui";
 import { applyRepeat, planRepeat, type RepeatGrid } from "./repeat";
 import { applySlideTemplate } from "./templates";
-import { coveredBySelectedGroup, drillSelection, elementsAtPoint, keepsCurrentSelection } from "./selection";
-import { peerBoxes, resizeEdges, snapMove, snapResize, snapThreshold, type SnapGuide } from "./snap";
+import { coveredBySelectedGroup, elementsAtPoint, keepsCurrentSelection, nextCanvasClick } from "./selection";
+import { mergeSnapGuides, peerBoxes, resizeEdges, snapMove, snapResize, snapThreshold, type GapMark, type SnapGuide } from "./snap";
 import { railDropIndex, slideAfterRemoval } from "./rail";
 import { syncNamedShapes } from "./shape-batch";
 import { useDeckStore } from "./store";
@@ -119,18 +119,42 @@ export default function App() {
   const moveableRef = useRef<Moveable | null>(null);
   const gestureMoved = useRef(false);
   const dragPointer = useRef<{ x: number; y: number } | undefined>(undefined);
-  const lastPick = useRef<{ x: number; y: number; at: number } | undefined>(undefined);
+  const lastPick = useRef<{ id: string; x?: number; y?: number; originX?: number; originY?: number; stack: string[] } | undefined>(undefined);
+  const pickHandledAt = useRef(0);
+  const shiftPress = useRef<{ id: string; wasSelected: boolean } | undefined>(undefined);
   const dragOrigins = useRef<{ id: string; x: number; y: number; from?: { x: number; y: number; bound: boolean }; to?: { x: number; y: number; bound: boolean }; bend?: { x: number; y: number } }[]>([]);
   const groupResize = useRef<{ origin: { x: number; y: number; width: number; height: number }; members: { id: string; x: number; y: number; width: number; height: number; from?: { x: number; y: number }; to?: { x: number; y: number }; bend?: { x: number; y: number } }[] } | undefined>(undefined);
   const multiResize = useRef<{ id: string; origin: { x: number; y: number; width: number; height: number }; members: { id: string; x: number; y: number; width: number; height: number; from?: { x: number; y: number }; to?: { x: number; y: number }; bend?: { x: number; y: number } }[] }[]>([]);
   const snapPeers = useRef<ReturnType<typeof peerBoxes>>([]);
   const snapHold = useRef<SnapGuide[]>([]);
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
+  const [snapGaps, setSnapGaps] = useState<GapMark[]>([]);
   const collaboration = useSyncExternalStore(subscribeCollaboration, collaborationView, collaborationView);
   const presenceSentAt = useRef(0);
 
   useEffect(() => onHostMessage((message) => handleHostMessage(message, store.setFromHost, store.setInvalid, store.handleEditResult, store.handleHistoryResult, setBibliographySource, setSelectionHighlight)), []);
   useEffect(() => { postMessage({ type: "ready" }); }, []);
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => { if (event.key === "Shift") shiftKeyDown = true; };
+    const up = (event: KeyboardEvent) => { if (event.key === "Shift") shiftKeyDown = false; };
+    const blur = () => { shiftKeyDown = false; };
+    const release = () => {
+      const press = shiftPress.current;
+      shiftPress.current = undefined;
+      if (!press || gestureMoved.current || !press.wasSelected) return;
+      useDeckStore.getState().selectElement(press.id, true);
+    };
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up, true);
+    window.addEventListener("blur", blur);
+    window.addEventListener("mouseup", release);
+    return () => {
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("keyup", up, true);
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("mouseup", release);
+    };
+  }, []);
   useEffect(() => {
     if (!store.historyError) return;
     showError(store.historyError);
@@ -254,8 +278,8 @@ export default function App() {
           for (const start of family) {
             const element = elements.find((item) => item.id === start.id);
             if (!element) continue;
-            element.x += dx;
-            element.y += dy;
+            element.x = Math.round(element.x + dx);
+            element.y = Math.round(element.y + dy);
             if (element.type === "vector" && element.kind === "connector") {
               if (element.from && start.from && !start.from.bound) { element.from.x += dx; element.from.y += dy; }
               if (element.to && start.to && !start.to.bound) { element.to.x += dx; element.to.y += dy; }
@@ -576,13 +600,53 @@ export default function App() {
   };
   const rememberGesture = () => {
     gestureMoved.current = true;
+    lastPick.current = undefined;
+    shiftPress.current = undefined;
     window.setTimeout(() => { gestureMoved.current = false; }, 240);
+  };
+  const stackAt = (point: { x: number; y: number }) => elementsAtPoint(activeElements.map((element, order) => ({ ...element, order })), point.x, point.y);
+  const pickElement = (id?: string, additive = false, point?: { x: number; y: number }) => {
+    pickHandledAt.current = performance.now();
+    if (!id) {
+      if (gestureMoved.current) return;
+      lastPick.current = undefined;
+      shiftPress.current = undefined;
+      store.selectElement();
+      return;
+    }
+    const selectedId = useDeckStore.getState().selectedElementId;
+    const selectedIds = useDeckStore.getState().selectedElementIds;
+    const stack = point ? stackAt(point) : [];
+    if (additive) {
+      const wasSelected = selectedIds.includes(id);
+      shiftPress.current = { id, wasSelected };
+      if (!wasSelected) store.selectElement(id, true);
+      lastPick.current = { id, x: point?.x, y: point?.y, originX: point?.x, originY: point?.y, stack };
+      return;
+    }
+    shiftPress.current = undefined;
+    const previous = lastPick.current;
+    const tolerance = 24 / Math.max(store.zoom, 0.1);
+    const originX = previous?.originX ?? previous?.x;
+    const originY = previous?.originY ?? previous?.y;
+    const repeat = Boolean(previous && point && originX !== undefined && originY !== undefined && Math.hypot(point.x - originX, point.y - originY) < tolerance);
+    const drillStack = repeat && originX !== undefined && originY !== undefined ? stackAt({ x: originX, y: originY }) : stack;
+    const next = nextCanvasClick(id, drillStack, selectedId, repeat, false);
+    lastPick.current = { id: next ?? id, x: point?.x, y: point?.y, originX: repeat ? originX : point?.x, originY: repeat ? originY : point?.y, stack: drillStack };
+    if (!next) return;
+    if (next !== id) {
+      store.selectElement(next);
+      return;
+    }
+    if (keepsCurrentSelection(activeElements, selectedIds, id, false)) return;
+    store.selectElement(id);
   };
   const focusClickedSelection = ({ isDouble, moveableTarget, inputEvent }: { isDouble: boolean; moveableTarget: HTMLElement | SVGElement | null; inputEvent?: Event }) => {
     if (gestureMoved.current) return;
     const id = moveableTarget?.id.startsWith("element-") ? moveableTarget.id.slice("element-".length) : dragTarget?.id;
     const clicked = activeElements.find((item) => item.id === id);
     if (isDouble && clicked?.type === "text") {
+      if ((lastPick.current?.stack.length ?? 1) > 1) return;
       store.selectElement(clicked.id);
       beginTextEditing(clicked.id);
       return;
@@ -592,8 +656,9 @@ export default function App() {
       setCroppingId(clicked.id);
       return;
     }
-    if (selectedElements.length < 2 || !id || shiftHeld(inputEvent)) return;
-    store.selectElement(id);
+    if (performance.now() - pickHandledAt.current < 500) return;
+    const point = inputEvent instanceof MouseEvent ? slidePoint(inputEvent, page, store.zoom) : undefined;
+    pickElement(id, shiftHeld(inputEvent), point);
   };
   const dragStarted = (clientX: number, clientY: number) => {
     const start = dragPointer.current;
@@ -607,25 +672,26 @@ export default function App() {
     gestureMoved.current = true;
     const origin = dragOrigins.current.find((item) => item.id === dragTarget.id);
     if (!origin) return;
-    const snapped = shiftHeld(inputEvent)
+    const snapped = shiftHeld(inputEvent) || shiftKeyDown
       ? snapMove(
         { x: left, y: top, width: dragTarget.width, height: dragTarget.height },
         snapPeers.current,
         page,
         snapThreshold(store.zoom),
       )
-      : { x: left, y: top, guides: [] as SnapGuide[] };
+      : { x: Math.round(left), y: Math.round(top), guides: [] as SnapGuide[], gaps: [] as GapMark[] };
     const dx = snapped.x - origin.x;
     const dy = snapped.y - origin.y;
     elementTarget.style.left = `${snapped.x}px`;
     elementTarget.style.top = `${snapped.y}px`;
     setSnapGuides(snapped.guides);
+    setSnapGaps(snapped.gaps);
     store.preview((draft) => {
       for (const start of dragOrigins.current) {
         const element = findElement(draft, slide.id, start.id);
         if (!element) continue;
-        element.x = start.x + dx;
-        element.y = start.y + dy;
+        element.x = Math.round(start.x + dx);
+        element.y = Math.round(start.y + dy);
         if (element.type === "vector") {
           if (element.kind === "connector") {
             if (element.from && start.from && !start.from.bound) { element.from.x = start.from.x + dx; element.from.y = start.from.y + dy; }
@@ -850,34 +916,8 @@ export default function App() {
                 blinkSelected={blinkSelected}
                 editingElementId={editingTextId}
                 resolveAsset={assetUrl}
-                onSelectElement={(id, additive, point) => {
-                  if (!id || !point) {
-                    if (gestureMoved.current) return;
-                    lastPick.current = undefined;
-                    store.selectElement();
-                    return;
-                  }
-                  const stack = elementsAtPoint(activeElements.map((element, order) => ({ ...element, order })), point.x, point.y);
-                  const previous = lastPick.current;
-                  const tolerance = 12 / Math.max(store.zoom, 0.1);
-                  const sameSpot = Boolean(previous && Math.hypot(point.x - previous.x, point.y - previous.y) < tolerance);
-                  const quick = Boolean(previous && sameSpot && performance.now() - previous.at < 350);
-                  lastPick.current = { x: point.x, y: point.y, at: performance.now() };
-                  const hit = activeElements.find((item) => item.id === id);
-                  if (!additive && quick && hit?.type === "text") {
-                    store.selectElement(id);
-                    beginTextEditing(id);
-                    return;
-                  }
-                  if (!additive && sameSpot && !quick && stack.length > 1) {
-                    const next = drillSelection(stack, store.selectedElementId, true);
-                    if (next) store.selectElement(next);
-                    return;
-                  }
-                  if (keepsCurrentSelection(activeElements, store.selectedElementIds, id, Boolean(additive))) return;
-                  store.selectElement(additive ? id : stack.includes(id) ? id : drillSelection(stack, store.selectedElementId, false) ?? id, additive);
-                }}
-                onEditText={(id) => { store.selectElement(id); beginTextEditing(id); }}
+                onSelectElement={pickElement}
+                onEditText={(id) => { if ((lastPick.current?.stack.length ?? 1) > 1) return; store.selectElement(id); beginTextEditing(id); }}
                 onEditSlot={(id, kind) => {
                   if (kind === "image") {
                     store.selectElement(`slot:${id}`);
@@ -943,12 +983,14 @@ export default function App() {
                   onClickGroup={focusClickedSelection}
                   onDragStart={({ clientX, clientY }) => {
                     gestureMoved.current = false;
+                    shiftPress.current = undefined;
                     dragPointer.current = { x: clientX, y: clientY };
                     dragOrigins.current = dragFamily(activeElements, selectedElements.filter((item) => !item.locked).map((item) => item.id));
                     snapPeers.current = peerBoxes(activeElements, new Set(dragOrigins.current.map((item) => item.id)));
                   }}
                   onDragGroupStart={({ clientX, clientY }) => {
                     gestureMoved.current = false;
+                    shiftPress.current = undefined;
                     dragPointer.current = { x: clientX, y: clientY };
                     dragOrigins.current = dragFamily(activeElements, selectedElements.filter((item) => !item.locked).map((item) => item.id));
                     snapPeers.current = peerBoxes(activeElements, new Set(dragOrigins.current.map((item) => item.id)));
@@ -961,11 +1003,13 @@ export default function App() {
                   onDragEnd={() => {
                     if (gestureMoved.current) rememberGesture();
                     setSnapGuides([]);
+                    setSnapGaps([]);
                     store.commit();
                   }}
                   onDragGroupEnd={() => {
                     if (gestureMoved.current) rememberGesture();
                     setSnapGuides([]);
+                    setSnapGaps([]);
                     store.commit();
                   }}
                   onResizeStart={() => {
@@ -992,7 +1036,7 @@ export default function App() {
                   onResize={({ width, height, drag, direction, inputEvent, target: elementTarget }) => {
                     gestureMoved.current = true;
                     const edges = resizeEdges(direction);
-                    const snapped = shiftHeld(inputEvent)
+                    const snapped = shiftHeld(inputEvent) || shiftKeyDown
                       ? snapResize(
                         { x: drag.left, y: drag.top, width, height },
                         snapPeers.current,
@@ -1001,12 +1045,13 @@ export default function App() {
                         edges,
                         snapHold.current,
                       )
-                      : { x: drag.left, y: drag.top, width, height, guides: [] as SnapGuide[] };
-                    snapHold.current = snapped.guides;
+                      : { x: Math.round(drag.left), y: Math.round(drag.top), width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)), guides: [] as SnapGuide[] };
+                    snapHold.current = snapped.guides.filter((guide) => !guide.preview);
                     const lockedRatio = lockedElementAspectRatio(dragTarget);
-                    const fitted = lockedRatio
+                    const fittedBox = lockedRatio
                       ? fitLockedAspectBox(snapped, lockedRatio, edges)
                       : snapped;
+                    const fitted = { ...fittedBox, x: Math.round(fittedBox.x), y: Math.round(fittedBox.y), width: Math.max(1, Math.round(fittedBox.width)), height: Math.max(1, Math.round(fittedBox.height)) };
                     elementTarget.style.width = `${fitted.width}px`;
                     elementTarget.style.height = `${fitted.height}px`;
                     elementTarget.style.left = `${fitted.x}px`;
@@ -1015,10 +1060,10 @@ export default function App() {
                     store.preview((draft) => {
                       const element = findElement(draft, slide.id, dragTarget.id);
                       if (!element) return;
-                      element.width = fitted.width;
-                      element.height = fitted.height;
-                      element.x = fitted.x;
-                      element.y = fitted.y;
+                      element.width = Math.max(1, Math.round(fitted.width));
+                      element.height = Math.max(1, Math.round(fitted.height));
+                      element.x = Math.round(fitted.x);
+                      element.y = Math.round(fitted.y);
                       if (groupResize.current && element.type === "group") {
                         scaleMembers(hostElements(draft, slide.id), groupResize.current.members, groupResize.current.origin, fitted);
                         if (batchShapeEdit) for (const member of groupResize.current.members) syncNamedShapes(draft, slide.id, member.id);
@@ -1030,6 +1075,7 @@ export default function App() {
                     if (gestureMoved.current) rememberGesture();
                     snapHold.current = [];
                     setSnapGuides([]);
+                    setSnapGaps([]);
                     store.commit();
                   }}
                   onResizeGroup={(event) => {
@@ -1041,9 +1087,10 @@ export default function App() {
                         const snap = multiResize.current.find((item) => item.id === id);
                         if (!snap) continue;
                         const element = elements.find((item) => item.id === id);
-                        const raw = { x: ev.drag.left, y: ev.drag.top, width: Math.max(1, ev.width), height: Math.max(1, ev.height) };
+                        const raw = { x: Math.round(ev.drag.left), y: Math.round(ev.drag.top), width: Math.max(1, Math.round(ev.width)), height: Math.max(1, Math.round(ev.height)) };
                         const ratio = element ? lockedElementAspectRatio(element) : undefined;
-                        const next = ratio ? fitLockedAspectBox(raw, ratio, resizeEdges(ev.direction ?? [])) : raw;
+                        const fitted = ratio ? fitLockedAspectBox(raw, ratio, resizeEdges(ev.direction ?? [])) : raw;
+                        const next = { x: Math.round(fitted.x), y: Math.round(fitted.y), width: Math.max(1, Math.round(fitted.width)), height: Math.max(1, Math.round(fitted.height)) };
                         scaleMembers(elements, snap.members, snap.origin, next);
                         ev.target.style.left = `${next.x}px`;
                         ev.target.style.top = `${next.y}px`;
@@ -1061,8 +1108,9 @@ export default function App() {
                     store.commit();
                   }}
                   onRotate={({ rotation, target: elementTarget }) => {
-                    elementTarget.style.transform = `rotate(${rotation}deg)`;
-                    store.preview((draft) => { const element = findElement(draft, slide.id, dragTarget.id); if (element) { element.rotation = rotation; if (batchShapeEdit) syncNamedShapes(draft, slide.id, dragTarget.id); } });
+                    const turned = Math.round(rotation);
+                    elementTarget.style.transform = `rotate(${turned}deg)`;
+                    store.preview((draft) => { const element = findElement(draft, slide.id, dragTarget.id); if (element) { element.rotation = turned; if (batchShapeEdit) syncNamedShapes(draft, slide.id, dragTarget.id); } });
                   }}
                   onRotateEnd={store.commit}
                 />
@@ -1078,14 +1126,38 @@ export default function App() {
               {ghostPoses(collaboration.peers, slide.id).map(({ peer, pose }) => <div key={`${peer.id}-ghost-${pose.id}`} className="live-ghost" style={{ left: pose.x, top: pose.y, width: pose.width, height: pose.height, transform: `rotate(${pose.rotation}deg)`, outlineColor: peer.color }} />)}
               {editingText && textLockHolder(collaboration.peers, collaboration.self?.id, editingText.id) && <div className="live-lock">{textLockHolder(collaboration.peers, collaboration.self?.id, editingText.id)?.name} is editing this text</div>}
             </div>
-            {snapGuides.length > 0 && (
+            {(snapGuides.length > 0 || snapGaps.length > 0) && (
               <div className="snap-overlay" aria-hidden="true">
-                {snapGuides.map((guide, index) => (
+                {mergeSnapGuides(snapGuides).map((guide) => (
                   <div
-                    key={`${guide.axis}-${guide.position}-${index}`}
-                    className={`snap-guide snap-guide-${guide.axis}`}
-                    style={guide.axis === "x" ? { left: guide.position * store.zoom } : { top: guide.position * store.zoom }}
+                    key={`${guide.axis}-${guide.position}`}
+                    className={`snap-guide snap-guide-${guide.axis}${guide.preview ? " snap-guide-preview" : ""}`}
+                    style={guide.axis === "x" ? { left: Math.round(guide.position * store.zoom) } : { top: Math.round(guide.position * store.zoom) }}
                   />
+                ))}
+                {snapGaps.map((gap, index) => (
+                  <div key={`gap-${gap.axis}-${index}`}>
+                    <div
+                      className={`snap-edge snap-edge-${gap.axis === "x" ? "y" : "x"}`}
+                      style={gap.axis === "x"
+                        ? { left: gap.start * store.zoom, top: gap.fromEdge[0] * store.zoom, height: Math.max(8, (gap.fromEdge[1] - gap.fromEdge[0]) * store.zoom) }
+                        : { top: gap.start * store.zoom, left: gap.fromEdge[0] * store.zoom, width: Math.max(8, (gap.fromEdge[1] - gap.fromEdge[0]) * store.zoom) }}
+                    />
+                    <div
+                      className={`snap-edge snap-edge-${gap.axis === "x" ? "y" : "x"}`}
+                      style={gap.axis === "x"
+                        ? { left: gap.end * store.zoom, top: gap.toEdge[0] * store.zoom, height: Math.max(8, (gap.toEdge[1] - gap.toEdge[0]) * store.zoom) }
+                        : { top: gap.end * store.zoom, left: gap.toEdge[0] * store.zoom, width: Math.max(8, (gap.toEdge[1] - gap.toEdge[0]) * store.zoom) }}
+                    />
+                    <div
+                      className={`snap-gap snap-gap-${gap.axis}`}
+                      style={gap.axis === "x"
+                        ? { left: gap.start * store.zoom, width: Math.max(1, (gap.end - gap.start) * store.zoom), top: gap.cross * store.zoom }
+                        : { top: gap.start * store.zoom, height: Math.max(1, (gap.end - gap.start) * store.zoom), left: gap.cross * store.zoom }}
+                    >
+                      <span>{gap.gap}</span>
+                    </div>
+                  </div>
                 ))}
               </div>
             )}
@@ -1863,6 +1935,13 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
   };
   const updateGeometry = (patch: Partial<SlideElement>) => {
     if (!element) return;
+    const rounded = { ...patch };
+    if (rounded.x !== undefined) rounded.x = Math.round(rounded.x);
+    if (rounded.y !== undefined) rounded.y = Math.round(rounded.y);
+    if (rounded.width !== undefined) rounded.width = Math.max(0, Math.round(rounded.width));
+    if (rounded.height !== undefined) rounded.height = Math.max(0, Math.round(rounded.height));
+    if (rounded.rotation !== undefined) rounded.rotation = Math.round(rounded.rotation);
+    patch = rounded;
     if (selectedIds.length < 2) {
       updateContinuous(patch);
       return;
@@ -2544,8 +2623,9 @@ function measureMediaAspect(url: string, kind: "image" | "video"): Promise<numbe
     video.src = url;
   });
 }
+let shiftKeyDown = false;
 function shiftHeld(event: Event | undefined): boolean {
-  return Boolean(event && "shiftKey" in event && (event as { shiftKey?: boolean }).shiftKey);
+  return shiftKeyDown || Boolean(event && "shiftKey" in event && (event as { shiftKey?: boolean }).shiftKey);
 }
 function normalizedTableCells(table: Extract<SlideElement, { type: "table" }>): string[][] { return Array.from({ length: table.rows }, (_, row) => Array.from({ length: table.columns }, (_, column) => table.cells[row]?.[column] ?? "")); }
 function resizeTable(table: Extract<SlideElement, { type: "table" }>, rows: number, columns: number): void { table.rows = clamp(Math.round(rows), 1, 50); table.columns = clamp(Math.round(columns), 1, 20); table.cells = normalizedTableCells(table); }

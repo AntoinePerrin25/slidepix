@@ -35,6 +35,14 @@ export function drillSelection(stack: readonly string[], selectedId: string | un
   return stack[(stack.indexOf(selectedId) + 1) % stack.length];
 }
 
+/** The first click selects the element that received the pointer. Later clicks at the same point cycle every element under that point. */
+export function nextCanvasClick(clickedId: string | undefined, stack: readonly string[], selectedId: string | undefined, repeatClick: boolean, additive: boolean): string | undefined {
+  if (!additive && repeatClick && selectedId && stack.length > 1 && stack.includes(selectedId)) {
+    return drillSelection(stack, selectedId, true);
+  }
+  return clickedId ?? stack[0];
+}
+
 function containsPoint(element: HitBox, x: number, y: number): boolean {
   const radians = (-(element.rotation ?? 0) * Math.PI) / 180;
   const dx = x - (element.x + element.width / 2);
