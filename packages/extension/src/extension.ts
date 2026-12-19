@@ -1,7 +1,7 @@
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { createDeck, parseDeckText, serializeDeck } from "@slidepix/core";
+import { createDeck, deckWarnings, parseDeckText, serializeDeck } from "@slidepix/core";
 import { uniqueDeckFilename } from "./create-deck";
 import { SlidePixEditorProvider, VIEW_TYPE } from "./editor";
 import { exportPptx } from "./pptx-export-command";
@@ -21,6 +21,13 @@ export function activate(context: vscode.ExtensionContext): void {
     editor.register(),
     live.register(),
     vscode.commands.registerCommand("slidepix.showLog", () => editor.showLog()),
+    vscode.commands.registerCommand("slidepix.dismissWarnings", () => {
+      const document = editor.currentDocument();
+      if (!document) return;
+      const parsed = parseDeckText(document.getText());
+      if (!parsed.ok) return;
+      for (const warning of deckWarnings(parsed.deck)) editor.dismissWarning(warning.key);
+    }),
     vscode.commands.registerCommand("slidepix.createDeck", (selected?: vscode.Uri) => createDeckCommand(selected, editor)),
     vscode.commands.registerCommand("slidepix.exportPdf", () => { const document = editor.currentDocument(); return document && editor.requestCapture(document, "pdf"); }),
     vscode.commands.registerCommand("slidepix.exportPng", () => { const document = editor.currentDocument(); return document && editor.requestCapture(document, "png"); }),

@@ -119,7 +119,7 @@ export default function App() {
   const moveableRef = useRef<Moveable | null>(null);
   const gestureMoved = useRef(false);
   const dragPointer = useRef<{ x: number; y: number } | undefined>(undefined);
-  const lastPick = useRef<{ x: number; y: number } | undefined>(undefined);
+  const lastPick = useRef<{ x: number; y: number; at: number } | undefined>(undefined);
   const dragOrigins = useRef<{ id: string; x: number; y: number; from?: { x: number; y: number; bound: boolean }; to?: { x: number; y: number; bound: boolean }; bend?: { x: number; y: number } }[]>([]);
   const groupResize = useRef<{ origin: { x: number; y: number; width: number; height: number }; members: { id: string; x: number; y: number; width: number; height: number; from?: { x: number; y: number }; to?: { x: number; y: number }; bend?: { x: number; y: number } }[] } | undefined>(undefined);
   const multiResize = useRef<{ id: string; origin: { x: number; y: number; width: number; height: number }; members: { id: string; x: number; y: number; width: number; height: number; from?: { x: number; y: number }; to?: { x: number; y: number }; bend?: { x: number; y: number } }[] }[]>([]);
@@ -211,8 +211,20 @@ export default function App() {
       const textEntry = isTextEntryTarget(event.target);
       const accelerator = (event.ctrlKey || event.metaKey) && !event.altKey;
       const key = event.key.toLowerCase();
+      if (accelerator && key === "a" && isTextEntryTarget(event.target) && (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement)) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.target.select();
+        return;
+      }
       if (accelerator && (key === "z" || key === "y")) {
         event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        if (isTextEntryTarget(event.target) && key === "z" && !event.shiftKey) {
+          document.execCommand("undo");
+          return;
+        }
         if (useDeckStore.getState().mergeState) return;
         const redo = key === "y" || (key === "z" && event.shiftKey);
         store.runCommand(redo ? "redo" : "undo");
@@ -259,8 +271,8 @@ export default function App() {
         deleteElements(slide.id, selectedElements.map((item) => item.id), store.mutate, store.selectElement);
       }
     };
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
+    window.addEventListener("keydown", listener, true);
+    return () => window.removeEventListener("keydown", listener, true);
   }, [deck, slide, selected, selectedElements, editingTextId, croppingId, batchShapeEdit]);
 
   if (store.error) return <InvalidDeck message={store.error} gitConflict={store.gitConflict} />;
@@ -804,6 +816,7 @@ export default function App() {
         manimLocked={guest}
         manimQualityDisabled={Boolean(designTarget) && !activeElements.some((element) => element.type === "manim")}
         sharing={collaboration.status === "hosting"}
+        resolveAsset={assetUrl}
       />
       <SlideRail collapsed={railCollapsed} onToggleCollapse={() => setRailCollapsed((value) => !value)} deck={deck} selectedId={slide.id} peerColors={peerMarks(collaboration.peers)} citations={citations} select={(id) => { store.commit(); setEditingTextId(undefined); store.selectSlide(id); }} mutate={store.mutate} preview={store.preview} commit={store.commit} resolveAsset={assetUrl} />
       <main className={`workspace ${notesCollapsed ? "notes-collapsed" : ""}`}>
@@ -844,19 +857,27 @@ export default function App() {
                     store.selectElement();
                     return;
                   }
-                  const stack = elementsAtPoint(activeElements, point.x, point.y);
+                  const stack = elementsAtPoint(activeElements.map((element, order) => ({ ...element, order })), point.x, point.y);
                   const previous = lastPick.current;
-                  const sameSpot = Boolean(previous && Math.hypot(point.x - previous.x, point.y - previous.y) < 4);
-                  lastPick.current = point;
-                  if (!additive && sameSpot && stack.length > 1) {
+                  const tolerance = 12 / Math.max(store.zoom, 0.1);
+                  const sameSpot = Boolean(previous && Math.hypot(point.x - previous.x, point.y - previous.y) < tolerance);
+                  const quick = Boolean(previous && sameSpot && performance.now() - previous.at < 350);
+                  lastPick.current = { x: point.x, y: point.y, at: performance.now() };
+                  const hit = activeElements.find((item) => item.id === id);
+                  if (!additive && quick && hit?.type === "text") {
+                    store.selectElement(id);
+                    beginTextEditing(id);
+                    return;
+                  }
+                  if (!additive && sameSpot && !quick && stack.length > 1) {
                     const next = drillSelection(stack, store.selectedElementId, true);
                     if (next) store.selectElement(next);
                     return;
                   }
                   if (keepsCurrentSelection(activeElements, store.selectedElementIds, id, Boolean(additive))) return;
-                  store.selectElement(additive ? id : drillSelection(stack, store.selectedElementId, false) ?? id, additive);
+                  store.selectElement(additive ? id : stack.includes(id) ? id : drillSelection(stack, store.selectedElementId, false) ?? id, additive);
                 }}
-                onEditText={(id) => beginTextEditing(id)}
+                onEditText={(id) => { store.selectElement(id); beginTextEditing(id); }}
                 onEditSlot={(id, kind) => {
                   if (kind === "image") {
                     store.selectElement(`slot:${id}`);
@@ -1099,7 +1120,7 @@ export default function App() {
   );
 }
 
-function Toolbar({ slide, element, selectedElements, addText, addShape, addVector, addChart, addMermaid, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, manimQualityDisabled, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection }: {
+function Toolbar({ slide, element, selectedElements, addText, addShape, addVector, addChart, addMermaid, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, manimQualityDisabled, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection, resolveAsset }: {
   slide: Slide;
   element?: SlideElement;
   selectedElements: SlideElement[];
@@ -1144,6 +1165,7 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
   saveComponent(): void;
   groupSelection(): void;
   ungroupSelection(): void;
+  resolveAsset(reference: string, storage: MediaStorage): string;
 }) {
   const runCommand = useDeckStore((state) => state.runCommand);
   const postDeferred = useDeckStore((state) => state.postDeferred);
@@ -1330,14 +1352,14 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
     </div>
     <EditTimeline edits={edits} />
   </header>
-  {versionDiff && <VersionDiffPanel result={versionDiff} onClose={() => setVersionDiff(undefined)} />}
+  {versionDiff && <VersionDiffPanel result={versionDiff} onClose={() => setVersionDiff(undefined)} resolveAsset={resolveAsset} />}
   </>;
 }
 
 function EditTimeline({ edits }: { edits: HistoryEdit[] }) {
-  if (edits.length === 0) return null;
-  return <ol className="edit-timeline" aria-label="Recent edits. Ctrl+Z undoes the latest change.">
-    {edits.map((edit, index) => <li key={`${index}:${edit.label}`} className={edit.current ? "current" : edit.undone ? "undone" : undefined} title={edit.undone ? "Undone. Ctrl+Y or Ctrl+Shift+Z restores it." : "Ctrl+Z undoes the latest change."}>{edit.label}</li>)}
+  return <ol className="edit-timeline" aria-label="Edit history. Ctrl+Z undoes the latest change.">
+    <li className="edit-timeline-label">Edit history</li>
+    {edits.length === 0 ? <li>No edits yet</li> : edits.map((edit, index) => <li key={`${index}:${edit.label}`} className={edit.current ? "current" : edit.undone ? "undone" : undefined} title={edit.undone ? "Undone. Ctrl+Y or Ctrl+Shift+Z restores it." : "Ctrl+Z undoes the latest change."}>{edit.label}</li>)}
   </ol>;
 }
 
@@ -1880,6 +1902,10 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
         <h3>{selectedIds.length > 1 ? `${selectedIds.length} items` : element ? element.type : slotElement ? "Placeholder" : designTarget ? designTarget.kind : "Slide"}</h3>
         {element ? <>
           <label>Element name<input autoComplete="off" value={element.name ?? ""} placeholder={elementLabel(element)} onChange={(event) => updateContinuous({ name: event.target.value.trimStart() || undefined })} onBlur={commit} /></label>
+          {designTarget?.kind === "layout" && element.placeholder && <>
+            <label>Placeholder prompt<input value={element.placeholder.prompt} onChange={(event) => updateContinuous({ placeholder: { ...element.placeholder!, prompt: event.target.value } })} onBlur={commit} /></label>
+            <button className="danger-quiet" onClick={() => mutate((draft) => { const layout = draft.layouts[designTarget.id]; if (layout) layout.elements = layout.elements.filter((item) => item.id !== element.id); })}>Delete placeholder</button>
+          </>}
           <p className="panel-help">The same name on both slides morphs this object. A blank name, or the same name twice on one slide, does not morph.</p>
           <DuplicateFollowing deck={deck} slideId={slide.id} elementId={element.id} unavailable={Boolean(designTarget)} mutate={mutate} />
           <h4 className="property-heading">Geometry</h4>
@@ -1971,7 +1997,13 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
           </>}
           {element.type === "vector" && <VectorFields element={element} peers={layers} slideId={slide.id} selectedIds={selectedIds} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} />}
           {element.type === "chart" && <ChartFields element={element} peers={layers} slideId={slide.id} selectedIds={selectedIds} mutate={mutate} preview={preview} scheduleCommit={scheduleCommit} commit={commit} onEdit={() => editChart(element.id)} />}
-          {element.type === "mermaid" && <label>Mermaid<textarea value={element.source} onChange={(event) => { preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "mermaid") target.source = event.target.value; }); scheduleCommit(); }} onBlur={commit} /></label>}
+          {element.type === "mermaid" && <>
+            <label>Mermaid<textarea value={element.source} onKeyDown={(event) => { if (event.key !== "Tab") return; event.preventDefault(); const input = event.currentTarget; const start = input.selectionStart; const end = input.selectionEnd; const next = `${element.source.slice(0, start)}  ${element.source.slice(end)}`; preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "mermaid") target.source = next; }); scheduleCommit(); requestAnimationFrame(() => input.setSelectionRange(start + 2, start + 2)); }} onChange={(event) => { preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "mermaid") target.source = event.target.value; }); scheduleCommit(); }} onBlur={commit} /></label>
+            <p className="panel-help">Mindmaps and other indented diagrams need two spaces per level. Tab inserts those spaces. Colors follow the deck theme unless you set them here. A Mermaid init block in the source can also set a theme.</p>
+            <ColorField label="Background" value={element.background ?? deck.theme.background} onChange={(background) => paintSelected((target) => { if (target.type === "mermaid") target.background = background; })} onCommit={commit} />
+            <ColorField label="Foreground" value={element.foreground ?? deck.theme.foreground} onChange={(foreground) => paintSelected((target) => { if (target.type === "mermaid") target.foreground = foreground; })} onCommit={commit} />
+            <ColorField label="Accent" value={element.accent ?? deck.theme.accent} onChange={(accent) => paintSelected((target) => { if (target.type === "mermaid") target.accent = accent; })} onCommit={commit} />
+          </>}
           {element.type === "group" && <p className="panel-help">A group moves and scales every nested member, including groups inside it. The frame stays axis-aligned.</p>}
           {element.type === "component" && <>
             <p className="panel-help">{deck.components[element.componentId]?.name ?? "Missing component"}. Editing the component updates every instance.</p>
@@ -2328,6 +2360,15 @@ function hostElements(draft: Deck, slideId: string): SlideElement[] {
   return draft.slides.find((item) => item.id === slideId)?.elements ?? [];
 }
 function findElement(deck: Deck, slideId: string, elementId: string) { return hostElements(deck, slideId).find((item) => item.id === elementId); }
+function addLayoutPlaceholder(deck: Deck, layoutId: string, kind: "text" | "image"): void {
+  const layout = deck.layouts[layoutId];
+  if (!layout) return;
+  const id = crypto.randomUUID();
+  const z = layout.elements.reduce((max, element) => Math.max(max, element.z), 0) + 1;
+  const common = { id, morphKey: crypto.randomUUID(), name: `${kind}-${id.slice(0, 4)}`, x: 160, y: 160, width: 640, height: kind === "image" ? 360 : 120, rotation: 0, opacity: 1, z, locked: false, hidden: false };
+  if (kind === "image") layout.elements.push({ ...common, type: "image", src: "placeholder", storage: "embedded", crop: { x: 0, y: 0, width: 1, height: 1 }, borderRadius: 0, edgeFade: 0, border: { width: 0, color: "transparent" }, lockAspectRatio: false, placeholder: { role: "image", prompt: "Add an image" } });
+  else layout.elements.push({ ...common, type: "text", markdown: "", style: { fontFamily: deck.theme.fontFamily, fontSize: 32, fontWeight: 400, color: deck.theme.foreground, textAlign: "left", verticalAlign: "top", lineHeight: 1.2, padding: 8 }, placeholder: { role: "body", prompt: "Add text" } });
+}
 function moveAligned(elements: SlideElement[], next: { id: string; x: number; y: number }[]): void {
   const selected = new Set(next.map((box) => box.id));
   for (const box of next) {
@@ -2699,6 +2740,10 @@ function DesignFields({ deck, target, mutate, preview, scheduleCommit, commit, f
   return <>
     <label>Name<input value={record.name} onChange={(event) => { preview((draft) => { const item = target.kind === "layout" ? draft.layouts[target.id] : draft.components[target.id]; if (item) item.name = event.target.value; }); scheduleCommit(); }} onBlur={commit} /></label>
     {target.kind === "layout" && <ColorField label="Background" value={deck.layouts[target.id]?.background ?? deck.theme.background} onChange={(background) => { preview((draft) => { const layout = draft.layouts[target.id]; if (layout) layout.background = background; }); scheduleCommit(); }} onCommit={commit} />}
+    {target.kind === "layout" && <>
+      <button className="edit-text-button" onClick={() => mutate((draft) => addLayoutPlaceholder(draft, target.id, "text"))}>Add text placeholder</button>
+      <button className="edit-text-button" onClick={() => mutate((draft) => addLayoutPlaceholder(draft, target.id, "image"))}>Add image placeholder</button>
+    </>}
     <button className="edit-text-button" onClick={finish}>Done</button>
     <button className="danger-quiet" onClick={() => mutate((draft) => {
       if (target.kind === "layout") {
@@ -2739,6 +2784,7 @@ function LayoutFields({ deck, slide, mutate, setDesignTarget }: { deck: Deck; sl
       source.layout = id;
     })}>New layout from this slide</button>
     {slide.layout && deck.layouts[slide.layout] && <button className="edit-text-button" onClick={() => setDesignTarget({ kind: "layout", id: slide.layout! })}>Edit layout</button>}
+    {slide.layout && <p className="panel-help">Insert → Template replaces this slide’s layout. Edit layout to move, rename, or delete placeholders.</p>}
   </>;
 }
 function handleHostMessage(message: HostToWebviewMessage, setDeck: (deck: Deck, revision: string, uri: string, linkedUri: string, history?: { canUndo?: boolean; canRedo?: boolean }) => void, setInvalid: (message: string, gitConflict: boolean, uri: string, linkedUri: string) => void, handleEditResult: (message: Extract<HostToWebviewMessage, { type: "documentEditResult" }>) => void, handleHistoryResult: (message: Extract<HostToWebviewMessage, { type: "historyResult" }>) => void, setBibliography: (source: string) => void, setSelectionHighlight: (value: SelectionHighlight) => void) {

@@ -24,7 +24,7 @@ import { chartMarkup } from "./charts.js";
 import { fitChromeBox, morphMatchToken, slideSize, type Deck, type ImageElement, type ManimElement, type MediaStorage, type Slide, type SlideElement } from "./schema.js";
 import { morphColorRuntime } from "./color.js";
 import { vectorMarkup } from "./vector.js";
-import { mermaidMarkup } from "./mermaid.js";
+import { mermaidMarkup, mermaidTheme } from "./mermaid.js";
 
 for (const [name, language] of Object.entries({ bash, c, cpp, css: cssLanguage, java, javascript, json, markdown: markdownLanguage, python, rust, typescript, xml })) {
   hljs.registerLanguage(name, language);
@@ -522,7 +522,7 @@ function renderElement(element: SlideElement, elements: readonly SlideElement[],
     case "chart":
       return `<div ${common}>${chartMarkup(element, elements.filter((item) => item.type === "table"))}</div>`;
     case "mermaid":
-      return `<div ${common}>${mermaidMarkup(element.source, theme)}</div>`;
+      return `<div ${common}>${mermaidMarkup(element.source, mermaidTheme(theme, element))}</div>`;
     case "component": {
       const component = components[element.componentId];
       if (!component) return `<div ${common}><div class="slidepix-placeholder">Missing component</div></div>`;
@@ -591,7 +591,7 @@ main{${contact ? `display:grid;grid-template-columns:repeat(${columns},${deck.si
 .slidepix-image-clip{overflow:hidden}.slidepix-image-clip img{max-width:none;object-fit:fill}.slidepix-manim-still img{object-fit:contain}
 .slidepix-video video,.slidepix-manim video{object-fit:contain}.slidepix-manim-placeholder{position:absolute;inset:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:2px solid #64748b;background:#f1f5f9;color:#334155;text-align:center;padding:16px}.slidepix-manim-placeholder-label{display:block;max-width:100%;font-size:clamp(16px,2.8vmin,30px);font-weight:600;line-height:1.25;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-word}
 .slidepix-shape-content{inset:0}
-.slidepix-vector svg,.slidepix-chart,.slidepix-mermaid,.slidepix-mermaid>svg{width:100%;height:100%;display:block;overflow:visible}
+.slidepix-vector svg,.slidepix-chart,.slidepix-mermaid,.slidepix-mermaid>svg{width:100%;height:100%;display:block;overflow:visible}.slidepix-mermaid>svg{object-fit:contain}
 .slidepix-element.slidepix-component{overflow:hidden}.slidepix-component-scale{position:relative}
 .slidepix-placeholder{position:absolute;inset:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:2px dashed #94a3b8;color:#64748b;font-size:24px;text-align:center;padding:12px}
 .slidepix-page-number,.slidepix-header,.slidepix-footer,.slidepix-bibliography,.slidepix-citations{position:absolute;z-index:2147483646;display:flex;flex-direction:column;justify-content:center;white-space:pre-wrap;overflow:hidden;pointer-events:none}

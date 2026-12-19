@@ -266,7 +266,10 @@ const chartSeriesSchema = z.object({
 
 export const mermaidElementSchema = baseElementSchema.extend({
   type: z.literal("mermaid"),
-  source: z.string().max(20_000).default("flowchart TD\n  Start --> Finish")
+  source: z.string().max(20_000).default("flowchart TD\n  Start --> Finish"),
+  background: color.optional(),
+  foreground: color.optional(),
+  accent: color.optional()
 });
 
 export const chartElementSchema = baseElementSchema.extend({

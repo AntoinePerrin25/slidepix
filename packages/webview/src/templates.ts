@@ -236,8 +236,9 @@ export function applySlideTemplate(deck: Deck, slideId: string, templateId: stri
   }
   const layout = deck.layouts[layoutId]!;
   const slotId = layout.elements.find((element) => element.placeholder?.role === "title")?.id ?? layout.elements.find((element) => element.type === "text")?.id;
-  if (current.elements.length === 0 && !current.layout) {
+  if ((current.elements.length === 0 && !current.layout) || current.layout) {
     current.layout = layoutId;
+    current.slots = {};
     if (genericTitle(current.title)) current.title = template.name;
     return { slideId: current.id, slotId };
   }

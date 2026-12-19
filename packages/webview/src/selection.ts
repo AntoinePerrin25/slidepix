@@ -17,14 +17,15 @@ export function keepsCurrentSelection(elements: readonly SelectionNode[], select
   });
 }
 
-export type HitBox = { id: string; x: number; y: number; width: number; height: number; rotation?: number; z: number; hidden?: boolean };
+export type HitBox = { id: string; x: number; y: number; width: number; height: number; rotation?: number; z: number; hidden?: boolean; order?: number };
 
-/** Elements under a slide point, frontmost first. A rotated box is tested in its own axes. */
+/** Elements under a slide point, frontmost first. Equal z keeps the later paint order in front. A rotated box is tested in its own axes. */
 export function elementsAtPoint(elements: readonly HitBox[], x: number, y: number): string[] {
   return elements
-    .filter((element) => !element.hidden && containsPoint(element, x, y))
-    .sort((left, right) => right.z - left.z)
-    .map((element) => element.id);
+    .map((element, index) => ({ element, index }))
+    .filter(({ element }) => !element.hidden && containsPoint(element, x, y))
+    .sort((left, right) => right.element.z - left.element.z || (right.element.order ?? right.index) - (left.element.order ?? left.index))
+    .map(({ element }) => element.id);
 }
 
 /** A repeated click at the same point selects the next element under that point. */

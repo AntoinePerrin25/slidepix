@@ -12,10 +12,19 @@ export function mermaidSvg(source: string): string {
   if (!text) return "";
   try {
     const svg = render(text).svg;
-    return isSafeGeneratedSvg(svg) ? fitRootSvgToBox(svg) : "";
+    return isSafeGeneratedSvg(svg) ? fitDiagram(svg) : "";
   } catch {
     return "";
   }
+}
+
+export function mermaidTheme(theme: MermaidTheme | undefined, element?: { background?: string; foreground?: string; accent?: string }): MermaidTheme | undefined {
+  if (!theme && !element?.background && !element?.foreground && !element?.accent) return undefined;
+  return {
+    background: element?.background || theme?.background || "#ffffff",
+    foreground: element?.foreground || theme?.foreground || "#111827",
+    accent: element?.accent || theme?.accent || "#2563eb"
+  };
 }
 
 export function mermaidMarkup(source: string, theme?: MermaidTheme): string {
@@ -25,13 +34,18 @@ export function mermaidMarkup(source: string, theme?: MermaidTheme): string {
     const svg = render(text).svg;
     if (!isSafeGeneratedSvg(svg)) return placeholder("This diagram could not be drawn safely.");
     const vars = theme
-      ? `--pele-bg:${css(theme.background)};--pele-fg:${css(theme.foreground)};--pele-accent:${css(theme.accent)};`
+      ? `--pele-bg:${css(theme.background)};--pele-fg:${css(theme.foreground)};--pele-accent:${css(theme.accent)};--pele-series-1:${css(theme.accent)};`
       : "";
-    return `<div class="slidepix-mermaid" style="${vars}">${fitRootSvgToBox(svg)}</div>`;
+    return `<div class="slidepix-mermaid" style="${vars}">${fitDiagram(svg)}</div>`;
   } catch (error) {
     const message = error instanceof Error ? error.message.split("\n")[0] ?? "Invalid diagram" : "Invalid diagram";
     return placeholder(message);
   }
+}
+
+function fitDiagram(svg: string): string {
+  const fitted = fitRootSvgToBox(svg);
+  return /preserveAspectRatio=/i.test(fitted) ? fitted : fitted.replace(/<svg\b/i, '<svg preserveAspectRatio="xMidYMid meet"');
 }
 
 function placeholder(message: string): string {

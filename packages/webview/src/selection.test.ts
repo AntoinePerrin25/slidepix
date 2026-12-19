@@ -33,4 +33,11 @@ describe("selection gestures", () => {
     expect(drillSelection(stack, "back", true)).toBe("front");
     expect(drillSelection(stack, "front", false)).toBe("front");
   });
+
+  it("treats the later element as frontmost when z values match", () => {
+    expect(elementsAtPoint([
+      { id: "bottom", x: 0, y: 0, width: 40, height: 40, z: 0 },
+      { id: "top", x: 0, y: 0, width: 40, height: 40, z: 0 }
+    ], 10, 10)).toEqual(["top", "bottom"]);
+  });
 });

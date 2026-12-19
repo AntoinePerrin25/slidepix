@@ -88,7 +88,7 @@ export const codemodeCatalog = {
     group: { fields: ["parentId"], note: "Members point at the group with parentId. Groups can contain groups. duplicateFollowing copies the descendants." },
     component: { fields: ["componentId"], note: "An instance of a component created with defineComponent." },
     chart: { fields: ["chart", "categories", "series", "legend", "valueLabels", "dataLink", "sheet"], chart: ["bar", "line", "area", "pie"], note: "sheet is { headers, roles, rows } with roles category, series, or ignore. dataLink: { elementId, roles? } reads a table on the same slide. Without either, series is [{ name, values }]. A table link is used first. Otherwise a sheet wins over categories. setSlot cannot fill a chart placeholder." },
-    mermaid: { fields: ["source"], note: "source is Mermaid text. The shared renderer draws it as SVG. Invalid source shows the parse error in the element box." }
+    mermaid: { fields: ["source", "background", "foreground", "accent"], note: "source is Mermaid text, including mindmap with indented lines. The shared renderer draws it as SVG. background, foreground, and accent override the deck theme. Invalid source shows the parse error in the element box." }
   },
   transitions: ["none", "fade", "slide-left", "slide-right", "slide-up", "slide-down", "morph"],
   effects: ["appear", "fade", "fly"],

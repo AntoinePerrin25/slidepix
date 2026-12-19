@@ -155,7 +155,9 @@ painting, and Refresh reads the file again. A `dataLink` still reads a table
 in the same collection, with the same column roles. Without a sheet or a link,
 `categories` and `series` are the values. A sheet is used instead of those
 fields when both are present and there is no table link. A `mermaid` element
-stores `source` text. The shared renderer draws that source as SVG. Invalid
+stores `source` text. Optional `background`, `foreground`, and `accent` colors
+override the deck theme for that diagram. The shared renderer draws that source
+as SVG, including indented diagrams such as mindmap. Invalid
 source stays in the deck and the element shows the parse error.
 Image and video elements also carry `storage: "linked" | "embedded"`; the
 `src` string alone is never enough to decide its security boundary. A video

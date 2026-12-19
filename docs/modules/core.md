@@ -84,7 +84,12 @@ Add security tests for path-handling changes.
 connector geometry, chart markup, chart grids parsed from text or XLSX, Mermaid SVG, group membership, and the layout/component
 paint order. `render.ts` and the editor call those helpers instead of keeping
 a second implementation. `mermaidMarkup` renders `source` with Pele, rejects
-unsafe SVG, and stretches only the outer diagram so nested icons keep their size. `syncDeckGeometry` rewrites connector boxes from
+unsafe SVG, stretches only the outer diagram so nested icons keep their size,
+and keeps the diagram's aspect ratio inside the element box.
+Diagram colors come from the deck theme, or from the element's optional
+`background`, `foreground`, and `accent`. `deckWarnings` in `src/warnings.ts`
+reports a repeated element name on one slide and a unique name whose type
+changes on the next visible slide. `syncDeckGeometry` rewrites connector boxes from
 their anchors before a deck is painted or saved. An arrow marker is a triangle
 whose tip is the path end; the stroke stops at the base of that triangle.
 Pasted SVG fills its element box. `vectorMarkup` rewrites each root `svg` to

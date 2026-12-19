@@ -11,3 +11,4 @@ export * from "./compose.js";
 export * from "./groups.js";
 export * from "./vector.js";
 export * from "./mermaid.js";
+export * from "./warnings.js";
