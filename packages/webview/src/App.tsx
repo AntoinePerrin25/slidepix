@@ -629,7 +629,10 @@ export default function App() {
     const tolerance = 24 / Math.max(store.zoom, 0.1);
     const originX = previous?.originX ?? previous?.x;
     const originY = previous?.originY ?? previous?.y;
-    const repeat = Boolean(previous && point && originX !== undefined && originY !== undefined && Math.hypot(point.x - originX, point.y - originY) < tolerance);
+    const repeat = Boolean(previous && (
+      (point && originX !== undefined && originY !== undefined && Math.hypot(point.x - originX, point.y - originY) < tolerance)
+      || (!point && previous.id === id)
+    ));
     const drillStack = repeat && originX !== undefined && originY !== undefined ? stackAt({ x: originX, y: originY }) : stack;
     const next = nextCanvasClick(id, drillStack, selectedId, repeat, false);
     lastPick.current = { id: next ?? id, x: point?.x, y: point?.y, originX: repeat ? originX : point?.x, originY: repeat ? originY : point?.y, stack: drillStack };
@@ -646,7 +649,6 @@ export default function App() {
     const id = moveableTarget?.id.startsWith("element-") ? moveableTarget.id.slice("element-".length) : dragTarget?.id;
     const clicked = activeElements.find((item) => item.id === id);
     if (isDouble && clicked?.type === "text") {
-      if ((lastPick.current?.stack.length ?? 1) > 1) return;
       store.selectElement(clicked.id);
       beginTextEditing(clicked.id);
       return;
@@ -893,7 +895,11 @@ export default function App() {
           {collaboration.status === "ended" && !collaboration.temporaryMirror && <button type="button" onClick={() => postMessage({ type: "command", command: "saveLiveCopy" })}>Save a copy</button>}
           {collaboration.status === "hosting" && <button type="button" onClick={() => postMessage({ type: "command", command: "stopLive" })}>Stop</button>}
         </div>}
-        <div className="canvas-scroll" onWheel={(event) => {
+        <div className="canvas-scroll" onMouseDown={(event) => {
+          if (!(event.target instanceof Element)) return;
+          if (event.target.closest(".slide, .moveable-control-box, .inline-text-editor, .design-banner, .snap-overlay")) return;
+          pickElement();
+        }} onWheel={(event) => {
           if (!event.ctrlKey && !event.metaKey) return;
           event.preventDefault();
           store.setZoom(store.zoom * Math.exp(-event.deltaY * 0.002));
@@ -916,8 +922,12 @@ export default function App() {
                 blinkSelected={blinkSelected}
                 editingElementId={editingTextId}
                 resolveAsset={assetUrl}
-                onSelectElement={pickElement}
-                onEditText={(id) => { if ((lastPick.current?.stack.length ?? 1) > 1) return; store.selectElement(id); beginTextEditing(id); }}
+                onSelectElement={(id, additive, point, event) => {
+                  const alreadyTargeted = Boolean(id && dragTarget?.id === id && moveableRef.current);
+                  flushSync(() => pickElement(id, additive, point));
+                  if (id && event && !alreadyTargeted && editingTextId !== id) moveableRef.current?.dragStart(event.nativeEvent);
+                }}
+                onEditText={(id) => { store.selectElement(id); beginTextEditing(id); }}
                 onEditSlot={(id, kind) => {
                   if (kind === "image") {
                     store.selectElement(`slot:${id}`);

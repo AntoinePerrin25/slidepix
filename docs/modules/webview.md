@@ -114,10 +114,10 @@ including thumbnails.
   under that box. Hit testing follows paint order: a higher `z` is in front,
   and equal `z` keeps the later element in front. The first click selects the
   element that received the pointer. Later clicks at that same point cycle
-  every element under that point, front to back, then back to the front. When
-  that point covers more than one element, those clicks drill and do not open
-  the text editor.
-  A click on an element that
+  every element under that point, front to back, then back to the front.
+  Double-clicking a text element opens the in-place editor, including when
+  that point covers more than one element. A click on the canvas around the
+  slide clears the selection. A click on an element that
   is not in the current stack selects that element. The same drill runs
   when the selection handle receives the click, so a selected box does not
   block the element underneath. Empty space in a
@@ -263,7 +263,9 @@ including thumbnails.
   snaps to equal gaps. Drag, resize, and geometry
   fields write whole numbers. Opacity and line height stay fractional. Slide thumbnails stay clipped to their rail rectangle, including
   when the canvas is zoomed. Shift-click without a drag adds or removes items
-  from the selection. Shift-click followed by a drag keeps the selection and
+  from the selection. Shift-drag moves the pressed element on the snap guides
+  in the same gesture, including when that element was not selected yet.
+  Shift-click followed by a drag keeps the selection and
   moves it on the snap guides. Pressing an item that is
   already selected, or a child of a selected group, keeps that selection so a
   drag, resize, or geometry edit does not drop it. A click without a drag
