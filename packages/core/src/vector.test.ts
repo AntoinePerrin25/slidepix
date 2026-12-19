@@ -53,7 +53,7 @@ describe("vectors", () => {
     expect(isSafeSvg(`<svg><rect onclick="alert(1)"/></svg>`)).toBe(false);
     expect(isSafeSvg(`<svg><a href="javascript:alert(1)"/></svg>`)).toBe(false);
     expect(isSafeSvg(`<svg><foreignObject>x</foreignObject></svg>`)).toBe(false);
-    expect(isSafeSvg(`<svg><!-- hide --><rect/></svg>`)).toBe(false);
+    expect(isSafeSvg(`<svg><!-- hide --><rect/></svg>`)).toBe(true);
     expect(isSafeSvg(`<div></div>`)).toBe(false);
     expect(isSafeSvg(`<svg><rect/></svg><script></script>`)).toBe(false);
     expect(isSafePath("M 0 0 L 10 10".padEnd(20_001, " "))).toBe(false);
@@ -63,18 +63,48 @@ describe("vectors", () => {
     expect(isSafeSvg("prefix</svg>")).toBe(false);
     expect(isSafeSvg(`<svg>${"x".repeat(100_000)}</svg>`)).toBe(false);
     expect(isSafePath("M".padEnd(20_000, " "))).toBe(true);
+    expect(isSafePath("M".padEnd(20_001, " "))).toBe(false);
+    expect(isSafeSvg("   ")).toBe(false);
+    const room = 100_000 - "<svg></svg>".length;
+    expect(isSafeSvg(`<svg>${"x".repeat(room)}</svg>`)).toBe(true);
+    expect(isSafeSvg(`<svg>${"x".repeat(room + 1)}</svg>`)).toBe(false);
     for (const svg of [
       "<svg><iframe src='about:blank'/></svg>",
       "<svg><object data='x'/></svg>",
       "<svg><embed src='x'/></svg>",
       "<svg><image href='x'/></svg>",
-      "<svg><use href='#a'/></svg>",
+      "<svg><use href='https://evil.example/icon.svg#a'/></svg>",
+      "<svg><use href='#a' xlink:href='https://evil.example/icon.svg'/></svg>",
+      "<svg><use/></svg>",
       "<svg><link href='x'/></svg>",
       "<svg><style>rect{fill:url(javascript:alert(1))}</style></svg>",
       "<svg><animate attributeName='x'/></svg>",
       "<svg><set attributeName='x'/></svg>",
-      "<svg><rect href='data:text/html,hi'/></svg>"
+      "<svg><rect href='data:text/html,hi'/></svg>",
+      "<svg><feImage href='https://evil.example/a.svg'/></svg>",
+      "<svg/onload=alert(1)></svg>",
+      "<svg\nonload=alert(1)></svg>",
+      "<svg><a href=\"java\0script:alert(1)\"/></svg>",
+      `<svg><a href="&#106;avascript:alert(1)"/></svg>`,
+      "<svg></svg><!--><script>alert(1)</script>-->",
+      "<!-- <svg></svg>",
+      `<?xml-stylesheet type="text/xsl" href="http://evil.example/a.xsl"?><svg></svg>`
     ]) expect(isSafeSvg(svg)).toBe(false);
+  });
+
+  it("accepts comments, internal sprites, and ordinary drawing markup", () => {
+    const sprite = `<!-- Uploaded to: SVG Repo, www.svgrepo.com, Generator: SVG Repo Mixer Tools -->
+<svg width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="display:none"><symbol id="svgrepo-489223" viewBox="0 0 24 24"><path d="M12 2v4"/></symbol></svg>
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><use href="#svgrepo-489223"/></svg>`;
+    expect(isSafeSvg(sprite)).toBe(true);
+    const painted = vectorMarkup(connector({ kind: "svg", svg: sprite }));
+    expect(painted).toContain("<!-- Uploaded to: SVG Repo");
+    expect(painted).toContain("display:none");
+    expect(painted).toContain('width="100%"');
+    expect(painted).not.toContain('width="24"');
+    expect(painted.match(/width="100%"/g)).toHaveLength(2);
+    expect(isSafeSvg(`<!-- license --><?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient></defs><rect fill="url(#g)"/><use xlink:href="#g"/></svg>`)).toBe(true);
+    expect(isSafeSvg(`<svg xmlns="http://www.w3.org/2000/svg"><a href="https://example.com"><rect width="1" height="1"/></a></svg>`)).toBe(true);
   });
 
   it("picks the nearest side of another element and ignores a bend on a straight route", () => {
@@ -123,8 +153,12 @@ describe("vectors", () => {
     expect(movePathHandle("M 0 0 L 10 10", 1, "c", 1, 1)).toBe("M 0 0 L 10 10");
     expect(movePathHandle("not a path", 0, "p", 1, 1)).toBe("not a path");
 
-    const svg = `  <svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>\n`;
-    expect(vectorMarkup(connector({ kind: "svg", svg, markerEnd: "none" }))).toBe(svg.trim());
+    const svg = `  <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em"><rect width="1" height="1"/></svg>\n`;
+    const painted = vectorMarkup(connector({ kind: "svg", svg, markerEnd: "none" }));
+    expect(painted).toContain('width="100%"');
+    expect(painted).toContain("height:100%");
+    expect(painted).toContain("<rect");
+    expect(painted).not.toContain('width="1em"');
     const cubic = vectorMarkup(connector({ kind: "path", d: "M 0 0 C 10 0 20 0 30 0", markerStart: "arrow", markerEnd: "none" }));
     const quadratic = vectorMarkup(connector({ kind: "path", d: "M 0 0 Q 10 20 30 0", markerStart: "none", markerEnd: "arrow" }));
     const both = vectorMarkup(connector({ kind: "path", d: "M 0 0 Q 15 20 30 0", markerStart: "arrow", markerEnd: "arrow" }));

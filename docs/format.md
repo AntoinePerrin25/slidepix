@@ -145,8 +145,8 @@ shape or image aims at the rotated edge, not the axis-aligned box. An empty
 `Q` commands. An optional `bend`
 point, in slide units, pulls an elbow corner or a curve. Straight routing
 ignores it. Markers are `none` or `arrow`. The arrowhead tip sits on the path
-end; the stroke stops at the base of the triangle. An `svg` value must be a single `<svg>` element and cannot contain
-scripts, embedded images, or event handlers. A `group` has no paint of its own;
+end; the stroke stops at the base of the triangle. An `svg` value may include comments, an XML declaration, several `<svg>` elements, and a same-document `<use href="#id">`. It cannot contain
+scripts, event handlers, embedded images, or external references. A `group` has no paint of its own;
 its members stay in the same element list. A `chart` is `bar`, `line`, `area`,
 or `pie`. Its `sheet` stores column headers, a role per column (`category`,
 `series`, or `ignore`), and the cell text. An optional `sheet.source` is a

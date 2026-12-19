@@ -1,7 +1,8 @@
 /** SVG paths, connectors, and sanitized inline SVG. */
 
 const PATH_COMMANDS = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]+$/;
-const UNSAFE_SVG = /<\s*\/?\s*(script|foreignObject|iframe|object|embed|image|use|link|style|animate(?:Transform)?|set)\b|\son[a-z]+\s*=|javascript\s*:|data\s*:\s*text\/html|<\s*!--/i;
+const BLOCKED_SVG = /<\s*\/?\s*(script|foreignObject|iframe|object|embed|image|feImage|link|style|animate(?:Transform)?|set|meta)\b|[\s/]on[a-z]+\s*=|javascript\s*:|vbscript\s*:|data\s*:/i;
+const INTERNAL_SVG_REF = /^#[A-Za-z0-9_.-]+$/;
 const PATH_TOKEN = /[A-Za-z]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?/g;
 
 export type Point = { x: number; y: number };
@@ -48,10 +49,90 @@ export function isSafePath(value: string): boolean {
   return value.length <= 20_000 && PATH_COMMANDS.test(value);
 }
 
-/** Inline SVG is painted only when it is a single `<svg>` document without scripts, handlers, or external references. */
+/** Inline SVG may include comments, an XML declaration, several `<svg>` roots, and `<use href="#id">`. Scripts, handlers, embedded images, and external references are rejected. */
 export function isSafeSvg(value: string): boolean {
   const trimmed = value.trim();
-  return trimmed.length > 0 && trimmed.length <= 100_000 && /^<svg[\s>]/i.test(trimmed) && /<\/svg>\s*$/i.test(trimmed) && !UNSAFE_SVG.test(trimmed);
+  if (trimmed.length === 0 || trimmed.length > 100_000) return false;
+  const withoutComments = stripHtmlComments(trimmed);
+  if (withoutComments === undefined || !isSvgDocumentSequence(withoutComments)) return false;
+  const scanned = decodeSvgForScan(withoutComments);
+  return !BLOCKED_SVG.test(scanned) && usesStayInsideDocument(scanned);
+}
+
+function stripHtmlComments(value: string): string | undefined {
+  let out = "";
+  let index = 0;
+  while (index < value.length) {
+    const start = value.indexOf("<!--", index);
+    if (start < 0) {
+      out += value.slice(index);
+      break;
+    }
+    out += value.slice(index, start);
+    const cursor = start + 4;
+    if (value[cursor] === ">") {
+      index = cursor + 1;
+      continue;
+    }
+    if (value[cursor] === "-" && value[cursor + 1] === ">") {
+      index = cursor + 2;
+      continue;
+    }
+    const end = value.indexOf("-->", cursor);
+    if (end < 0) return undefined;
+    index = end + 3;
+  }
+  return out;
+}
+
+function decodeSvgForScan(value: string): string {
+  const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", colon: ":", tab: "\t", newline: "\n" };
+  return value
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) => codePoint(Number.parseInt(hex, 16)))
+    .replace(/&#([0-9]+);?/gi, (_, dec: string) => codePoint(Number.parseInt(dec, 10)))
+    .replace(/&([a-z]+);/gi, (entity, name: string) => named[name.toLowerCase()] ?? entity)
+    .replace(/\u0000/g, "")
+    .replace(/[\u0001-\u001F\u007F]/g, " ");
+}
+
+function codePoint(code: number): string {
+  if (!Number.isFinite(code) || code < 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "\uFFFD";
+  return String.fromCodePoint(code);
+}
+
+function usesStayInsideDocument(value: string): boolean {
+  for (const tag of value.matchAll(/<use\b([^>]*)>/gi)) {
+    const refs = [...(tag[1] ?? "").matchAll(/\b(?:xlink:)?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi)];
+    if (refs.length === 0) return false;
+    for (const ref of refs) {
+      if (!INTERNAL_SVG_REF.test((ref[1] ?? ref[2] ?? ref[3] ?? "").trim())) return false;
+    }
+  }
+  return true;
+}
+
+function isSvgDocumentSequence(value: string): boolean {
+  let index = 0;
+  const skipSpace = () => {
+    while (index < value.length && /\s/.test(value[index] ?? "")) index += 1;
+  };
+  skipSpace();
+  if (value.startsWith("<?xml", index)) {
+    const end = value.indexOf("?>", index);
+    if (end < 0 || /stylesheet|href/i.test(value.slice(index, end))) return false;
+    index = end + 2;
+  }
+  let documents = 0;
+  while (index < value.length) {
+    skipSpace();
+    if (index >= value.length) break;
+    if (!/^<svg[\s>]/i.test(value.slice(index))) return false;
+    const close = value.toLowerCase().indexOf("</svg>", index);
+    if (close < 0) return false;
+    index = close + "</svg>".length;
+    documents += 1;
+  }
+  return documents > 0;
 }
 
 export function anchorPoint(box: { x: number; y: number; width: number; height: number; rotation?: number }, anchor: VectorAnchorName): Point {
@@ -195,7 +276,7 @@ export function syncVectors(vectors: VectorModel[], boxes: readonly Box[]): void
 
 export function vectorMarkup(element: VectorModel): string {
   if (element.kind === "svg") {
-    return isSafeSvg(element.svg) ? element.svg.trim() : "";
+    return isSafeSvg(element.svg) ? fitSvgToBox(element.svg.trim()) : "";
   }
   const viewBox = element.kind === "path" ? "0 0 100 100" : `0 0 ${trim(element.width)} ${trim(element.height)}`;
   const d = element.d.trim();
@@ -203,6 +284,20 @@ export function vectorMarkup(element: VectorModel): string {
   const arrow = arrowheadMarkup(d, element.strokeWidth, element.markerStart === "arrow", element.markerEnd === "arrow", element.stroke);
   const cap = element.markerStart === "arrow" || element.markerEnd === "arrow" ? "butt" : "round";
   return `<svg class="slidepix-vector-svg" xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" preserveAspectRatio="none"><path class="slidepix-vector-stroke" d="${escapeAttr(arrow.d)}" fill="${escapeAttr(element.fill)}" stroke="${escapeAttr(element.stroke)}" stroke-width="${trim(element.strokeWidth)}" stroke-linecap="${cap}" stroke-linejoin="round"/>${arrow.heads}</svg>`;
+}
+
+/** Source attributes such as `width="1em"` would paint at the font size. The element box is the viewport. */
+function fitSvgToBox(value: string): string {
+  return value.replace(/<svg\b([^>]*)>/gi, (_tag, raw: string) => {
+    let attrs = raw.replace(/\s*\/\s*$/, "");
+    attrs = attrs.replace(/\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/gi, "");
+    const style = attrs.match(/\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    const existing = style?.[1] ?? style?.[2] ?? "";
+    const kept = existing.split(";").map((part) => part.trim()).filter((part) => part && !/^(?:position|inset|top|right|bottom|left|width|height)\s*:/i.test(part));
+    const body = [...kept, "position:absolute", "inset:0", "width:100%", "height:100%"].join(";");
+    if (style) attrs = attrs.replace(style[0], "");
+    return `<svg${attrs} width="100%" height="100%" style="${body.replace(/"/g, "&quot;")}">`;
+  });
 }
 
 function arrowheadMarkup(d: string, strokeWidth: number, start: boolean, end: boolean, color: string): { d: string; heads: string } {

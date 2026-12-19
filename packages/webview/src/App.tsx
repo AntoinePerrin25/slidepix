@@ -2487,7 +2487,7 @@ function VectorFields({ element, peers, slideId, mutate, preview, scheduleCommit
   };
   const choices = peers.filter((item) => item.id !== element.id && item.type !== "vector");
   return <>
-    <p className="panel-help">{element.kind === "connector" ? "Drag the blue points to move the ends. They snap onto another object. Drag the orange diamond to bend the arrow." : element.kind === "svg" ? "Paste one SVG drawing. Scripts and external images are rejected." : "Drag the points on the drawing. Path coordinates use a 0–100 box that stretches with the object."}</p>
+    <p className="panel-help">{element.kind === "connector" ? "Drag the blue points to move the ends. They snap onto another object. Drag the orange diamond to bend the arrow." : element.kind === "svg" ? "Paste an SVG drawing. Comments are kept. Scripts, event handlers, and external images or links are rejected." : "Drag the points on the drawing. Path coordinates use a 0–100 box that stretches with the object."}</p>
     {element.kind !== "svg" && <>
       <ColorField label="Stroke" value={element.stroke} onChange={(stroke) => edit((target) => { target.stroke = stroke; })} onCommit={commit} />
       <NumberField label="Stroke width" value={element.strokeWidth} min={0} onChange={(strokeWidth) => edit((target) => { target.strokeWidth = Math.max(0, strokeWidth); })} onCommit={commit} />
