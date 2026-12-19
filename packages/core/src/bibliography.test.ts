@@ -126,4 +126,13 @@ describe("bibliography", () => {
     expect(merged.conflicts).toEqual([]);
     expect(parseBibliography(merged.text)[0]?.fields.title).toBe("Base");
   });
+
+  it("keeps a string macro that exists on only one side", () => {
+    const base = "@misc{alpha, title={A}}";
+    const ours = "@string{pub = {Press}}\n@misc{alpha, title={A}}";
+    const merged = mergeBibliographySources(base, ours, base);
+    expect(merged.conflicts).toEqual([]);
+    expect(merged.text).toContain("@string{pub = {Press}}");
+    expect(merged.text).toContain("title={A}");
+  });
 });

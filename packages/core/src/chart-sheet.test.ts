@@ -54,5 +54,12 @@ describe("chart sheets", () => {
     expect(element.dataLink).toBeUndefined();
     expect(element.series[0]).toMatchObject({ name: "Units", values: [4, 9], color: "#abcdef" });
     expect(seriesColumn(element.sheet!, 0)).toBe(1);
+    expect(seriesColumn(element.sheet!, 4)).toBe(-1);
+    const blank = sheetFromChart([], []);
+    expect(blank.headers).toEqual(["Category"]);
+    expect(blank.rows).toEqual([["A"]]);
+    const sparse = sheetFromChart(["A", "B"], [{ name: "", values: [1] }]);
+    expect(sparse.headers[1]).toBe("Series");
+    expect(sparse.rows[1]?.[1]).toBe("");
   });
 });

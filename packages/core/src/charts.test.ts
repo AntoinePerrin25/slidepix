@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartFromTable, chartMarkup, parseChartNumber } from "./charts.js";
+import { chartFromSheet, chartFromTable, chartMarkup, parseChartNumber, resolveChartData } from "./charts.js";
 
 describe("charts", () => {
   it("reads categories and series from a header table", () => {
@@ -61,5 +61,33 @@ describe("charts", () => {
     const slices = svg.match(/fill="#112233"|fill="#f97316"/g) ?? [];
     expect(slices.filter((fill) => fill.includes("#112233"))).toHaveLength(2);
     expect(svg).not.toContain("#abcdef");
+  });
+
+  it("uses the sheet when a linked table is missing and numbers a blank category", () => {
+    const resolved = resolveChartData({
+      chart: "bar",
+      categories: ["Ignored"],
+      series: [{ name: "Old", values: [9] }],
+      legend: false,
+      valueLabels: false,
+      width: 100,
+      height: 80,
+      dataLink: { elementId: "missing" },
+      sheet: { headers: ["Place", "Units"], roles: ["category", "series"], rows: [["  ", "4"], ["South", "2"]] }
+    }, []);
+    expect(resolved.categories).toEqual(["1", "South"]);
+    expect(resolved.series[0]?.values).toEqual([4, 2]);
+    const negative = chartMarkup({
+      chart: "bar",
+      categories: ["A", "B"],
+      series: [{ name: "Loss", values: [-5, -2] }],
+      legend: false,
+      valueLabels: true,
+      width: 400,
+      height: 240
+    }, []);
+    expect(negative).toContain(">-5<");
+    expect(negative).toContain(">-2<");
+    expect(chartFromSheet({ headers: ["Only"], roles: ["series"], rows: [["3"], [""]] }, []).series[0]?.values).toEqual([3, 0]);
   });
 });
