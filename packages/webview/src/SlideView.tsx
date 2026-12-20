@@ -543,7 +543,9 @@ export function slidePointFromClient(clientX: number, clientY: number, page: { w
   const rect = slide?.getBoundingClientRect();
   if (!rect || rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
   const unzoomed = Math.abs(rect.width - page.width) <= 1 && Math.abs(rect.height - page.height) <= 1 && Math.abs(zoom - 1) > 0.01;
+  const left = unzoomed ? rect.left * zoom : rect.left;
+  const top = unzoomed ? rect.top * zoom : rect.top;
   const width = unzoomed ? page.width * zoom : rect.width;
   const height = unzoomed ? page.height * zoom : rect.height;
-  return { x: (clientX - rect.left) * page.width / width, y: (clientY - rect.top) * page.height / height };
+  return { x: (clientX - left) * page.width / width, y: (clientY - top) * page.height / height };
 }

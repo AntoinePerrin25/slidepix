@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coveredBySelectedGroup, drillSelection, elementsAtPoint, keepsCurrentSelection, nextCanvasClick } from "./selection";
+import { slidePointFromClient } from "./SlideView";
 
 const elements = [
   { id: "group", type: "group" },
@@ -56,5 +57,18 @@ describe("selection gestures", () => {
       { id: "bottom", x: 0, y: 0, width: 40, height: 40, z: 0 },
       { id: "top", x: 0, y: 0, width: 40, height: 40, z: 0 }
     ], 10, 10)).toEqual(["top", "bottom"]);
+  });
+
+  it("converts client coordinates to slide coordinates when getBoundingClientRect is unzoomed", () => {
+    const page = { width: 1920, height: 1080 };
+    const unzoomedSlide = {
+      getBoundingClientRect: () => ({ left: 628, top: 462, width: 1920, height: 1080 })
+    } as unknown as Element;
+    const zoomedSlide = {
+      getBoundingClientRect: () => ({ left: 314, top: 231, width: 960, height: 540 })
+    } as unknown as Element;
+
+    expect(slidePointFromClient(586, 530, page, unzoomedSlide, 0.5)).toEqual({ x: 544, y: 598 });
+    expect(slidePointFromClient(586, 530, page, zoomedSlide, 0.5)).toEqual({ x: 544, y: 598 });
   });
 });
