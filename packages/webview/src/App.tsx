@@ -120,7 +120,7 @@ export default function App() {
   const gestureMoved = useRef(false);
   const dragPointer = useRef<{ x: number; y: number } | undefined>(undefined);
   const lastPick = useRef<{ id: string; x?: number; y?: number; originX?: number; originY?: number; stack: string[] } | undefined>(undefined);
-  const pickHandledAt = useRef(0);
+  const pickHandledByMouseDown = useRef(false);
   const shiftPress = useRef<{ id: string; wasSelected: boolean } | undefined>(undefined);
   const dragOrigins = useRef<{ id: string; x: number; y: number; from?: { x: number; y: number; bound: boolean }; to?: { x: number; y: number; bound: boolean }; bend?: { x: number; y: number } }[]>([]);
   const groupResize = useRef<{ origin: { x: number; y: number; width: number; height: number }; members: { id: string; x: number; y: number; width: number; height: number; from?: { x: number; y: number }; to?: { x: number; y: number }; bend?: { x: number; y: number } }[] } | undefined>(undefined);
@@ -138,17 +138,20 @@ export default function App() {
     const down = (event: KeyboardEvent) => { if (event.key === "Shift") shiftKeyDown = true; };
     const up = (event: KeyboardEvent) => { if (event.key === "Shift") shiftKeyDown = false; };
     const blur = () => { shiftKeyDown = false; };
+    const resetMouseDownPick = () => { pickHandledByMouseDown.current = false; };
     const release = () => {
       const press = shiftPress.current;
       shiftPress.current = undefined;
       if (!press || gestureMoved.current || !press.wasSelected) return;
       useDeckStore.getState().selectElement(press.id, true);
     };
+    window.addEventListener("mousedown", resetMouseDownPick, true);
     window.addEventListener("keydown", down, true);
     window.addEventListener("keyup", up, true);
     window.addEventListener("blur", blur);
     window.addEventListener("mouseup", release);
     return () => {
+      window.removeEventListener("mousedown", resetMouseDownPick, true);
       window.removeEventListener("keydown", down, true);
       window.removeEventListener("keyup", up, true);
       window.removeEventListener("blur", blur);
@@ -605,8 +608,8 @@ export default function App() {
     window.setTimeout(() => { gestureMoved.current = false; }, 240);
   };
   const stackAt = (point: { x: number; y: number }) => elementsAtPoint(activeElements.map((element, order) => ({ ...element, order })), point.x, point.y);
-  const pickElement = (id?: string, additive = false, point?: { x: number; y: number }) => {
-    pickHandledAt.current = performance.now();
+  const pickElement = (id?: string, additive = false, point?: { x: number; y: number }, source: "mouseDown" | "moveableClick" | "canvasClear" = "mouseDown") => {
+    if (source === "mouseDown") pickHandledByMouseDown.current = true;
     if (!id) {
       if (gestureMoved.current) return;
       lastPick.current = undefined;
@@ -658,9 +661,12 @@ export default function App() {
       setCroppingId(clicked.id);
       return;
     }
-    if (performance.now() - pickHandledAt.current < 500) return;
+    if (pickHandledByMouseDown.current) {
+      pickHandledByMouseDown.current = false;
+      return;
+    }
     const point = inputEvent instanceof MouseEvent ? slidePoint(inputEvent, page, store.zoom) : undefined;
-    pickElement(id, shiftHeld(inputEvent), point);
+    pickElement(id, shiftHeld(inputEvent), point, "moveableClick");
   };
   const dragStarted = (clientX: number, clientY: number) => {
     const start = dragPointer.current;
@@ -898,7 +904,7 @@ export default function App() {
         <div className="canvas-scroll" onMouseDown={(event) => {
           if (!(event.target instanceof Element)) return;
           if (event.target.closest(".slide, .moveable-control-box, .inline-text-editor, .design-banner, .snap-overlay")) return;
-          pickElement();
+          pickElement(undefined, false, undefined, "canvasClear");
         }} onWheel={(event) => {
           if (!event.ctrlKey && !event.metaKey) return;
           event.preventDefault();
@@ -924,7 +930,7 @@ export default function App() {
                 resolveAsset={assetUrl}
                 onSelectElement={(id, additive, point, event) => {
                   const alreadyTargeted = Boolean(id && dragTarget?.id === id && moveableRef.current);
-                  flushSync(() => pickElement(id, additive, point));
+                  flushSync(() => pickElement(id, additive, point, id ? "mouseDown" : "canvasClear"));
                   if (id && event && !alreadyTargeted && editingTextId !== id) moveableRef.current?.dragStart(event.nativeEvent);
                 }}
                 onEditText={(id) => { store.selectElement(id); beginTextEditing(id); }}
