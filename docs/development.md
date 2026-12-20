@@ -102,8 +102,8 @@ The current-platform artifact is
 with **Extensions → … → Install from VSIX…** in both VS Code and Cursor before
 publishing it.
 
-Publish by pushing a tag that matches the extension version. `0.4.0` and
-`v0.4.0` both match version `0.4.0`. A branch push does not publish.
+Publish by pushing a tag that matches the extension version. `0.5.0` and
+`v0.5.0` both match version `0.5.0`. A branch push does not publish.
 `.github/workflows/publish.yml` checks the tag, runs the tests, then
 `pnpm publish:all`. It attaches every platform VSIX to the GitHub release
 for that tag, including when a registry upload fails after the packages exist.
