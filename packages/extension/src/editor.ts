@@ -1243,10 +1243,18 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     }
   }
 
-  private webviewHtml(webview: vscode.Webview): string {
+  reloadWebviews(): void {
+    const cacheBust = String(Date.now());
+    for (const set of this.panels.values()) {
+      for (const panel of set) panel.webview.html = this.webviewHtml(panel.webview, cacheBust);
+    }
+  }
+
+  private webviewHtml(webview: vscode.Webview, cacheBust?: string): string {
     const nonce = crypto.randomUUID().replaceAll("-", "");
-    const script = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media", "webview.js"));
-    const style = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media", "webview.css"));
+    const suffix = cacheBust ? `?v=${cacheBust}` : "";
+    const script = `${webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media", "webview.js"))}${suffix}`;
+    const style = `${webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media", "webview.css"))}${suffix}`;
     const media = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media"));
     return `<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data: blob:; media-src ${webview.cspSource} blob:; font-src ${webview.cspSource}; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src ${webview.cspSource} data: blob:;"><link rel="stylesheet" href="${style}"></head><body data-media="${media}"><script nonce="${nonce}" type="module" src="${script}"></script></body></html>`;
   }
