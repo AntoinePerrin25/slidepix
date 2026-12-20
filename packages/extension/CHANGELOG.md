@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+### Fixes
+
+- Added element drilling and looping in the editor.
+- Added Shift-drag snapping, and clicking outside the slide to deselect.
+- Improved canvas selection, snap guides, neighbor gap measurements, integer geometry rounding.
+- Fixed visual deck diffs, template reuse, presenter overview, and slide thumbnail clipping.
+- Added full support of Mermaid Diagrams.
+- Accepted SVG comments and internal sprites, and painted pasted SVG at the element size.
+
+### Development
+
+- Added full hot reload for core, webview, and extension development.
+- Added Stryker mutation testing and expanded behavioral test coverage for deck safety, animations, vectors, groups, charts, schema, bibliography, and presentation.
+- Added workflow dispatch support and GitHub release attachment for published VSIX files.
+
 ## 0.4.0
 
 ### Editing
