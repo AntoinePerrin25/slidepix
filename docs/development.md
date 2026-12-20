@@ -56,15 +56,25 @@ Chrome or Microsoft Edge already installed on the machine.
 
 ## Debug the extension
 
-1. Run `pnpm build`.
+1. Run `pnpm build` once (or start `pnpm dev` directly).
 2. Open the repository root in VS Code.
 3. Press `F5` and choose **VS Code Extension Development** if prompted.
 4. In the new Extension Development Host, run **SlidePix: Create Deck**.
-5. After source changes, run `pnpm build` again and reload the development host.
+5. Keep `pnpm dev` running in a terminal for automatic rebuilds and reloads:
+   - `@slidepix/core` runs `tsc --watch` and regenerates the JSON Schema when
+     `packages/core/src/schema.ts` changes.
+   - `@slidepix/webview` runs `vite build --watch` into
+     `packages/extension/media/`; in `ExtensionMode.Development`, open editor
+     webviews refresh automatically with cache-busted asset URLs while keeping
+     the strict CSP.
+   - `slidepix-deck` runs `packages/extension/scripts/dev.mjs` using
+     `esbuild.context(...).watch()` for `dist/extension.cjs`,
+     `dist/merge-driver.cjs`, and `dist/mcp.cjs`; in
+     `ExtensionMode.Development`, a changed `dist/extension.cjs` triggers
+     `workbench.action.reloadWindow` automatically.
 
-`pnpm dev` watches the webview and the `slidepix-deck` extension bundle. The
-Extension Development Host still needs **Developer: Reload Window** to load a
-new `dist/extension.cjs`.
+The dev watchers in `packages/extension/src/dev-reload.ts` are disabled outside
+`vscode.ExtensionMode.Development`.
 
 ## Verification by change type
 

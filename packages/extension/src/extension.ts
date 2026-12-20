@@ -11,15 +11,24 @@ import { configureGitCollaboration, removeGitCollaboration, resolveGitConflict }
 import { skillInstallations, skillSourceCandidates } from "./agent-skills";
 import { mcpTargets, mergeMcpTarget, slidepixMcpProcess, type McpTarget } from "./mcp-config";
 import { LiveCollaboration } from "./live/manager";
+import { startDevWatchers } from "./dev-reload";
 
 export function activate(context: vscode.ExtensionContext): void {
   const editor = new SlidePixEditorProvider(context);
   const live = new LiveCollaboration(context, editor);
   editor.attachLive(live);
   editor.showLog();
+  const devReload = startDevWatchers({
+    enabled: context.extensionMode === vscode.ExtensionMode.Development,
+    extensionDir: context.extensionPath,
+    onWebviewChange: () => editor.reloadWebviews(),
+    onExtensionChange: () => void vscode.commands.executeCommand("workbench.action.reloadWindow"),
+    log: (message) => editor.log(message)
+  });
   context.subscriptions.push(
     editor.register(),
     live.register(),
+    devReload,
     vscode.commands.registerCommand("slidepix.showLog", () => editor.showLog()),
     vscode.commands.registerCommand("slidepix.dismissWarnings", () => {
       const document = editor.currentDocument();
