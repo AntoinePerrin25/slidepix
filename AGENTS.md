@@ -17,6 +17,8 @@
   closest tests plus `pnpm typecheck` and `pnpm build`; visually verify rendering
   changes.
 - Codex workflows are available as repository skills under `.agents/skills/`.
+- Commits are authored only as `AntoinePerrin25 <antoine.perrin25@gmail.com>`.
+  Never commit as the agent, and never add an agent `Co-authored-by` trailer.
 
 ## Code review rules
 

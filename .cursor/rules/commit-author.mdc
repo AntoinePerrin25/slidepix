@@ -1,0 +1,24 @@
+---
+description: Commit only as the repository owner, never as the agent
+alwaysApply: true
+---
+
+# Commit author
+
+Never create a commit in the agent's name.
+
+- Author and committer must be the repository owner already configured in Git:
+  `AntoinePerrin25 <antoine.perrin25@gmail.com>`.
+- Do not pass `--author`, and do not change `user.name` or `user.email`.
+- Do not add `Co-authored-by`, `Signed-off-by`, or any other trailer that names
+  the agent, Grok, Cursor, or a coding assistant.
+- If a hook or the environment appends such a trailer, remove it before the
+  commit is left in history.
+
+```text
+# BAD
+Co-authored-by: Grok Build <cursoragent@cursor.com>
+
+# GOOD
+feat: chain slide animations from the Slides rail
+```
