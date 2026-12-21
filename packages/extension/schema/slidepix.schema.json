@@ -4807,6 +4807,20 @@
               "portrait"
             ]
           },
+          "advance": {
+            "default": "click",
+            "type": "string",
+            "enum": [
+              "click",
+              "afterPrevious"
+            ]
+          },
+          "advanceDelayMs": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60000
+          },
           "transition": {
             "default": {
               "type": "none",
@@ -7164,6 +7178,8 @@
           "bibliography",
           "hidePageNumber",
           "orientation",
+          "advance",
+          "advanceDelayMs",
           "transition",
           "timeline",
           "animationGroups",

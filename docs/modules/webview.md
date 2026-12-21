@@ -90,6 +90,8 @@ including thumbnails.
 - Selecting another slide clears element selection and leaves layout or
   component editing. Deleting the displayed slide selects the next slide, or
   the previous one when it was last. Duplicating a slide selects the copy.
+- Each slide after the first can chain its animations after the previous slide
+  and set a delay, from the **Slides** rail.
 - Hovering the gap between slides shows **+**, which inserts a blank slide at
   that index and selects it. The bottom **Add slide** still appends. Clicking
   a transition gap opens a visual editor for the destination slide's incoming

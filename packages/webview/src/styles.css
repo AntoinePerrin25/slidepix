@@ -232,6 +232,9 @@ button:disabled { opacity: .45; cursor: default; }
 .thumb-clip .slide { position: absolute; left: 0; top: 0; transform-origin: top left; }
 .slide-index { position: absolute; left: -5px; top: 6px; color: var(--vscode-descriptionForeground); }
 .slide-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 5px; }
+.slide-chain { display: grid; gap: 6px; margin: 6px 0 2px; font-size: 11px; }
+.slide-chain label { display: grid; gap: 3px; }
+.slide-chain-steps { margin: 0; padding-left: 16px; color: var(--vscode-descriptionForeground); }
 .rail-actions { display: flex; justify-content: flex-end; opacity: 0; }
 .rail-entry:hover .rail-actions { opacity: 1; }
 .rail-actions button { padding: 1px 5px; background: transparent; border: 0; }

@@ -111,7 +111,8 @@ invalid inputs fall back to ordinary Git conflict markers.
 A slide contains its title, optional layout/background color, optional
 `backgroundImage` (`src` plus explicit linked/embedded storage), speaker notes,
 hidden state, an optional bibliography tag, `hidePageNumber` for that slide,
-`orientation` (`landscape` or `portrait`, default `landscape`), incoming
+`orientation` (`landscape` or `portrait`, default `landscape`), `advance`
+(`click` or `afterPrevious`) with `advanceDelayMs`, incoming
 transition, animation timeline, animation groups, morph states, and ordered elements. `landscape` uses
 `deck.size`. `portrait` swaps that width and height for the slide. Objects keep
 their coordinates. Header, footer, page numbers, the progress bar, and

@@ -96,6 +96,15 @@ describe("shared document rendering", () => {
     expect(html).toContain("addEventListener('visibilitychange'");
   });
 
+  it("chains a slide after the previous one when advance is afterPrevious", () => {
+    const deck = createDeck("Chain");
+    deck.slides.push({ ...structuredClone(deck.slides[0]!), id: "slide-2", title: "Next", advance: "afterPrevious", advanceDelayMs: 250 });
+    const html = renderDeckDocument(deck, undefined, { mode: "present" });
+    expect(html).toContain("advances=");
+    expect(html).toContain("afterPrevious");
+    expect(html).toContain("function maybeChain()");
+  });
+
   it("plays an in-slide morph animation from the stored morph states", () => {
     const deck = createDeck("Morph");
     const slide = deck.slides[0]!;

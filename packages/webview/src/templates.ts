@@ -251,6 +251,8 @@ export function applySlideTemplate(deck: Deck, slideId: string, templateId: stri
     bibliography: false,
     hidePageNumber: false,
     orientation: current.orientation,
+    advance: "click",
+    advanceDelayMs: 0,
     transition: { type: "none", durationMs: 500, easing: "ease-in-out" },
     timeline: [],
     animationGroups: [],

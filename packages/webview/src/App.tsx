@@ -1559,7 +1559,7 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
       const source = index === undefined
         ? draft.slides.find((item) => item.id === selectedId) ?? draft.slides.at(-1)
         : draft.slides[Math.max(0, index - 1)] ?? draft.slides[index];
-      const slide = { id, title: `Slide ${draft.slides.length + 1}`, notes: "", hidden: false, bibliography: false, hidePageNumber: false, orientation: source?.orientation ?? "landscape" as const, transition: { type: "none" as const, durationMs: 500, easing: "ease-in-out" }, timeline: [], animationGroups: [], morphStates: [], slots: {}, elements: [] };
+      const slide = { id, title: `Slide ${draft.slides.length + 1}`, notes: "", hidden: false, bibliography: false, hidePageNumber: false, orientation: source?.orientation ?? "landscape" as const, advance: "click" as const, advanceDelayMs: 0, transition: { type: "none" as const, durationMs: 500, easing: "ease-in-out" }, timeline: [], animationGroups: [], morphStates: [], slots: {}, elements: [] };
       if (index === undefined) draft.slides.push(slide);
       else draft.slides.splice(index, 0, slide);
     });
@@ -1631,6 +1631,11 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
           <span className="slide-title">{slide.title}{slide.hidden ? " (hidden)" : ""}</span>
           {(peerColors.get(slide.id) ?? []).length > 0 && <span className="live-dots">{(peerColors.get(slide.id) ?? []).map((color, dot) => <i key={`${color}-${dot}`} style={{ background: color }} />)}</span>}
         </button>
+        {index > 0 && <div className="slide-chain">
+          <label>Animations<select aria-label={`How slide ${index + 1} starts`} value={slide.advance} onChange={(event) => mutate((draft) => { draft.slides[index]!.advance = event.target.value as Slide["advance"]; })}><option value="click">On click</option><option value="afterPrevious">Chain after previous</option></select></label>
+          {slide.advance === "afterPrevious" && <NumberField label="Delay ms" value={slide.advanceDelayMs} min={0} max={60000} onChange={(advanceDelayMs) => preview((draft) => { draft.slides[index]!.advanceDelayMs = advanceDelayMs; })} onCommit={commit} />}
+          {slide.timeline.length > 0 && <ol className="slide-chain-steps">{slide.timeline.map((step) => <li key={step.id}>{step.effect}{step.delayMs ? ` · ${step.delayMs} ms` : ""} · {step.trigger === "onClick" ? "click" : step.trigger === "withPrevious" ? "together" : "chained"}</li>)}</ol>}
+        </div>}
         <div className="rail-actions">
           <IconButton icon="copy" label="Duplicate" onClick={() => { let copyId = ""; mutate((draft) => { const from = draft.slides.findIndex((item) => item.id === slide.id); if (from < 0) return; const copy = duplicateSlide(draft.slides[from]!); copyId = copy.id; draft.slides.splice(from + 1, 0, copy); }); if (copyId) select(copyId); }} />
           <IconButton icon={slide.hidden ? "eye-closed" : "eye"} label={slide.hidden ? "Show slide" : "Hide slide"} pressed={slide.hidden} onClick={() => mutate((draft) => { draft.slides[index]!.hidden = !draft.slides[index]!.hidden; })} />

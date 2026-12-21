@@ -351,6 +351,8 @@ export const slideSchema = z.object({
   bibliography: z.boolean().default(false),
   hidePageNumber: z.boolean().default(false),
   orientation: z.enum(["landscape", "portrait"]).default("landscape"),
+  advance: z.enum(["click", "afterPrevious"]).default("click"),
+  advanceDelayMs: z.number().int().min(0).max(60_000).default(0),
   transition: transitionSchema.default({ type: "none", durationMs: 500, easing: "ease-in-out" }),
   timeline: z.array(animationStepSchema).default([]),
   animationGroups: z.array(animationGroupSchema).default([]),
