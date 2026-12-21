@@ -308,6 +308,10 @@ changing the slide.
 `package.json` owns custom editor selectors, JSON validation, commands, menus,
 keybindings, bundled files, and VS Code engine compatibility. Its build emits
 the extension, MCP server, and standalone semantic merge-driver bundles.
+`package.json` `files` stays the VSIX whitelist, so packaging cannot also use
+`.vscodeignore`. `scripts/omit-package-files.mjs` moves `dist/**/*.map` aside
+while `vsce package` runs, then restores them for local debugging. The webview
+build keeps only KaTeX WOFF2 fonts; the VS Code webview loads those.
 `scripts/package-targets.mjs` writes every platform VSIX: `vsce package` runs
 once, then each other target is a copy with a different iroh binary and
 manifest `TargetPlatform`. `scripts/publish-all.mjs` uploads every Marketplace VSIX in one

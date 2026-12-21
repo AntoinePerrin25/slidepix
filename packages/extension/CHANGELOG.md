@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Development
+
+- Split the webview bundle into vendor chunks, ship KaTeX as WOFF2 only, and omit source maps from the VSIX.
+
 ## 0.5.0
 
 ### Fixes

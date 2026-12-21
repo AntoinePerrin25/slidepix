@@ -31,7 +31,8 @@ behavioral modules listed in `architecture.md` and writes JSON reports under
 `reports/mutation/`. `pnpm test:live` is also separate from `pnpm test`. It binds two local iroh endpoints
 with relays disabled. `pnpm package` stages the current platform's iroh binary
 and passes `--target` to vsce from a Node script, so the same command works in
-`cmd.exe`. `pnpm package:all` covers darwin-arm64, linux-x64,
+`cmd.exe`. Packaging omits `dist/**/*.map` from the VSIX and restores those
+maps afterwards. The webview ships KaTeX as WOFF2 only. `pnpm package:all` covers darwin-arm64, linux-x64,
 linux-arm64, win32-x64, and win32-arm64. It runs `vsce package` once, then
 writes each other target by copying that VSIX and replacing the iroh binary
 plus the manifest `TargetPlatform`. `pnpm publish:all` produces those VSIXes

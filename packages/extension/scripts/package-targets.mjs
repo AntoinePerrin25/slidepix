@@ -5,6 +5,7 @@ import { readFile, rename, rm } from "node:fs/promises";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { currentTarget, nativeFile, packageTargets, resolveNativeBinary, stageNative } from "./stage-native.mjs";
+import { withOmittedPackageFiles } from "./omit-package-files.mjs";
 
 const require = createRequire(import.meta.url);
 const extension = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -128,10 +129,10 @@ function vsixName(manifest, target) {
   return `${manifest.name}-${target}-${manifest.version}.vsix`;
 }
 
-function runVscePackage(target, allowMissingRepository) {
+async function runVscePackage(target, allowMissingRepository) {
   const args = ["exec", "vsce", "package", "--no-dependencies", "--target", target];
   if (allowMissingRepository) args.push("--allow-missing-repository");
-  const packed = spawnSync("pnpm", args, { cwd: extension, stdio: "inherit", env: process.env });
+  const packed = await withOmittedPackageFiles(extension, () => spawnSync("pnpm", args, { cwd: extension, stdio: "inherit", env: process.env }));
   if (packed.status !== 0) {
     throw new Error(`vsce package failed for ${target}.`);
   }
@@ -158,7 +159,7 @@ export async function packageTargetVsixes(targets, { allowMissingRepository = fa
       throw new Error(`Could not stage the ${base} iroh binary.`);
     }
     console.log(`Packaging ${base}; other targets reuse this VSIX with their iroh binary.`);
-    runVscePackage(base, allowMissingRepository);
+    await runVscePackage(base, allowMissingRepository);
     const files = [path.join(extension, vsixName(manifest, base))];
     const fromFile = nativeFile(base);
     for (const target of targets.slice(1)) {

@@ -22,7 +22,7 @@ webview. The webview has no direct filesystem or Node access.
 | `src/vscode.ts` | Typed adapter around `acquireVsCodeApi`, version stamping, host listener, and browser fallback used during local development. |
 | `src/toasts.ts` | App-wide transient notification events and stack update helpers. |
 | `src/styles.css` / `src/fixes.css` | Layout and editor appearance. Keep logical slide geometry in element data, not CSS-only state. |
-| `vite.config.ts` | Builds the webview into the extension's `media` directory. |
+| `vite.config.ts` | Builds the webview into the extension's `media` directory. React, markup, diagrams, highlight, PDF, and raster libraries are separate chunks so the editor entry stays smaller. KaTeX CSS keeps only WOFF2 font files. |
 
 ## Important methods and flows
 
