@@ -253,8 +253,8 @@ button:disabled { opacity: .45; cursor: default; }
 .canvas-frame { position: relative; flex: none; box-shadow: 0 12px 50px #0008; }
 .deck-modified { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--vscode-panel-border); border-radius: 8px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); box-shadow: 0 8px 24px #0005; }
 .morph-state-rail { position: absolute; top: 0; left: calc(100% + 10px); display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--vscode-panel-border); border-radius: 8px; background: var(--vscode-editor-background); z-index: 4; }
-.morph-state-rail button { min-width: 28px; height: 28px; padding: 0; }
-.morph-state-rail button.active { outline: 2px solid var(--vscode-focusBorder); }
+.morph-state-rail button { min-width: 51px; height: 51px; padding: 0; font-size: 34px; }
+.morph-state-rail button.active { outline: 4px solid var(--vscode-focusBorder); }
 .morph-state-add { font-weight: 700; }
 .canvas-scale { position: absolute; inset: 0; transform-origin: top left; }
 .slide { position: absolute; left: 0; top: 0; overflow: hidden; isolation: isolate; transform-origin: top left; user-select: none; }

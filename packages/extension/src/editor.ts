@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { deckWarnings, manimSettingsFingerprint, parseDeckText, serializeDeck, type Deck, type HistoryEdit, type HostToWebviewMessage, type SelectionHighlight, type WebviewToHostMessage } from "@slidepix/core";
@@ -37,6 +38,26 @@ import { enqueueDocumentEdit } from "./serialized-edit";
 
 export const VIEW_TYPE = "slidepix.deckEditor";
 
+function normalizedDeckText(text: string): string {
+  return text.replaceAll("\r\n", "\n");
+}
+
+/** A buffer change is external only when disk changed and the buffer itself changed to that new file. */
+export function deckChangeIsExternal(internalWrite: boolean, live: boolean, documentText: string, diskText: string | undefined, lastKnownDisk: string | undefined, previousDocumentText?: string): boolean {
+  if (internalWrite || live || diskText === undefined || lastKnownDisk === undefined) return false;
+  const disk = normalizedDeckText(diskText);
+  const document = normalizedDeckText(documentText);
+  if (disk === normalizedDeckText(lastKnownDisk) || disk !== document) return false;
+  return previousDocumentText !== undefined && normalizedDeckText(previousDocumentText) !== document;
+}
+
+/** A watcher event is external only when disk differs from both the buffer and the last file this editor already knew. */
+export function diskWriteIsExternal(documentText: string, diskText: string, lastKnownDisk: string | undefined): boolean {
+  const disk = normalizedDeckText(diskText);
+  if (disk === normalizedDeckText(documentText)) return false;
+  return lastKnownDisk === undefined || disk !== normalizedDeckText(lastKnownDisk);
+}
+
 export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
   private readonly panels = new Map<string, Set<vscode.WebviewPanel>>();
   private readonly sessions = new Map<string, PresentationServer>();
@@ -46,6 +67,8 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
   private readonly bibliographyWatchers = new Map<string, vscode.Disposable>();
   private readonly deckWatchers = new Map<string, vscode.Disposable>();
   private readonly internalWrites = new Map<string, number>();
+  private readonly lastKnownDisk = new Map<string, string>();
+  private readonly lastDocumentText = new Map<string, string>();
   private readonly externalNotices = new Set<string>();
   private readonly bibliographyImports = new Set<string>();
   private readonly bibliographyBaselines = new Map<string, BibliographyBaseline>();
@@ -127,7 +150,10 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
   register(): vscode.Disposable {
     const provider = vscode.window.registerCustomEditorProvider(VIEW_TYPE, this, { supportsMultipleEditorsPerDocument: true, webviewOptions: { retainContextWhenHidden: true } });
     const changes = vscode.workspace.onDidChangeTextDocument((event) => this.updatePanels(event.document));
-    const saves = vscode.workspace.onDidSaveTextDocument((document) => this.schedulePresentationReload(document.uri.toString(), true));
+    const saves = vscode.workspace.onDidSaveTextDocument((document) => {
+      this.rememberDisk(document, document.getText());
+      this.schedulePresentationReload(document.uri.toString(), true);
+    });
     const tabs = vscode.window.tabGroups.onDidChangeTabs((event) => { for (const tab of [...event.opened, ...event.changed]) this.watchTab(tab); });
     const settings = vscode.workspace.onDidChangeConfiguration((event) => { if (event.affectsConfiguration("slidepix.selection.highlight")) this.postEditorSettings(); });
     for (const group of vscode.window.tabGroups.all) for (const tab of group.tabs) this.watchTab(tab);
@@ -141,6 +167,8 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const set = this.panels.get(key) ?? new Set<vscode.WebviewPanel>();
     set.add(panel);
     this.panels.set(key, set);
+    this.rememberDisk(document, this.readDiskText(document) ?? document.getText());
+    this.lastDocumentText.set(key, document.getText());
     this.watchDeckFile(document);
     panel.webview.options = {
       enableScripts: true,
@@ -163,6 +191,8 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
         this.deckWatchers.get(key)?.dispose();
         this.deckWatchers.delete(key);
         this.externalNotices.delete(key);
+        this.lastKnownDisk.delete(key);
+        this.lastDocumentText.delete(key);
         this.stopPresentation(key);
         this.log(`closed ${document.uri.toString()}`);
         void this.live?.panelClosed(document);
@@ -229,7 +259,11 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const key = document.uri.toString();
     const pendingInternal = this.internalWrites.get(key) ?? 0;
     if (pendingInternal > 0) this.internalWrites.set(key, pendingInternal - 1);
-    const external = pendingInternal === 0 && !this.live?.isLive(document);
+    const disk = this.readDiskText(document);
+    const previousDocument = this.lastDocumentText.get(key);
+    this.lastDocumentText.set(key, document.getText());
+    const external = deckChangeIsExternal(pendingInternal > 0, Boolean(this.live?.isLive(document)), document.getText(), disk, this.lastKnownDisk.get(key), previousDocument);
+    if (disk !== undefined && normalizedDeckText(disk) === normalizedDeckText(document.getText())) this.rememberDisk(document, disk);
     const session = this.sessions.get(key);
     if (session?.isRunning()) {
       const parsed = parseDeckText(document.getText());
@@ -293,6 +327,20 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     if (parsed.ok) void this.postBibliography(document, panel, parsed.deck);
   }
 
+  private rememberDisk(document: vscode.TextDocument, text: string): void {
+    if (document.uri.scheme !== "file") return;
+    this.lastKnownDisk.set(document.uri.toString(), text);
+  }
+
+  private readDiskText(document: vscode.TextDocument): string | undefined {
+    if (document.uri.scheme !== "file") return undefined;
+    try {
+      return readFileSync(document.uri.fsPath, "utf8");
+    } catch {
+      return undefined;
+    }
+  }
+
   private watchDeckFile(document: vscode.TextDocument): void {
     const key = document.uri.toString();
     if (this.deckWatchers.has(key) || document.uri.scheme !== "file") return;
@@ -311,7 +359,11 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     } catch {
       return;
     }
-    if (disk.replaceAll("\r\n", "\n") === document.getText().replaceAll("\r\n", "\n")) return;
+    if (normalizedDeckText(disk) === normalizedDeckText(document.getText())) {
+      this.rememberDisk(document, disk);
+      return;
+    }
+    if (!diskWriteIsExternal(document.getText(), disk, this.lastKnownDisk.get(document.uri.toString()))) return;
     const parsed = parseDeckText(disk);
     const key = document.uri.toString();
     const set = this.panels.get(key);

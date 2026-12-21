@@ -83,7 +83,8 @@ Detailed ownership and method contracts:
 5. Editor changes cross the versioned protocol and become `WorkspaceEdit`s.
    Do not bypass the text-document lifecycle with `writeFile` for normal edits.
    A deck change from outside the editor shows **Deck modified** with **Reload**
-   so a later save does not silently overwrite that change.
+   so a later save does not silently overwrite that change. A change made in the
+   open editor does not show that banner.
 6. Webview HTML keeps a restrictive content security policy and narrowly scoped
    `localResourceRoots`. Markdown does not execute arbitrary HTML or script.
 7. Rendering semantics belong in `@slidepix/core`. Editor, presentation, export,
