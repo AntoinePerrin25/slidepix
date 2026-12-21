@@ -62,7 +62,7 @@ import { applyAlign, applyDistribute, type AlignAction, type AlignRelativeTo, ty
 import { RepeatControl, TemplateMenu, useMenuAnchor } from "./insert-ui";
 import { applyRepeat, planRepeat, type RepeatGrid } from "./repeat";
 import { applySlideTemplate } from "./templates";
-import { coveredBySelectedGroup, elementsAtPoint, keepsCurrentSelection, nextCanvasClick } from "./selection";
+import { coveredBySelectedGroup, defersCanvasDrill, drillSelection, elementsAtPoint, keepsCurrentSelection, nextCanvasClick } from "./selection";
 import { mergeSnapGuides, peerBoxes, resizeEdges, snapMove, snapResize, snapThreshold, type GapMark, type SnapGuide } from "./snap";
 import { railDropIndex, slideAfterRemoval } from "./rail";
 import { syncNamedShapes } from "./shape-batch";
@@ -120,6 +120,8 @@ export default function App() {
   const gestureMoved = useRef(false);
   const dragPointer = useRef<{ x: number; y: number } | undefined>(undefined);
   const lastPick = useRef<{ id: string; x?: number; y?: number; originX?: number; originY?: number; stack: string[] } | undefined>(undefined);
+  const pendingDrill = useRef<{ stack: string[]; selectedId: string; point?: { x: number; y: number }; originX?: number; originY?: number } | undefined>(undefined);
+  const finishPendingDrill = useRef(() => {});
   const pickHandledByMouseDown = useRef(false);
   const shiftPress = useRef<{ id: string; wasSelected: boolean } | undefined>(undefined);
   const dragOrigins = useRef<{ id: string; x: number; y: number; from?: { x: number; y: number; bound: boolean }; to?: { x: number; y: number; bound: boolean }; bend?: { x: number; y: number } }[]>([]);
@@ -142,8 +144,8 @@ export default function App() {
     const release = () => {
       const press = shiftPress.current;
       shiftPress.current = undefined;
-      if (!press || gestureMoved.current || !press.wasSelected) return;
-      useDeckStore.getState().selectElement(press.id, true);
+      if (press && !gestureMoved.current && press.wasSelected) useDeckStore.getState().selectElement(press.id, true);
+      finishPendingDrill.current();
     };
     window.addEventListener("mousedown", resetMouseDownPick, true);
     window.addEventListener("keydown", down, true);
@@ -604,8 +606,18 @@ export default function App() {
   const rememberGesture = () => {
     gestureMoved.current = true;
     lastPick.current = undefined;
+    pendingDrill.current = undefined;
     shiftPress.current = undefined;
     window.setTimeout(() => { gestureMoved.current = false; }, 240);
+  };
+  finishPendingDrill.current = () => {
+    const pending = pendingDrill.current;
+    pendingDrill.current = undefined;
+    if (!pending || gestureMoved.current) return;
+    const next = drillSelection(pending.stack, pending.selectedId, true);
+    if (!next) return;
+    lastPick.current = { id: next, x: pending.point?.x, y: pending.point?.y, originX: pending.originX ?? pending.point?.x, originY: pending.originY ?? pending.point?.y, stack: pending.stack };
+    useDeckStore.getState().selectElement(next);
   };
   const stackAt = (point: { x: number; y: number }) => elementsAtPoint(activeElements.map((element, order) => ({ ...element, order })), point.x, point.y);
   const pickElement = (id?: string, additive = false, point?: { x: number; y: number }, source: "mouseDown" | "moveableClick" | "canvasClear" = "mouseDown") => {
@@ -613,6 +625,7 @@ export default function App() {
     if (!id) {
       if (gestureMoved.current) return;
       lastPick.current = undefined;
+      pendingDrill.current = undefined;
       shiftPress.current = undefined;
       store.selectElement();
       return;
@@ -637,6 +650,11 @@ export default function App() {
       || (!point && previous.id === id)
     ));
     const drillStack = repeat && originX !== undefined && originY !== undefined ? stackAt({ x: originX, y: originY }) : stack;
+    if (source === "mouseDown" && defersCanvasDrill(drillStack, selectedId, repeat, false) && selectedId) {
+      pendingDrill.current = { stack: drillStack, selectedId, point, originX: originX ?? point?.x, originY: originY ?? point?.y };
+      return;
+    }
+    pendingDrill.current = undefined;
     const next = nextCanvasClick(id, drillStack, selectedId, repeat, false);
     lastPick.current = { id: next ?? id, x: point?.x, y: point?.y, originX: repeat ? originX : point?.x, originY: repeat ? originY : point?.y, stack: drillStack };
     if (!next) return;

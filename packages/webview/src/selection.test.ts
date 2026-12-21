@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coveredBySelectedGroup, drillSelection, elementsAtPoint, keepsCurrentSelection, nextCanvasClick } from "./selection";
+import { coveredBySelectedGroup, defersCanvasDrill, drillSelection, elementsAtPoint, keepsCurrentSelection, nextCanvasClick } from "./selection";
 import { slidePointFromClient } from "./SlideView";
 
 const elements = [
@@ -38,6 +38,10 @@ describe("selection gestures", () => {
     expect(nextCanvasClick("front", stack, "back", true, false)).toBe("front");
     expect(nextCanvasClick("back", stack, "back", true, false)).toBe("front");
     expect(nextCanvasClick("bottom", ["bottom"], "front", true, false)).toBe("bottom");
+    expect(defersCanvasDrill(stack, "front", true, false)).toBe(true);
+    expect(defersCanvasDrill(stack, "front", false, false)).toBe(false);
+    expect(defersCanvasDrill(stack, "front", true, true)).toBe(false);
+    expect(defersCanvasDrill(["front"], "front", true, false)).toBe(false);
   });
 
   it("keeps the three title boxes apart so a click on the bottom title does not hit the pair above", () => {

@@ -113,8 +113,10 @@ including thumbnails.
   box lets pointer events through, so Shift-click can add an element that sits
   under that box. Hit testing follows paint order: a higher `z` is in front,
   and equal `z` keeps the later element in front. The first click selects the
-  element that received the pointer. Later clicks at that same point cycle
-  every element under that point, front to back, then back to the front.
+  element that received the pointer.   A later click at that same point cycles
+  every element under that point, front to back, then back to the front, when
+  the pointer is released without a drag. A press that becomes a drag keeps the
+  current selection and moves it.
   Double-clicking a text element opens the in-place editor, including when
   that point covers more than one element. A click on the canvas around the
   slide clears the selection. A click on an element that
@@ -343,4 +345,4 @@ render/export comparison because the core renderer is a second consumer.
 `src/store.test.ts` covers write serialization, debounce, rebasing, conflicts,
 failed edits, deferred document commands, and host undo availability. `src/presence.test.ts` covers the 15 Hz limit, the text lock, slide marks, and ghost poses. `src/export-capture.test.ts` covers image error-event formatting, CSS `url()` extraction, capture timeouts, data-URI inlining, and the video play control. `src/align.test.ts` covers page
 and selection alignment plus distribution. `src/snap.test.ts` covers edge
-snapping, equal neighbor gaps, blocked overlapping neighbors, merged coincident guides, whole-unit rounding, and the zoom-aware catch radius. `src/selection.test.ts` covers stacked hit order, first-click selection of the pointed element, and repeated-click drilling.
+snapping, equal neighbor gaps, blocked overlapping neighbors, merged coincident guides, whole-unit rounding, and the zoom-aware catch radius. `src/selection.test.ts` covers stacked hit order, first-click selection of the pointed element, repeated-click drilling, and deferring that drill until a click is released without a drag.

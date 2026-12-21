@@ -43,6 +43,11 @@ export function nextCanvasClick(clickedId: string | undefined, stack: readonly s
   return clickedId ?? stack[0];
 }
 
+/** A repeated press at the same point keeps the current selection until the pointer is released without a drag. */
+export function defersCanvasDrill(stack: readonly string[], selectedId: string | undefined, repeatClick: boolean, additive: boolean): boolean {
+  return Boolean(!additive && repeatClick && selectedId && stack.length > 1 && stack.includes(selectedId));
+}
+
 function containsPoint(element: HitBox, x: number, y: number): boolean {
   const radians = (-(element.rotation ?? 0) * Math.PI) / 180;
   const dx = x - (element.x + element.width / 2);
