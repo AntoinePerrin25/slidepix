@@ -4874,7 +4874,8 @@
                   "enum": [
                     "appear",
                     "fade",
-                    "fly"
+                    "fly",
+                    "morph"
                   ]
                 },
                 "trigger": {
@@ -4894,6 +4895,11 @@
                     "up",
                     "down"
                   ]
+                },
+                "morphTo": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
                 },
                 "delayMs": {
                   "default": 0,
@@ -4968,6 +4974,69 @@
                 "mode",
                 "start",
                 "at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "morphStates": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "poses": {
+                  "default": {},
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      },
+                      "width": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "height": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "rotation": {
+                        "default": 0,
+                        "type": "number"
+                      },
+                      "opacity": {
+                        "default": 1,
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height",
+                      "rotation",
+                      "opacity"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "poses"
               ],
               "additionalProperties": false
             }
@@ -7098,6 +7167,7 @@
           "transition",
           "timeline",
           "animationGroups",
+          "morphStates",
           "slots",
           "elements"
         ],
