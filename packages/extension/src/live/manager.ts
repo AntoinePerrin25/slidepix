@@ -82,6 +82,10 @@ export class LiveCollaboration implements LiveDeckHost {
     return document.uri.scheme === "slidepix-live" && this.guests.has(document.uri.authority);
   }
 
+  isLive(document: vscode.TextDocument): boolean {
+    return this.hosts.has(document.uri.toString()) || this.isGuest(document);
+  }
+
   canUseManim(document: vscode.TextDocument): boolean {
     return !this.isGuest(document);
   }

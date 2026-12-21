@@ -48,7 +48,9 @@ webview. The webview has no direct filesystem or Node access.
   dirty so a later commit can retry. It does not open the invalid-deck screen
   or stop the flush queue. A failure for an edit that is no longer pending is
   ignored.
-- A new host revision rebases pending local work through core `mergeDecks`.
+- An external deck change shows **Deck modified** and **Reload**. Reload asks
+  the host for the file on disk and drops uncommitted local edits. A new host
+  revision that is not marked external rebases pending local work through core `mergeDecks`.
   Clean merges retry automatically; structured conflicts stop persistence and
   require an explicit base/ours/theirs choice. Undo and redo are ignored while
   that dialog is open, and a queued undo is dropped when the conflict is

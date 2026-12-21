@@ -44,6 +44,9 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
   private readonly presentationReloads = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly histories = new Map<string, DocumentHistory>();
   private readonly bibliographyWatchers = new Map<string, vscode.Disposable>();
+  private readonly deckWatchers = new Map<string, vscode.Disposable>();
+  private readonly internalWrites = new Map<string, number>();
+  private readonly externalNotices = new Set<string>();
   private readonly bibliographyImports = new Set<string>();
   private readonly bibliographyBaselines = new Map<string, BibliographyBaseline>();
   private readonly bibliographyImportFailed = new Set<string>();
@@ -128,7 +131,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const tabs = vscode.window.tabGroups.onDidChangeTabs((event) => { for (const tab of [...event.opened, ...event.changed]) this.watchTab(tab); });
     const settings = vscode.workspace.onDidChangeConfiguration((event) => { if (event.affectsConfiguration("slidepix.selection.highlight")) this.postEditorSettings(); });
     for (const group of vscode.window.tabGroups.all) for (const tab of group.tabs) this.watchTab(tab);
-    return vscode.Disposable.from(provider, changes, saves, tabs, settings, this.recovery, this.diagnostics, { dispose: () => { for (const timer of this.presentationReloads.values()) clearTimeout(timer); for (const session of this.sessions.values()) session.dispose(); for (const watcher of this.bibliographyWatchers.values()) watcher.dispose(); } });
+    return vscode.Disposable.from(provider, changes, saves, tabs, settings, this.recovery, this.diagnostics, { dispose: () => { for (const timer of this.presentationReloads.values()) clearTimeout(timer); for (const session of this.sessions.values()) session.dispose(); for (const watcher of this.bibliographyWatchers.values()) watcher.dispose(); for (const watcher of this.deckWatchers.values()) watcher.dispose(); } });
   }
 
   async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): Promise<void> {
@@ -138,6 +141,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const set = this.panels.get(key) ?? new Set<vscode.WebviewPanel>();
     set.add(panel);
     this.panels.set(key, set);
+    this.watchDeckFile(document);
     panel.webview.options = {
       enableScripts: true,
       localResourceRoots: [
@@ -156,6 +160,9 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
         this.panels.delete(key);
         this.diagnostics.delete(document.uri);
         this.histories.delete(key);
+        this.deckWatchers.get(key)?.dispose();
+        this.deckWatchers.delete(key);
+        this.externalNotices.delete(key);
         this.stopPresentation(key);
         this.log(`closed ${document.uri.toString()}`);
         void this.live?.panelClosed(document);
@@ -220,6 +227,9 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
 
   private updatePanels(document: vscode.TextDocument): void {
     const key = document.uri.toString();
+    const pendingInternal = this.internalWrites.get(key) ?? 0;
+    if (pendingInternal > 0) this.internalWrites.set(key, pendingInternal - 1);
+    const external = pendingInternal === 0 && !this.live?.isLive(document);
     const session = this.sessions.get(key);
     if (session?.isRunning()) {
       const parsed = parseDeckText(document.getText());
@@ -231,7 +241,8 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     void this.projectBibliography(document);
     const set = this.panels.get(key);
     if (!set) return;
-    for (const panel of set) this.postDeck(document, panel);
+    for (const panel of set) this.postDeck(document, panel, external);
+    if (external) this.announceExternalChange(document);
   }
 
   private schedulePresentationReload(key: string, immediate = false): void {
@@ -267,7 +278,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     for (const set of this.panels.values()) for (const panel of set) void panel.webview.postMessage(message);
   }
 
-  private postDeck(document: vscode.TextDocument, panel: vscode.WebviewPanel): void {
+  private postDeck(document: vscode.TextDocument, panel: vscode.WebviewPanel, external = false): void {
     const text = document.getText();
     const parsed = parseDeckText(text);
     const revision = revisionForText(text);
@@ -276,10 +287,97 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const linkedUri = panel.webview.asWebviewUri(vscode.Uri.file(path.dirname(located.deckPath))).toString();
     const flags = this.historyState(document.uri);
     const message: HostToWebviewMessage = parsed.ok
-      ? { version: 2, type: "deck", text, deck: parsed.deck, revision, uri: assetUri, linkedUri, ...flags }
+      ? { version: 2, type: "deck", text, deck: parsed.deck, revision, uri: assetUri, linkedUri, ...flags, ...(external ? { external: true } : {}) }
       : { version: 2, type: "invalidDeck", text, revision, message: parsed.message, gitConflict: hasGitConflictMarkers(text), uri: assetUri, linkedUri };
     void panel.webview.postMessage(message);
     if (parsed.ok) void this.postBibliography(document, panel, parsed.deck);
+  }
+
+  private watchDeckFile(document: vscode.TextDocument): void {
+    const key = document.uri.toString();
+    if (this.deckWatchers.has(key) || document.uri.scheme !== "file") return;
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(path.dirname(document.uri.fsPath)), path.basename(document.uri.fsPath)));
+    const refresh = () => { void this.adoptDiskDeck(document); };
+    watcher.onDidChange(refresh);
+    watcher.onDidCreate(refresh);
+    this.deckWatchers.set(key, watcher);
+  }
+
+  private async adoptDiskDeck(document: vscode.TextDocument): Promise<void> {
+    if (document.uri.scheme !== "file" || this.live?.isLive(document)) return;
+    let disk = "";
+    try {
+      disk = Buffer.from(await vscode.workspace.fs.readFile(document.uri)).toString("utf8");
+    } catch {
+      return;
+    }
+    if (disk.replaceAll("\r\n", "\n") === document.getText().replaceAll("\r\n", "\n")) return;
+    const parsed = parseDeckText(disk);
+    const key = document.uri.toString();
+    const set = this.panels.get(key);
+    if (!set) return;
+    if (!parsed.ok) {
+      this.announceExternalChange(document);
+      return;
+    }
+    const revision = revisionForText(disk);
+    for (const panel of set) {
+      const located = this.paths(document);
+      const assetUri = panel.webview.asWebviewUri(vscode.Uri.file(deckAssetDirectory(located.deckPath))).toString();
+      const linkedUri = panel.webview.asWebviewUri(vscode.Uri.file(path.dirname(located.deckPath))).toString();
+      void panel.webview.postMessage({ version: 2, type: "deck", text: disk, deck: parsed.deck, revision, uri: assetUri, linkedUri, ...this.historyState(document.uri), external: true } satisfies HostToWebviewMessage);
+    }
+    this.announceExternalChange(document);
+  }
+
+  private announceExternalChange(document: vscode.TextDocument): void {
+    const key = document.uri.toString();
+    if (this.externalNotices.has(key)) return;
+    this.externalNotices.add(key);
+    void vscode.window.showWarningMessage("Deck modified", "Reload").then((choice) => {
+      this.externalNotices.delete(key);
+      if (choice === "Reload") void this.reloadDeckFromDisk(document);
+    });
+  }
+
+  private async reloadDeckFromDisk(document: vscode.TextDocument): Promise<void> {
+    if (document.uri.scheme !== "file") {
+      this.updatePanels(document);
+      return;
+    }
+    let disk = "";
+    try {
+      disk = Buffer.from(await vscode.workspace.fs.readFile(document.uri)).toString("utf8");
+    } catch (error) {
+      this.log(`could not reload deck from disk: ${error instanceof Error ? error.message : String(error)}`, "error");
+      return;
+    }
+    if (disk.replaceAll("\r\n", "\n") !== document.getText().replaceAll("\r\n", "\n")) {
+      const applied = await this.applyInternal(document, disk, revisionForText(document.getText()));
+      if (!applied) {
+        this.log("reloadDeck could not replace the dirty document with the file on disk", "warn");
+        return;
+      }
+    }
+    const set = this.panels.get(document.uri.toString());
+    if (set) for (const panel of set) this.postDeck(document, panel);
+  }
+
+  private noteInternalWrite(document: vscode.TextDocument): void {
+    const key = document.uri.toString();
+    this.internalWrites.set(key, (this.internalWrites.get(key) ?? 0) + 1);
+  }
+
+  private async applyInternal(document: vscode.TextDocument, text: string, baseRevision: string): Promise<boolean> {
+    this.noteInternalWrite(document);
+    const applied = await replaceDocument(document, text, baseRevision);
+    if (!applied) {
+      const key = document.uri.toString();
+      const pending = (this.internalWrites.get(key) ?? 1) - 1;
+      if (pending > 0) this.internalWrites.set(key, pending);
+      else this.internalWrites.delete(key);
+    }
+    return applied;
   }
 
   private stopPresentation(key: string): void {
@@ -364,7 +462,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     parsed.deck.bibliography.source = source;
     this.bibliographyImports.add(key);
     try {
-      const applied = await replaceDocument(document, serializeDeck(parsed.deck), revisionForText(baseText));
+      const applied = await this.applyInternal(document, serializeDeck(parsed.deck), revisionForText(baseText));
       if (applied) {
         this.recordHistory(document.uri, baseText, document.getText());
         const file = parsed.deck.bibliography.file;
@@ -431,7 +529,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
         if (!latest.ok || latest.deck.bibliography.source !== bib.source) return;
         latest.deck.bibliography.file = reference;
         latest.deck.bibliography.storage = "embedded";
-        if (await replaceDocument(document, serializeDeck(latest.deck), revisionForText(latestText))) {
+        if (await this.applyInternal(document, serializeDeck(latest.deck), revisionForText(latestText))) {
           this.recordHistory(document.uri, latestText, document.getText());
           this.bibliographyBaselines.set(key, { source: bib.source, fileKey: `embedded:${reference}` });
         }
@@ -471,6 +569,10 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
       this.live?.announce(document);
       return;
     }
+    if (message.type === "reloadDeck") {
+      await this.reloadDeckFromDisk(document);
+      return;
+    }
     if (message.type === "replaceDocument") {
       const currentText = document.getText();
       const currentRevision = revisionForText(currentText);
@@ -483,7 +585,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
         await panel.webview.postMessage(editResult(message.requestId, false, currentText, "invalid", incoming.message, this.historyState(document.uri)));
         return;
       }
-      const applied = await replaceDocument(document, message.text, currentRevision);
+      const applied = await this.applyInternal(document, message.text, currentRevision);
       const nextText = document.getText();
       if (applied) this.recordHistory(document.uri, currentText, nextText);
       else this.log("replaceDocument rejected: VS Code did not apply the edit", "warn");
@@ -633,7 +735,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
       else {
         this.setHistory(document.uri, step.history);
         stackChanged = true;
-        const applied = await replaceDocument(document, step.text, revisionForText(currentText));
+        const applied = await this.applyInternal(document, step.text, revisionForText(currentText));
         if (!applied) {
           this.setHistory(document.uri, previous);
           stackChanged = false;
@@ -939,7 +1041,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
       const parsed = parseDeckText(baseText);
       if (!parsed.ok) throw new Error(parsed.message);
       applyManimScript(parsed.deck, message.elementId, created.reference, created.scene);
-      if (!await replaceDocument(document, serializeDeck(parsed.deck), baseRevision)) {
+      if (!await this.applyInternal(document, serializeDeck(parsed.deck), baseRevision)) {
         throw new Error("The deck changed before the starter script could be linked.");
       }
       linked = true;
@@ -1158,7 +1260,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
           applied.push({ elementId, settingsFingerprint: item.settingsFingerprint });
         }
       }
-      if (!await replaceDocument(document, serializeDeck(latest.deck), latestRevision)) {
+      if (!await this.applyInternal(document, serializeDeck(latest.deck), latestRevision)) {
         throw new Error("The deck changed while Manim was rendering. Retry after reviewing the latest deck.");
       }
       for (const staged of stagedAssets) await publishStagedAsset(staged);
@@ -1196,7 +1298,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
       bib.file = await storeEmbeddedBytes(located.deckPath, Buffer.from(text, "utf8"), name, "text/x-bibtex");
       bib.storage = "embedded";
       bib.source = text;
-      if (!await replaceDocument(document, serializeDeck(parsed.deck), baseRevision)) {
+      if (!await this.applyInternal(document, serializeDeck(parsed.deck), baseRevision)) {
         return void vscode.window.showWarningMessage("The deck changed while the bibliography was being embedded. No document changes were applied.");
       }
       this.recordHistory(document.uri, baseText, document.getText());
@@ -1233,7 +1335,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
         }
       }
       if (!count) return void vscode.window.showInformationMessage("No linked media needed embedding.");
-      if (!await replaceDocument(document, serializeDeck(parsed.deck), baseRevision)) {
+      if (!await this.applyInternal(document, serializeDeck(parsed.deck), baseRevision)) {
         return void vscode.window.showWarningMessage("The deck changed while media was being embedded. No document changes were applied; retry Embed after reviewing the latest deck.");
       }
       this.recordHistory(document.uri, baseText, document.getText());

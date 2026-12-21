@@ -201,7 +201,8 @@ version 2. `presence`, `collaboration`, and `assetsUpdated` are compatible
 live-collaboration messages and did not change protocol version 2. `copyText`
 asks the host to write one string to the clipboard and did not change protocol
 version 2. `editorSettings` carries the editor-only selection highlight and did
-not change protocol version 2.
+not change protocol version 2. A deck message may set `external` when the file
+changed outside this editor. `reloadDeck` asks the host to load the file on disk.
 
 Deck messages carry an opaque exact-text revision. Replacement requests echo
 their base revision and receive an explicit accepted, stale, invalid, or failed

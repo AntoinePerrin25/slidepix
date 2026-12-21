@@ -65,7 +65,9 @@ export type DeckStore = {
   canUndo: boolean;
   canRedo: boolean;
   edits: HistoryEdit[];
-  setFromHost(deck: Deck, revision: string, sourceUri: string, linkedSourceUri: string, history?: { canUndo?: boolean; canRedo?: boolean; edits?: HistoryEdit[] }): void;
+  externalChange?: { deck: Deck; revision: string; sourceUri: string; linkedSourceUri: string };
+  setFromHost(deck: Deck, revision: string, sourceUri: string, linkedSourceUri: string, history?: { canUndo?: boolean; canRedo?: boolean; edits?: HistoryEdit[]; external?: boolean }): void;
+  reloadExternal(): void;
   setInvalid(message: string, gitConflict: boolean, sourceUri: string, linkedSourceUri: string): void;
   handleEditResult(message: Extract<HostToWebviewMessage, { type: "documentEditResult" }>): void;
   handleHistoryResult(message: Extract<HostToWebviewMessage, { type: "historyResult" }>): void;
@@ -110,7 +112,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
   const flush = () => {
     if (!canEditDocument()) return;
     const state = get();
-    if (state.pending || state.mergeState || state.error || !state.dirty || !state.deck || !state.confirmedDeck || !state.revision) {
+    if (state.pending || state.mergeState || state.error || state.externalChange || !state.dirty || !state.deck || !state.confirmedDeck || !state.revision) {
       drainCommands(state);
       return;
     }
@@ -199,7 +201,24 @@ export const useDeckStore = create<DeckStore>((set, get) => {
         canRedo: history?.canRedo ?? get().canRedo,
         edits: history?.edits ?? get().edits
       });
+      if (history?.external) {
+        const state = get();
+        if (state.pending || state.dirty) {
+          set({ externalChange: { deck, revision, sourceUri, linkedSourceUri } });
+          return;
+        }
+        acceptHostDeck(deck, revision);
+        set({ externalChange: { deck, revision, sourceUri, linkedSourceUri } });
+        return;
+      }
+      set({ externalChange: undefined });
       acceptHostDeck(deck, revision);
+    },
+    reloadExternal: () => {
+      if (commitTimer) clearTimeout(commitTimer);
+      commitTimer = undefined;
+      set({ dirty: false, pending: undefined, externalChange: undefined });
+      postMessage({ type: "reloadDeck" });
     },
     setInvalid: (message, gitConflict, sourceUri, linkedSourceUri) => set({ error: message, gitConflict, sourceUri, linkedSourceUri, pending: undefined }),
     handleEditResult: (message) => {

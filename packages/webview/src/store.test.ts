@@ -34,6 +34,7 @@ beforeEach(() => {
     zoom: 0.5,
     dirty: false,
     morphStates: {},
+    externalChange: undefined,
     pending: undefined,
     mergeState: undefined,
     historyPending: undefined,
@@ -99,6 +100,20 @@ describe("revision-safe persistence queue", () => {
     if (retry.type !== "replaceDocument") return;
     const parsed = parseDeckText(retry.text);
     expect(parsed.ok && parsed.deck.slides.map((slide) => slide.notes)).toEqual(["mine", "external"]);
+  });
+
+  it("holds a dirty deck when the file changed outside the editor", () => {
+    const base = fixture();
+    useDeckStore.getState().setFromHost(base, "revision-0", "asset", "linked");
+    useDeckStore.getState().mutate((deck) => { deck.slides[0]!.notes = "mine"; });
+    const external = structuredClone(base);
+    external.slides[0]!.title = "From disk";
+    vi.mocked(postMessage).mockClear();
+    useDeckStore.getState().setFromHost(external, "revision-disk", "asset", "linked", { external: true });
+    expect(useDeckStore.getState().externalChange?.revision).toBe("revision-disk");
+    expect(useDeckStore.getState().deck?.slides[0]?.notes).toBe("mine");
+    useDeckStore.getState().commit();
+    expect(postMessage).not.toHaveBeenCalled();
   });
 
   it("pauses on a true concurrent conflict", () => {

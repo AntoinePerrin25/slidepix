@@ -6,6 +6,7 @@ export type LivePresence = Extract<WebviewToHostMessage, { type: "presence" }>;
 export interface LiveDeckHost {
   locate(document: vscode.TextDocument): { deckPath: string; linkedRoots: string[] } | undefined;
   isGuest(document: vscode.TextDocument): boolean;
+  isLive(document: vscode.TextDocument): boolean;
   canUseManim(document: vscode.TextDocument): boolean;
   start(document: vscode.TextDocument): Promise<void>;
   join(invite?: string): Promise<void>;

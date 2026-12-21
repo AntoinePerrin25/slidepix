@@ -48,7 +48,7 @@ Private command helpers:
 | `resolveCustomTextEditor(document, panel)` | Configures safe webview roots/CSP, tracks panels, installs message handlers, and preserves multiple views per document. On ready, and when `slidepix.selection.highlight` changes, it sends `editorSettings`. That setting is `outline`, `dim-others`, `blink`, or `dim-and-blink` (the default). It only changes the open editor. |
 | `currentDocument()` | Returns the most recently active SlidePix text document for commands. |
 | `present(document, presenter?)` | Validates, creates an authenticated loopback session, opens the audience browser, and optionally creates the presenter panel. |
-| `updatePanels` / `postDeck` | Reparse every document change and send either a valid deck or diagnostic plus its exact-text revision. The same parse publishes Problems warnings for a repeated element name on one slide and for a name whose type changes on the next slide. |
+| `updatePanels` / `postDeck` | Reparse every document change and send either a valid deck or diagnostic plus its exact-text revision. A change that did not come from this editor is marked `external`. A file watcher also reports a disk write that left a dirty document untouched. The same parse publishes Problems warnings for a repeated element name on one slide and for a name whose type changes on the next slide. |
 | `receive` | Validates protocol/base revisions and deck text before applying a `WorkspaceEdit`, records a snapshot, acknowledges the result, and routes host-owned commands. |
 | `applyHistory` | Restores the previous or next recorded snapshot through `WorkspaceEdit`. |
 | `importAsset` | Enforces the 100 MB limit and stores clipboard/browser file bytes as deduplicated embedded content. |
