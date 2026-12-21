@@ -202,7 +202,7 @@ live-collaboration messages and did not change protocol version 2. `copyText`
 asks the host to write one string to the clipboard and did not change protocol
 version 2. `editorSettings` carries the editor-only selection highlight and did
 not change protocol version 2. A deck message may set `external` when the file
-changed outside this editor and the open buffer itself changed to that new file. A user edit or the user's own save is not external. `reloadDeck` asks the host to load the file on disk.
+changed outside this editor and the open buffer itself changed to that new file. The webview keeps the open slide until Reload. A user edit or the user's own save is not external. `reloadDeck` asks the host to load the file on disk. The deck posted after that load sets `reloaded` so both the editor banner and the VS Code notification apply the file.
 
 Deck messages carry an opaque exact-text revision. Replacement requests echo
 their base revision and receive an explicit accepted, stale, invalid, or failed

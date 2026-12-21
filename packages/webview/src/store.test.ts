@@ -35,6 +35,7 @@ beforeEach(() => {
     dirty: false,
     morphStates: {},
     externalChange: undefined,
+    reloadRequested: false,
     pending: undefined,
     mergeState: undefined,
     historyPending: undefined,
@@ -114,6 +115,36 @@ describe("revision-safe persistence queue", () => {
     expect(useDeckStore.getState().deck?.slides[0]?.notes).toBe("mine");
     useDeckStore.getState().commit();
     expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("keeps the open slide until Reload after an outside file change", () => {
+    const base = fixture();
+    useDeckStore.getState().setFromHost(base, "revision-0", "asset", "linked");
+    const external = structuredClone(base);
+    external.slides[0]!.title = "From disk";
+    useDeckStore.getState().setFromHost(external, "revision-disk", "asset", "linked", { external: true });
+    expect(useDeckStore.getState().deck?.slides[0]?.title).toBe(base.slides[0]!.title);
+    expect(useDeckStore.getState().externalChange?.revision).toBe("revision-disk");
+    useDeckStore.getState().setFromHost(external, "revision-disk", "asset", "linked");
+    expect(useDeckStore.getState().deck?.slides[0]?.title).toBe(base.slides[0]!.title);
+    vi.mocked(postMessage).mockClear();
+    useDeckStore.getState().reloadExternal();
+    expect(postMessage).toHaveBeenCalledWith({ type: "reloadDeck" });
+    useDeckStore.getState().setFromHost(external, "revision-disk", "asset", "linked");
+    expect(useDeckStore.getState().deck?.slides[0]?.title).toBe("From disk");
+    expect(useDeckStore.getState().externalChange).toBeUndefined();
+  });
+
+  it("applies the disk deck when the VS Code Reload action finishes", () => {
+    const base = fixture();
+    useDeckStore.getState().setFromHost(base, "revision-0", "asset", "linked");
+    const external = structuredClone(base);
+    external.slides[0]!.title = "From disk";
+    useDeckStore.getState().setFromHost(external, "revision-disk", "asset", "linked", { external: true });
+    expect(useDeckStore.getState().deck?.slides[0]?.title).toBe(base.slides[0]!.title);
+    useDeckStore.getState().setFromHost(external, "revision-disk", "asset", "linked", { reloaded: true });
+    expect(useDeckStore.getState().deck?.slides[0]?.title).toBe("From disk");
+    expect(useDeckStore.getState().externalChange).toBeUndefined();
   });
 
   it("pauses on a true concurrent conflict", () => {

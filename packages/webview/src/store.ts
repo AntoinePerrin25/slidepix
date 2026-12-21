@@ -66,7 +66,8 @@ export type DeckStore = {
   canRedo: boolean;
   edits: HistoryEdit[];
   externalChange?: { deck: Deck; revision: string; sourceUri: string; linkedSourceUri: string };
-  setFromHost(deck: Deck, revision: string, sourceUri: string, linkedSourceUri: string, history?: { canUndo?: boolean; canRedo?: boolean; edits?: HistoryEdit[]; external?: boolean }): void;
+  reloadRequested: boolean;
+  setFromHost(deck: Deck, revision: string, sourceUri: string, linkedSourceUri: string, history?: { canUndo?: boolean; canRedo?: boolean; edits?: HistoryEdit[]; external?: boolean; reloaded?: boolean }): void;
   reloadExternal(): void;
   setInvalid(message: string, gitConflict: boolean, sourceUri: string, linkedSourceUri: string): void;
   handleEditResult(message: Extract<HostToWebviewMessage, { type: "documentEditResult" }>): void;
@@ -193,6 +194,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
     canUndo: false,
     canRedo: false,
     edits: [],
+    reloadRequested: false,
     setFromHost: (deck, revision, sourceUri, linkedSourceUri, history) => {
       set({
         sourceUri,
@@ -201,23 +203,18 @@ export const useDeckStore = create<DeckStore>((set, get) => {
         canRedo: history?.canRedo ?? get().canRedo,
         edits: history?.edits ?? get().edits
       });
-      if (history?.external) {
-        const state = get();
-        if (state.pending || state.dirty) {
-          set({ externalChange: { deck, revision, sourceUri, linkedSourceUri } });
-          return;
-        }
-        acceptHostDeck(deck, revision);
+      if (history?.external && !history.reloaded && !get().reloadRequested) {
         set({ externalChange: { deck, revision, sourceUri, linkedSourceUri } });
         return;
       }
-      set({ externalChange: undefined });
+      if (get().externalChange && !history?.reloaded && !get().reloadRequested) return;
+      set({ externalChange: undefined, reloadRequested: false });
       acceptHostDeck(deck, revision);
     },
     reloadExternal: () => {
       if (commitTimer) clearTimeout(commitTimer);
       commitTimer = undefined;
-      set({ dirty: false, pending: undefined, externalChange: undefined });
+      set({ dirty: false, pending: undefined, reloadRequested: true });
       postMessage({ type: "reloadDeck" });
     },
     setInvalid: (message, gitConflict, sourceUri, linkedSourceUri) => set({ error: message, gitConflict, sourceUri, linkedSourceUri, pending: undefined }),
@@ -231,6 +228,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
         set({ canUndo: message.canUndo ?? false, canRedo: message.canRedo ?? false, edits: message.edits ?? get().edits });
       }
       if (delivered && message.deck) {
+        if (get().externalChange && !get().reloadRequested) return;
         acceptHostDeck(message.deck, message.revision);
         return;
       }
@@ -254,6 +252,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
         drainCommands(get());
         return;
       }
+      if (get().externalChange && !get().reloadRequested) return;
       acceptHostDeck(message.deck, message.revision);
     },
     clearHistoryError: () => set({ historyError: undefined }),

@@ -6,7 +6,7 @@ export const PROTOCOL_VERSION = 2 as const;
 export type SelectionHighlight = "outline" | "dim-others" | "blink" | "dim-and-blink";
 
 export type HostToWebviewMessage =
-  | { version: 2; type: "deck"; text: string; deck: Deck; revision: string; uri: string; linkedUri: string; canUndo?: boolean; canRedo?: boolean; edits?: HistoryEdit[]; external?: boolean }
+  | { version: 2; type: "deck"; text: string; deck: Deck; revision: string; uri: string; linkedUri: string; canUndo?: boolean; canRedo?: boolean; edits?: HistoryEdit[]; external?: boolean; reloaded?: boolean }
   | { version: 2; type: "invalidDeck"; text: string; revision: string; message: string; gitConflict: boolean; uri: string; linkedUri: string }
   | { version: 2; type: "documentEditResult"; requestId: string; accepted: boolean; revision: string; text: string; deck?: Deck; reason?: "stale" | "invalid" | "applyFailed"; message?: string; canUndo?: boolean; canRedo?: boolean; edits?: HistoryEdit[] }
   | { version: 2; type: "historyResult"; requestId: string; command: "undo" | "redo"; ok: boolean; revision: string; text: string; deck?: Deck; error?: string; canUndo?: boolean; canRedo?: boolean; edits?: HistoryEdit[] }

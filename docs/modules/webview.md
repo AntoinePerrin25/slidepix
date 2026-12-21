@@ -48,10 +48,11 @@ webview. The webview has no direct filesystem or Node access.
   dirty so a later commit can retry. It does not open the invalid-deck screen
   or stop the flush queue. A failure for an edit that is no longer pending is
   ignored.
-- An external deck change shows **Deck modified** and **Reload**. A change the
-  user makes in the open editor, including saving that change, does not show
-  that banner. Reload asks the host for the file on disk and drops uncommitted
-  local edits. A new host
+- An external deck change shows **Deck modified** and **Reload**. The open
+  slide stays as it is until Reload, even when the editor had no local edits.
+  A change the user makes in the open editor, including saving that change,
+  does not show that banner. Reload asks the host for the file on disk and
+  drops uncommitted local edits. The VS Code **Reload** notification does the same load. A new host
   revision that is not marked external rebases pending local work through core `mergeDecks`.
   Clean merges retry automatically; structured conflicts stop persistence and
   require an explicit base/ours/theirs choice. Undo and redo are ignored while

@@ -312,7 +312,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     for (const set of this.panels.values()) for (const panel of set) void panel.webview.postMessage(message);
   }
 
-  private postDeck(document: vscode.TextDocument, panel: vscode.WebviewPanel, external = false): void {
+  private postDeck(document: vscode.TextDocument, panel: vscode.WebviewPanel, external = false, reloaded = false): void {
     const text = document.getText();
     const parsed = parseDeckText(text);
     const revision = revisionForText(text);
@@ -321,7 +321,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const linkedUri = panel.webview.asWebviewUri(vscode.Uri.file(path.dirname(located.deckPath))).toString();
     const flags = this.historyState(document.uri);
     const message: HostToWebviewMessage = parsed.ok
-      ? { version: 2, type: "deck", text, deck: parsed.deck, revision, uri: assetUri, linkedUri, ...flags, ...(external ? { external: true } : {}) }
+      ? { version: 2, type: "deck", text, deck: parsed.deck, revision, uri: assetUri, linkedUri, ...flags, ...(external ? { external: true } : {}), ...(reloaded ? { reloaded: true } : {}) }
       : { version: 2, type: "invalidDeck", text, revision, message: parsed.message, gitConflict: hasGitConflictMarkers(text), uri: assetUri, linkedUri };
     void panel.webview.postMessage(message);
     if (parsed.ok) void this.postBibliography(document, panel, parsed.deck);
@@ -412,7 +412,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
       }
     }
     const set = this.panels.get(document.uri.toString());
-    if (set) for (const panel of set) this.postDeck(document, panel);
+    if (set) for (const panel of set) this.postDeck(document, panel, false, true);
   }
 
   private noteInternalWrite(document: vscode.TextDocument): void {
