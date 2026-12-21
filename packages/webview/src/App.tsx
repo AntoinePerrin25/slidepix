@@ -33,6 +33,8 @@ import {
   elementSchema,
   fitAspectBoxInSlide,
   slideSize,
+  slideAtMorphState,
+  morphStateCount,
   fitLockedAspectBox,
   heightForLockedAspect,
   renderMarkdown,
@@ -921,7 +923,7 @@ export default function App() {
         </div>}
         <div className="canvas-scroll" onMouseDown={(event) => {
           if (!(event.target instanceof Element)) return;
-          if (event.target.closest(".slide, .moveable-control-box, .inline-text-editor, .design-banner, .snap-overlay")) return;
+          if (event.target.closest(".slide, .moveable-control-box, .inline-text-editor, .design-banner, .snap-overlay, .morph-state-rail")) return;
           pickElement(undefined, false, undefined, "canvasClear");
         }} onWheel={(event) => {
           if (!event.ctrlKey && !event.metaKey) return;
@@ -1001,6 +1003,7 @@ export default function App() {
                 <div className="repeat-frame" style={{ left: repeatGhost.frame.x, top: repeatGhost.frame.y, width: repeatGhost.frame.width, height: repeatGhost.frame.height }} />
                 {repeatGhost.cells.map((cell, index) => <div key={`${cell.x}-${cell.y}-${index}`} className={`repeat-ghost${index === 0 ? " origin" : ""}`} style={{ left: cell.x, top: cell.y, width: cell.width, height: cell.height }} />)}
               </div>}
+              {!designTarget && slide && <MorphStateRail count={morphStateCount(slide)} current={store.morphStates[slide.id] ?? 0} onSelect={(index) => store.selectMorphState(index)} onAdd={() => store.addMorphState()} onRemove={(index) => store.removeMorphState(index)} />}
               {dragTarget && (groupMove || target) && !cropping && editingTextId !== dragTarget.id && (
                 <Moveable
                   ref={moveableRef}
@@ -1555,7 +1558,7 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
       const source = index === undefined
         ? draft.slides.find((item) => item.id === selectedId) ?? draft.slides.at(-1)
         : draft.slides[Math.max(0, index - 1)] ?? draft.slides[index];
-      const slide = { id, title: `Slide ${draft.slides.length + 1}`, notes: "", hidden: false, bibliography: false, hidePageNumber: false, orientation: source?.orientation ?? "landscape" as const, transition: { type: "none" as const, durationMs: 500, easing: "ease-in-out" }, timeline: [], animationGroups: [], slots: {}, elements: [] };
+      const slide = { id, title: `Slide ${draft.slides.length + 1}`, notes: "", hidden: false, bibliography: false, hidePageNumber: false, orientation: source?.orientation ?? "landscape" as const, transition: { type: "none" as const, durationMs: 500, easing: "ease-in-out" }, timeline: [], animationGroups: [], morphStates: [], slots: {}, elements: [] };
       if (index === undefined) draft.slides.push(slide);
       else draft.slides.splice(index, 0, slide);
     });
@@ -1623,7 +1626,7 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
         {index > 0 && transitionSlideId === slide.id && <TransitionEditor transition={slide.transition} update={(patch) => mutate((draft) => Object.assign(draft.slides[index]!.transition, patch))} preview={(patch) => preview((draft) => Object.assign(draft.slides[index]!.transition, patch))} commit={commit} applyAll={() => mutate((draft) => { const transition = { ...draft.slides[index]!.transition }; for (const item of draft.slides) item.transition = { ...transition }; })} close={() => setTransitionSlideId(undefined)} />}
         <button className={`thumbnail ${selectedId === slide.id ? "active" : ""}`} title="Drag up or down to reorder" onPointerDown={(event) => beginDrag(event, index, slide.id)} onPointerMove={moveDrag} onPointerUp={finishDrag} onPointerCancel={() => { dragGesture.current = undefined; setDrag(undefined); }} onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } select(slide.id); }}>
           <span className="slide-index">{index + 1}</span>
-          <div className="thumb-clip" style={{ width: thumbPage.width * thumbScale, height: thumbPage.height * thumbScale }}><SlideView deck={deck} slide={slide} citations={citations} scale={thumbScale} resolveAsset={resolveAsset} /></div>
+          <div className="thumb-clip" style={{ width: thumbPage.width * thumbScale, height: thumbPage.height * thumbScale }}><SlideView deck={deck} slide={slideAtMorphState(slide, 0)} citations={citations} scale={thumbScale} resolveAsset={resolveAsset} /></div>
           <span className="slide-title">{slide.title}{slide.hidden ? " (hidden)" : ""}</span>
           {(peerColors.get(slide.id) ?? []).length > 0 && <span className="live-dots">{(peerColors.get(slide.id) ?? []).map((color, dot) => <i key={`${color}-${dot}`} style={{ background: color }} />)}</span>}
         </button>
@@ -1637,6 +1640,13 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
       <button className="add-slide-tile" onClick={() => addSlide()}><span className="codicon codicon-add" /><span>Add slide</span></button>
     </div>
   </aside>;
+}
+
+function MorphStateRail({ count, current, onSelect, onAdd, onRemove }: { count: number; current: number; onSelect(index: number): void; onAdd(): void; onRemove(index: number): void }) {
+  return <div className="morph-state-rail" role="toolbar" aria-label="Morph states">
+    {Array.from({ length: count }, (_, index) => <button key={index} type="button" className={current === index ? "active" : ""} title={`Show morph state ${index + 1}. Double-click to delete.`} aria-label={`Morph state ${index + 1}`} aria-pressed={current === index} onClick={() => onSelect(index)} onDoubleClick={() => { if (count > 1) onRemove(index); }}>{index + 1}</button>)}
+    <button type="button" className="morph-state-add" title="Add morph state" aria-label="Add morph state" onClick={onAdd}>+</button>
+  </div>;
 }
 
 function TransitionEditor({ transition, update, preview, commit, applyAll, close }: { transition: Transition; update(patch: Partial<Transition>): void; preview(patch: Partial<Transition>): void; commit(): void; applyAll(): void; close(): void }) {

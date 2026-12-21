@@ -254,6 +254,7 @@ export function applySlideTemplate(deck: Deck, slideId: string, templateId: stri
     transition: { type: "none", durationMs: 500, easing: "ease-in-out" },
     timeline: [],
     animationGroups: [],
+    morphStates: [],
     slots: {},
     elements: [],
     layout: layoutId

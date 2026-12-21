@@ -170,6 +170,7 @@ function addSlide(deck: Deck, input: Record<string, unknown>): { id: string; ind
     transition: { type: "none", durationMs: 500, easing: "ease-in-out", ...(input.transition && typeof input.transition === "object" ? input.transition as Slide["transition"] : {}) },
     timeline: [],
     animationGroups: [],
+    morphStates: [],
     slots: {},
     elements: []
   };

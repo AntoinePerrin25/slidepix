@@ -309,13 +309,28 @@ export const animationStepSchema = z.object({
   id: z.string().min(1),
   targetElementId: z.string().min(1),
   phase: z.enum(["entrance", "exit"]).default("entrance"),
-  effect: z.enum(["appear", "fade", "fly"]).default("fade"),
+  effect: z.enum(["appear", "fade", "fly", "morph"]).default("fade"),
   trigger: z.enum(["onClick", "withPrevious", "afterPrevious"]).default("onClick"),
   direction: z.enum(["left", "right", "up", "down"]).optional(),
+  morphTo: z.number().int().min(0).optional(),
   delayMs: z.number().int().min(0).max(60_000).default(0),
   durationMs: z.number().int().min(0).max(60_000).default(500),
   easing: z.string().default("ease-out"),
   groupId: z.string().min(1).optional()
+});
+
+export const morphPoseSchema = z.object({
+  x: finite,
+  y: finite,
+  width: nonNegative,
+  height: nonNegative,
+  rotation: finite.default(0),
+  opacity: finite.min(0).max(1).default(1)
+});
+
+export const morphStateSchema = z.object({
+  id: z.string().min(1),
+  poses: z.record(z.string(), morphPoseSchema).default({})
 });
 
 export const animationGroupSchema = z.object({
@@ -339,6 +354,7 @@ export const slideSchema = z.object({
   transition: transitionSchema.default({ type: "none", durationMs: 500, easing: "ease-in-out" }),
   timeline: z.array(animationStepSchema).default([]),
   animationGroups: z.array(animationGroupSchema).default([]),
+  morphStates: z.array(morphStateSchema).default([]),
   slots: z.record(z.string(), z.object({
     markdown: z.string().optional(),
     src: z.string().optional(),
@@ -461,6 +477,19 @@ export const deckSchema = z.object({
       if (step.groupId && !groupIds.has(step.groupId)) {
         context.addIssue({ code: "custom", path: ["slides", slideIndex, "timeline", stepIndex, "groupId"], message: `Unknown animation group: ${step.groupId}` });
       }
+      if (step.effect === "morph") {
+        const morphTo = step.morphTo ?? 0;
+        if (!slide.morphStates.length || morphTo >= slide.morphStates.length) {
+          context.addIssue({ code: "custom", path: ["slides", slideIndex, "timeline", stepIndex, "morphTo"], message: `Unknown morph state: ${morphTo}` });
+        }
+      }
+    });
+    const morphStateIds = new Set<string>();
+    slide.morphStates.forEach((state, stateIndex) => {
+      if (morphStateIds.has(state.id)) {
+        context.addIssue({ code: "custom", path: ["slides", slideIndex, "morphStates", stateIndex, "id"], message: `Duplicate morph state id: ${state.id}` });
+      }
+      morphStateIds.add(state.id);
     });
   });
 
@@ -685,6 +714,7 @@ export function createDeck(title = "Untitled deck"): Deck {
       hidden: false,
       transition: { type: "none", durationMs: 500, easing: "ease-in-out" },
       timeline: [],
+      morphStates: [],
       elements: [{
         id: crypto.randomUUID(),
         morphKey: crypto.randomUUID(),
@@ -715,13 +745,22 @@ export function createDeck(title = "Untitled deck"): Deck {
 }
 
 export function duplicateSlide(slide: Slide): Slide {
+  const elements = reidentifyElements(structuredClone(slide.elements), true);
+  const ids = new Map(slide.elements.map((element, index) => [element.id, elements[index]!.id]));
   return {
     ...structuredClone(slide),
     id: crypto.randomUUID(),
     title: `${slide.title} copy`,
-    elements: reidentifyElements(structuredClone(slide.elements), true),
+    elements,
     timeline: [],
-    animationGroups: []
+    animationGroups: [],
+    morphStates: slide.morphStates.map((state) => ({
+      id: crypto.randomUUID(),
+      poses: Object.fromEntries(Object.entries(state.poses).flatMap(([id, pose]) => {
+        const next = ids.get(id);
+        return next ? [[next, structuredClone(pose)]] : [];
+      }))
+    }))
   };
 }
 

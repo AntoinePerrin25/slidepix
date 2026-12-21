@@ -12,6 +12,7 @@ export type DeckMergeConflict = {
   elementId?: string;
   animationId?: string;
   animationGroupId?: string;
+  morphStateId?: string;
   base?: unknown;
   ours?: unknown;
   theirs?: unknown;
@@ -22,7 +23,7 @@ export type DeckMergeResult =
   | { ok: true; deck: Deck; text: string; conflicts: [] }
   | { ok: false; deck?: Deck; text?: string; conflicts: DeckMergeConflict[] };
 
-type EntityContext = Pick<DeckMergeConflict, "slideId" | "elementId" | "animationId" | "animationGroupId">;
+type EntityContext = Pick<DeckMergeConflict, "slideId" | "elementId" | "animationId" | "animationGroupId" | "morphStateId">;
 type MergeState = {
   conflicts: DeckMergeConflict[];
   resolutions: Readonly<Record<string, DeckMergeResolution>>;
@@ -136,6 +137,7 @@ function mergeValue(
     if (field === "elements") return mergeEntityArray(base, ours, theirs, path, "elementId", entity, state);
     if (field === "timeline") return mergeEntityArray(base, ours, theirs, path, "animationId", entity, state);
     if (field === "animationGroups") return mergeEntityArray(base, ours, theirs, path, "animationGroupId", entity, state);
+    if (field === "morphStates") return mergeEntityArray(base, ours, theirs, path, "morphStateId", entity, state);
     if (base.length === ours.length && ours.length === theirs.length) return mergeIndexedArray(base, ours, theirs, path, entity, state);
   }
 
@@ -205,7 +207,7 @@ function mergeEntityArray(
   ours: unknown[],
   theirs: unknown[],
   path: string[],
-  entityKey: "slideId" | "elementId" | "animationId" | "animationGroupId",
+  entityKey: "slideId" | "elementId" | "animationId" | "animationGroupId" | "morphStateId",
   parentEntity: EntityContext,
   state: MergeState
 ): unknown[] {
@@ -323,7 +325,7 @@ function addConflict(
 }
 
 function conflictId(kind: DeckMergeConflictKind, path: string[], entity: EntityContext): string {
-  return [kind, entity.slideId, entity.elementId, entity.animationId, entity.animationGroupId, ...path].filter(Boolean).join(":");
+  return [kind, entity.slideId, entity.elementId, entity.animationId, entity.animationGroupId, entity.morphStateId, ...path].filter(Boolean).join(":");
 }
 
 function selectResolution(resolution: DeckMergeResolution, base: MaybeValue, ours: MaybeValue, theirs: MaybeValue): MaybeValue {

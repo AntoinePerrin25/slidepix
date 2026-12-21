@@ -112,7 +112,7 @@ A slide contains its title, optional layout/background color, optional
 `backgroundImage` (`src` plus explicit linked/embedded storage), speaker notes,
 hidden state, an optional bibliography tag, `hidePageNumber` for that slide,
 `orientation` (`landscape` or `portrait`, default `landscape`), incoming
-transition, animation timeline, animation groups, and ordered elements. `landscape` uses
+transition, animation timeline, animation groups, morph states, and ordered elements. `landscape` uses
 `deck.size`. `portrait` swaps that width and height for the slide. Objects keep
 their coordinates. Header, footer, page numbers, the progress bar, and
 bibliography boxes keep the same edge insets, and those stored coordinates stay
@@ -123,7 +123,11 @@ index used while the group has no steps, default `0`). The editor keeps a
 group's steps contiguous and writes each step's `trigger` from those choices:
 the first step follows `start`, and later steps follow `mode`. Playback still
 reads `trigger`. A `fly` step with no `direction` enters from the left or
-leaves toward the left. Background images stretch to the exact logical slide
+leaves toward the left. A `morph` step moves every element to the pose stored
+in `morphStates[morphTo]`. `morphStates` is an ordered list of `{ id, poses }`.
+Each pose stores `x`, `y`, `width`, `height`, `rotation`, and `opacity` for one
+element id. The saved element geometry is morph state 1.
+Background images stretch to the exact logical slide
 rectangle in every renderer and export. A bibliography slide lists the deck's
 reference file. Text can cite an entry with `[@citation-key]`; the in-slide
 citation format decides whether that marker shows a number, the author, the

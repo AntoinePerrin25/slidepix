@@ -10,6 +10,7 @@ the task; this keeps context small while making ownership explicit.
 | --- | --- | --- |
 | Change the deck format or defaults | `packages/core/src/schema.ts` | [Core module](docs/modules/core.md), [deck format](docs/format.md) |
 | Change Markdown, LaTeX, slide HTML, print, or morph behavior | `packages/core/src/render.ts` | [Core module](docs/modules/core.md) |
+| Change in-slide morph states | `packages/core/src/morph-states.ts` | [Core module](docs/modules/core.md), [Webview module](docs/modules/webview.md) |
 | Change editor UI or interactions | `packages/webview/src/App.tsx` | [Webview module](docs/modules/webview.md) |
 | Change canvas element rendering | `packages/webview/src/SlideView.tsx` and `packages/core/src/render.ts` | [Webview](docs/modules/webview.md), [Core](docs/modules/core.md) |
 | Change save/undo/external-edit behavior | `packages/extension/src/editor.ts` | [Extension module](docs/modules/extension.md) |

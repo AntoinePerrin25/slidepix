@@ -1,8 +1,14 @@
 import { create } from "zustand";
 import {
+  addMorphState,
   mergeDecks,
+  persistDeckMorphStates,
+  removeMorphState,
+  restoreDeckMorphStates,
   serializeDeck,
+  showMorphState,
   syncDeckGeometry,
+  syncMorphState,
   type Deck,
   type DeckMergeConflict,
   type DeckMergeResolution,
@@ -48,6 +54,7 @@ export type DeckStore = {
   selectedElementIds: string[];
   designTarget?: { kind: "layout" | "component"; id: string };
   zoom: number;
+  morphStates: Record<string, number>;
   dirty: boolean;
   pending?: PendingEdit;
   mergeState?: MergeState;
@@ -67,6 +74,9 @@ export type DeckStore = {
   selectElement(id?: string, additive?: boolean): void;
   setDesignTarget(target?: { kind: "layout" | "component"; id: string }): void;
   setZoom(zoom: number): void;
+  selectMorphState(index: number): void;
+  addMorphState(): void;
+  removeMorphState(index: number): void;
   preview(mutator: (draft: Deck) => void): void;
   scheduleCommit(): void;
   commit(): void;
@@ -104,7 +114,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
       drainCommands(state);
       return;
     }
-    const text = serializeDeck(state.deck);
+    const text = serializeDeck(persistedDeck(state.deck, state.morphStates));
     if (text === serializeDeck(state.confirmedDeck)) {
       set({ dirty: false });
       drainCommands(get());
@@ -131,7 +141,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
         confirmedDeck: structuredClone(deck),
         revision,
         pending: undefined,
-        deck: state.dirty ? state.deck : deck,
+        deck: state.dirty ? state.deck : editorDeck(deck, state.morphStates),
         error: undefined,
         gitConflict: false
       });
@@ -141,23 +151,24 @@ export const useDeckStore = create<DeckStore>((set, get) => {
 
     if ((state.pending || state.dirty) && state.deck && state.confirmedDeck) {
       const base = state.pending?.baseDeck ?? state.confirmedDeck;
-      const result = mergeDecks(base, state.deck, deck);
+      const ours = persistedDeck(state.deck, state.morphStates);
+      const result = mergeDecks(base, ours, deck);
       if (result.ok) {
-        set({ deck: result.deck, confirmedDeck: structuredClone(deck), revision, pending: undefined, dirty: true, error: undefined, gitConflict: false });
+        set({ deck: editorDeck(result.deck, state.morphStates), confirmedDeck: structuredClone(deck), revision, pending: undefined, dirty: true, error: undefined, gitConflict: false });
         flush();
       } else {
         set({
           confirmedDeck: structuredClone(deck),
           revision,
           pending: undefined,
-          mergeState: { base, ours: state.deck, theirs: deck, theirsRevision: revision, resolutions: {}, conflicts: result.conflicts }
+          mergeState: { base, ours, theirs: deck, theirsRevision: revision, resolutions: {}, conflicts: result.conflicts }
         });
       }
       return;
     }
 
     set((current) => selectionState(current, deck, {
-      deck,
+      deck: editorDeck(deck, current.morphStates),
       confirmedDeck: structuredClone(deck),
       revision,
       dirty: false,
@@ -171,6 +182,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
 
   return {
     zoom: 0.5,
+    morphStates: {},
     dirty: false,
     gitConflict: false,
     selectedElementIds: [],
@@ -237,12 +249,50 @@ export const useDeckStore = create<DeckStore>((set, get) => {
     }),
     setDesignTarget: (target) => set({ designTarget: target, selectedElementId: undefined, selectedElementIds: [] }),
     setZoom: (zoom) => set({ zoom: Math.min(1.5, Math.max(0.1, zoom)) }),
+    selectMorphState: (index) => {
+      const state = get();
+      const deck = state.deck;
+      const slideId = state.selectedSlideId ?? deck?.slides[0]?.id;
+      if (!deck || !slideId) return;
+      const next = structuredClone(deck);
+      const slide = next.slides.find((item) => item.id === slideId);
+      if (!slide) return;
+      showMorphState(slide, state.morphStates[slideId] ?? 0, index);
+      set({ deck: next, morphStates: { ...state.morphStates, [slideId]: Math.max(0, index) } });
+    },
+    addMorphState: () => {
+      const state = get();
+      const deck = state.deck;
+      const slideId = state.selectedSlideId ?? deck?.slides[0]?.id;
+      if (!canEditDocument() || !deck || !slideId || state.mergeState) return;
+      const next = structuredClone(deck);
+      const slide = next.slides.find((item) => item.id === slideId);
+      if (!slide) return;
+      const index = addMorphState(slide, state.morphStates[slideId] ?? 0);
+      syncDeckGeometry(next);
+      set({ deck: next, morphStates: { ...state.morphStates, [slideId]: index }, dirty: true });
+      flush();
+    },
+    removeMorphState: (index) => {
+      const state = get();
+      const deck = state.deck;
+      const slideId = state.selectedSlideId ?? deck?.slides[0]?.id;
+      if (!canEditDocument() || !deck || !slideId || state.mergeState) return;
+      const next = structuredClone(deck);
+      const slide = next.slides.find((item) => item.id === slideId);
+      if (!slide) return;
+      const showing = removeMorphState(slide, index, state.morphStates[slideId] ?? 0);
+      syncDeckGeometry(next);
+      set({ deck: next, morphStates: { ...state.morphStates, [slideId]: showing }, dirty: true });
+      flush();
+    },
     preview: (mutator) => {
       const deck = get().deck;
       if (!canEditDocument() || !deck || get().mergeState) return;
       const next = structuredClone(deck);
       mutator(next);
       syncDeckGeometry(next);
+      syncShowingMorphStates(next, get().morphStates);
       set({ deck: next, dirty: true });
     },
     scheduleCommit: () => {
@@ -262,6 +312,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
       const next = structuredClone(deck);
       mutator(next);
       syncDeckGeometry(next);
+      syncShowingMorphStates(next, get().morphStates);
       set({ deck: next, dirty: true });
       flush();
     },
@@ -288,7 +339,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
       const resolutions = { ...mergeState.resolutions, [id]: resolution };
       const result = mergeDecks(mergeState.base, mergeState.ours, mergeState.theirs, resolutions);
       if (result.ok) {
-        set({ deck: result.deck, confirmedDeck: structuredClone(mergeState.theirs), revision: mergeState.theirsRevision, mergeState: undefined, dirty: true, historyQueue: [] });
+        set({ deck: editorDeck(result.deck, get().morphStates), confirmedDeck: structuredClone(mergeState.theirs), revision: mergeState.theirsRevision, mergeState: undefined, dirty: true, historyQueue: [] });
         flush();
       } else {
         set({ mergeState: { ...mergeState, resolutions, conflicts: result.conflicts } });
@@ -298,7 +349,7 @@ export const useDeckStore = create<DeckStore>((set, get) => {
       const mergeState = get().mergeState;
       if (!mergeState) return;
       set((state) => selectionState(state, mergeState.theirs, {
-        deck: mergeState.theirs,
+        deck: editorDeck(mergeState.theirs, get().morphStates),
         confirmedDeck: structuredClone(mergeState.theirs),
         revision: mergeState.theirsRevision,
         mergeState: undefined,
@@ -310,6 +361,34 @@ export const useDeckStore = create<DeckStore>((set, get) => {
     }
   };
 });
+
+function persistedDeck(deck: Deck, showing: Record<string, number>): Deck {
+  const next = structuredClone(deck);
+  persistDeckMorphStates(next, showing);
+  syncDeckGeometry(next);
+  return next;
+}
+
+function editorDeck(deck: Deck, showing: Record<string, number>): Deck {
+  const next = structuredClone(deck);
+  restoreDeckMorphStates(next, showing);
+  syncDeckGeometry(next);
+  return next;
+}
+
+function syncShowingMorphStates(deck: Deck, showing: Record<string, number>): void {
+  for (const slide of deck.slides) {
+    if (!slide.morphStates.length) continue;
+    syncMorphState(slide, showing[slide.id] ?? 0);
+    const ids = new Set(slide.elements.map((element) => element.id));
+    for (const state of slide.morphStates) {
+      for (const id of Object.keys(state.poses)) if (!ids.has(id)) delete state.poses[id];
+      for (const element of slide.elements) {
+        if (!state.poses[element.id]) state.poses[element.id] = { x: element.x, y: element.y, width: element.width, height: element.height, rotation: element.rotation, opacity: element.opacity };
+      }
+    }
+  }
+}
 
 function selectionState(state: DeckStore, deck: Deck, patch: Partial<DeckStore>): Partial<DeckStore> {
   const previousIds = state.deck?.slides.map((slide) => slide.id) ?? [];

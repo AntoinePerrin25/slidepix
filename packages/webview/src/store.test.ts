@@ -33,6 +33,7 @@ beforeEach(() => {
     designTarget: undefined,
     zoom: 0.5,
     dirty: false,
+    morphStates: {},
     pending: undefined,
     mergeState: undefined,
     historyPending: undefined,

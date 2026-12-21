@@ -96,6 +96,20 @@ describe("shared document rendering", () => {
     expect(html).toContain("addEventListener('visibilitychange'");
   });
 
+  it("plays an in-slide morph animation from the stored morph states", () => {
+    const deck = createDeck("Morph");
+    const slide = deck.slides[0]!;
+    slide.morphStates = [
+      { id: "state-1", poses: { [slide.elements[0]!.id]: { x: 180, y: 360, width: 1560, height: 300, rotation: 0, opacity: 1 } } },
+      { id: "state-2", poses: { [slide.elements[0]!.id]: { x: 260, y: 360, width: 1560, height: 300, rotation: 0, opacity: 1 } } }
+    ];
+    slide.timeline.push({ id: "morph-1", targetElementId: slide.elements[0]!.id, phase: "entrance", effect: "morph", trigger: "onClick", morphTo: 1, delayMs: 0, durationMs: 400, easing: "ease-in-out" });
+    const html = renderDeckDocument(deck, undefined, { mode: "present" });
+    expect(html).toContain("morphStates=");
+    expect(html).toContain("a.effect==='morph'");
+    expect(html).toContain("applyPoses(s,morphStates[index]?.[a.morphTo||0]?.poses)");
+  });
+
   it("initializes the destination timeline before starting its morph animations", () => {
     const html = renderDeckDocument(createDeck("Morph ordering"), undefined, { mode: "present" });
     const stateIndex = html.indexOf("animationState==='final'?finish():reset()");

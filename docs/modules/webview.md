@@ -11,7 +11,7 @@ webview. The webview has no direct filesystem or Node access.
 | --- | --- |
 | `src/main.tsx` | React entry point and stylesheet loading. |
 | `src/App.tsx` | Editor shell, toolbar, slide rail, transition gaps, selection/manipulation, inspector, notes, clipboard/drop imports, command dispatch, and toolbar PDF/PNG capture. |
-| `src/animation-board.tsx` | Animation timeline: groups, arrows, and drag-and-drop. Sequence edits go through core `animations.ts`. |
+| `src/animation-board.tsx` | Animation timeline: groups, arrows, drag-and-drop, and morph steps. Sequence edits go through core `animations.ts`. |
 | `src/fields.tsx` | Shared number stepper and two-axis slider used by element, slide, and repeat settings. |
 | `src/SlideView.tsx` | Interactive React rendering for slides/elements and thumbnails. Must visually agree with core's headless renderer. |
 | `src/export-capture.ts` | Pre-inlines images and CSS backgrounds, replaces each video with its first frame plus a play control, then rasterizes the slide with `html-to-image`. |
@@ -216,7 +216,9 @@ including thumbnails.
   and history acknowledgements. The **Edit history** strip under the ribbon
   shows each recorded change; undone steps stay visible and faded. Clicking a
   step does not restore it. The animation timeline is the inspector
-  **animations** tab.
+  **animations** tab. A vertical morph-state rail sits beside the slide. Click
+  a number to edit that state, **+** to add a state, and double-click a number
+  to delete it.
 - The export ribbon orders PNG, PDF, PPTX, then Web. PPTX delegates destination
   selection and native OOXML generation to the extension host and never reads
   local media from the webview.

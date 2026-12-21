@@ -3,6 +3,7 @@ export * from "./merge.js";
 export * from "./render.js";
 export * from "./schema.js";
 export * from "./animations.js";
+export * from "./morph-states.js";
 export * from "./manim.js";
 export * from "./bibliography.js";
 export * from "./charts.js";

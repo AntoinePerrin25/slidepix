@@ -11,6 +11,7 @@ export type PptxExportWarningCode =
   | "video-playback-approximated"
   | "easing-approximated"
   | "morph-match-ambiguous"
+  | "in-slide-morph-omitted"
   | "manim-not-rendered"
   | "drawn-as-svg"
   | "missing-component"
@@ -195,6 +196,10 @@ function addAnimations(xml: string, patch: PptxSlidePatch, warnings: PptxExportW
   const effects: string[] = [];
   const buildIds = new Set<number>();
   for (const step of patch.slide.timeline) {
+    if (step.effect === "morph") {
+      addPptxWarning(warnings, "in-slide-morph-omitted", "In-slide morph animations stay in the SlidePix presentation and are omitted from PowerPoint.", patch.slide.id, step.targetElementId);
+      continue;
+    }
     const ids = (patch.animationTargets.get(step.targetElementId) ?? []).map((name) => idsByName.get(name)).filter((id): id is number => id !== undefined);
     if (!ids.length) continue;
     const nodeType = step.trigger === "onClick" ? "clickEffect" : step.trigger === "withPrevious" ? "withEffect" : "afterEffect";

@@ -35,6 +35,13 @@ The deck refinement enforces unique slide, element, animation, and animation-gro
 IDs, local animation targets, known `groupId` values, and valid layout references.
 These checks protect manual and Git-merged documents as well as normal editor writes.
 
+### `src/morph-states.ts`
+
+Slide morph states live here. Each state stores one pose per element. The
+editor shows one state at a time. Saving writes state 1 onto the elements and
+keeps every pose in `morphStates`. A timeline `morph` step interpolates from
+the current pose to `morphTo`.
+
 ### `src/animations.ts`
 
 The editor's animation blocks live here. A group is `together` (members share
@@ -213,8 +220,8 @@ reach into `src`.
 JSON, future schema versions, identity/reference integrity, morph-key
 duplication, and asset traversal. `src/assets.test.ts` covers which media a
 deck points at and the real-path containment of embedded and linked files.
-`src/groups.test.ts`, `src/animations.test.ts`, `src/manim.test.ts`, and
-`src/vector.test.ts` cover grouping, animation timing, Manim settings, and
+`src/groups.test.ts`, `src/animations.test.ts`, `src/morph-states.test.ts`, `src/manim.test.ts`, and
+`src/vector.test.ts` cover grouping, animation timing, morph states, Manim settings, and
 SVG/path safety. `pnpm test:mutate` mutation-tests those modules.
 `src/merge.test.ts` covers clean semantic
 merges, additions, cells, delete/edit and value conflicts, resolutions,
