@@ -26,7 +26,7 @@ export const codemodeCatalog = {
     { name: "slides", signature: "slidepix.slides()", returns: "id, 1-based index, title, hidden, bibliography, orientation, elementCount" },
     { name: "slide", signature: "slidepix.slide(ref)", returns: "slide fields and elements. Text markdown is complete. preview is included when markdown is longer than 800 characters." },
     { name: "addSlide", signature: "slidepix.addSlide({ title, notes, bibliography, orientation, transition, background, backgroundImage, after, index })", returns: "id and 1-based index", note: "index is a 0-based insertion position. 0 inserts the slide first. Other slide refs are 1-based. Omit index to append, or pass after a slide ref. Do not pass index and after together. backgroundImage.src other than \"placeholder\" requires storage. No bytes are copied." },
-    { name: "updateSlide", signature: "slidepix.updateSlide(ref, patch)", patch: ["title", "notes", "hidden", "bibliography", "hidePageNumber", "orientation", "background", "backgroundImage", "transition", "layout"] },
+    { name: "updateSlide", signature: "slidepix.updateSlide(ref, patch)", patch: ["title", "notes", "hidden", "bibliography", "hidePageNumber", "orientation", "background", "backgroundImage", "transition", "layout", "advance", "advanceDelayMs"] },
     { name: "removeSlide", signature: "slidepix.removeSlide(ref)", note: "the last slide cannot be removed" },
     { name: "addElement", signature: "slidepix.addElement(ref, input)", note: "input.type is required. Text uses theme.fontFamily, theme.foreground, fontSize 48, and lineHeight 1.2. Shapes use theme.accent. Vector strokes use theme.foreground. Tables use theme.fontFamily, theme.foreground, and fontSize 30. Image and video storage defaults to embedded. posterStorage defaults to embedded. Each element gets a non-empty name (type- plus the first four id characters) unless name is set, and a z above the other elements on that slide." },
     { name: "updateElement", signature: "slidepix.updateElement(ref, elementId, patch)", note: "Applies safe schema fields, including morphKey, transparent, aspectRatio, bend, outputMedia, and posterStorage. Nested style, crop, border, shadow, and playback objects merge. Unknown fields throw and the element is left unchanged. Unknown style fields are stripped, not rejected. Video rejects crop, edgeFade, and border. Changing a Manim orientation refits the box with the editor aspect ratio when lockAspectRatio is true." },
@@ -38,7 +38,15 @@ export const codemodeCatalog = {
     { name: "setFooter", signature: "slidepix.setFooter({ enabled, text, color, fontSize, align, x, y, width, height })" },
     { name: "setPageNumbers", signature: "slidepix.setPageNumbers({ enabled, format, color, fontSize, align, x, y, width, height, progress })" },
     { name: "setBibliography", signature: "slidepix.setBibliography({ file, storage, source, title, format, citationFormat, indent, titleBox, listBox })" },
-    { name: "addAnimation", signature: "slidepix.addAnimation(ref, { targetElementId, phase, effect, trigger, direction, delayMs, durationMs })" },
+    { name: "addAnimation", signature: "slidepix.addAnimation(ref, { targetElementId, phase, effect, trigger, direction, morphTo, delayMs, durationMs, groupId })", note: "effect morph needs morphTo, a 0-based morph state index. groupId puts the step in that group." },
+    { name: "updateAnimation", signature: "slidepix.updateAnimation(ref, animationId, patch)" },
+    { name: "removeAnimation", signature: "slidepix.removeAnimation(ref, animationId)" },
+    { name: "addAnimationGroup", signature: "slidepix.addAnimationGroup(ref, { mode, start })", note: "mode is together or chain. start is click, together, or chain." },
+    { name: "updateAnimationGroup", signature: "slidepix.updateAnimationGroup(ref, groupId, { mode, start })" },
+    { name: "removeAnimationGroup", signature: "slidepix.removeAnimationGroup(ref, groupId)", note: "Ungroups the members and leaves the steps in place." },
+    { name: "addMorphState", signature: "slidepix.addMorphState(ref)", returns: "0-based index of the new state" },
+    { name: "removeMorphState", signature: "slidepix.removeMorphState(ref, index)", note: "index is 0-based. The last remaining state stays." },
+    { name: "setMorphPose", signature: "slidepix.setMorphPose(ref, index, elementId, { x, y, width, height, rotation, opacity })" },
     { name: "defineLayout", signature: "slidepix.defineLayout({ id?, name, background, backgroundImage, elements })", note: "elements use the same input as addElement. Text and image elements can set placeholder: { role, prompt }. A chart may set that placeholder, but setSlot cannot fill it. background null clears the background. backgroundImage is stored, and null clears it. Passing the same element ids again keeps those ids. backgroundImage.src other than \"placeholder\" requires storage." },
     { name: "defineComponent", signature: "slidepix.defineComponent({ id?, name, width, height, elements })", note: "element coordinates are local to the component box. A component cannot contain another component." },
     { name: "applyLayout", signature: "slidepix.applyLayout(ref, layoutId | null)" },
@@ -71,7 +79,9 @@ export const codemodeCatalog = {
       slide: { bibliography: true }
     },
     morph: { name: "card", transition: "morph" },
-    animation: { phase: "entrance", effect: "fade", trigger: "onClick" }
+    animation: { phase: "entrance", effect: "fade", trigger: "onClick" },
+    slideChain: { advance: "afterPrevious", advanceDelayMs: 400 },
+    morphState: { effect: "morph", morphTo: 1 }
   },
   elements: {
     text: {
@@ -91,6 +101,6 @@ export const codemodeCatalog = {
     mermaid: { fields: ["source", "background", "foreground", "accent"], note: "source is Mermaid text, including mindmap with indented lines. The shared renderer draws it as SVG. background, foreground, and accent override the deck theme. Invalid source shows the parse error in the element box." }
   },
   transitions: ["none", "fade", "slide-left", "slide-right", "slide-up", "slide-down", "morph"],
-  effects: ["appear", "fade", "fly"],
+  effects: ["appear", "fade", "fly", "morph"],
   triggers: ["onClick", "withPrevious", "afterPrevious"]
 } as const;

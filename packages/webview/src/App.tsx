@@ -58,7 +58,8 @@ import {
 } from "@slidepix/core";
 import { AnimationBoard } from "./animation-board";
 import { NumberField, RangeField } from "./fields";
-import { SlideView, slidePoint, type ChromeBox, type ChromeKind } from "./SlideView";
+import { SlideView, slidePoint, slidePointFromClient, type ChromeBox, type ChromeKind } from "./SlideView";
+import { pasteDelta } from "./paste";
 import { clamp, cropBoxByEdges, localPointerDelta, panCrop, type CropBox } from "./geometry";
 import { applyAlign, applyDistribute, type AlignAction, type AlignRelativeTo, type DistributeAction } from "./align";
 import { RepeatControl, TemplateMenu, useMenuAnchor } from "./insert-ui";
@@ -125,6 +126,7 @@ export default function App() {
   const pendingDrill = useRef<{ stack: string[]; selectedId: string; point?: { x: number; y: number }; originX?: number; originY?: number } | undefined>(undefined);
   const finishPendingDrill = useRef(() => {});
   const pickHandledByMouseDown = useRef(false);
+  const pastePoint = useRef<{ x: number; y: number } | undefined>(undefined);
   const shiftPress = useRef<{ id: string; wasSelected: boolean } | undefined>(undefined);
   const dragOrigins = useRef<{ id: string; x: number; y: number; from?: { x: number; y: number; bound: boolean }; to?: { x: number; y: number; bound: boolean }; bend?: { x: number; y: number } }[]>([]);
   const groupResize = useRef<{ origin: { x: number; y: number; width: number; height: number }; members: { id: string; x: number; y: number; width: number; height: number; from?: { x: number; y: number }; to?: { x: number; y: number }; bend?: { x: number; y: number } }[] } | undefined>(undefined);
@@ -193,6 +195,24 @@ export default function App() {
   const groupMove = moveNodes.length > 1;
   const guest = collaboration.role === "guest";
   const liveOn = collaboration.status !== "off";
+
+  useEffect(() => {
+    const move = (event: PointerEvent) => {
+      const host = document.querySelector(".canvas-scale .slide");
+      if (!(host instanceof Element)) {
+        pastePoint.current = undefined;
+        return;
+      }
+      const rect = host.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+        pastePoint.current = undefined;
+        return;
+      }
+      pastePoint.current = slidePointFromClient(event.clientX, event.clientY, page, host, store.zoom);
+    };
+    window.addEventListener("pointermove", move);
+    return () => window.removeEventListener("pointermove", move);
+  }, [page.height, page.width, store.zoom]);
 
   useEffect(() => {
     if (!liveOn || collaboration.status === "ended") return;
@@ -589,7 +609,9 @@ export default function App() {
       if (payload.deckId !== deck.id) return void showError("Copying elements between different deck files is not supported yet. Embed and re-add the media instead.");
       const preserveMorphKey = payload.sourceSlideId !== slide.id;
       const pasted = reidentifyElements(payload.elements.map((element) => structuredClone(element)), preserveMorphKey);
-      if (!preserveMorphKey) for (const element of pasted) { element.name = `${element.name ?? element.type} copy`; element.x += 20; element.y += 20; }
+      const delta = pasteDelta(pasted, pastePoint.current, page);
+      if (!preserveMorphKey) for (const element of pasted) element.name = `${element.name ?? element.type} copy`;
+      for (const element of pasted) { element.x += delta.dx; element.y += delta.dy; }
       store.mutate((draft) => hostElements(draft, slide.id).push(...pasted));
       const ids = pasted.map((item) => item.id);
       store.selectElement(ids[0]);
@@ -1611,9 +1633,15 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
       if (item) draft.slides.splice(to, 0, item);
     });
   };
+  const [openAnimations, setOpenAnimations] = useState<Record<string, boolean>>({});
+  const animatedIds = deck.slides.filter((slide) => slide.timeline.length > 0).map((slide) => slide.id);
   return <aside className={`slide-rail${collapsed ? " collapsed" : ""}`}>
     <div className="rail-header">
       <strong>Slides</strong>
+      {animatedIds.length > 0 && <span className="rail-animation-toggles">
+        <button type="button" className="text-button" onClick={() => setOpenAnimations(Object.fromEntries(animatedIds.map((id) => [id, true])))}>Expand all</button>
+        <button type="button" className="text-button" onClick={() => setOpenAnimations({})}>Collapse all</button>
+      </span>}
       <button type="button" className="icon-button panel-toggle" title={collapsed ? "Show slides" : "Collapse slides"} aria-label={collapsed ? "Show slides" : "Collapse slides"} aria-expanded={!collapsed} onClick={onToggleCollapse}>
         <span className={`codicon codicon-chevron-${collapsed ? "right" : "left"}`} />
       </button>
@@ -1634,7 +1662,13 @@ function SlideRail({ collapsed, onToggleCollapse, deck, selectedId, peerColors, 
         {index > 0 && <div className="slide-chain">
           <label>Animations<select aria-label={`How slide ${index + 1} starts`} value={slide.advance} onChange={(event) => mutate((draft) => { draft.slides[index]!.advance = event.target.value as Slide["advance"]; })}><option value="click">On click</option><option value="afterPrevious">Chain after previous</option></select></label>
           {slide.advance === "afterPrevious" && <NumberField label="Delay ms" value={slide.advanceDelayMs} min={0} max={60000} onChange={(advanceDelayMs) => preview((draft) => { draft.slides[index]!.advanceDelayMs = advanceDelayMs; })} onCommit={commit} />}
-          {slide.timeline.length > 0 && <ol className="slide-chain-steps">{slide.timeline.map((step) => <li key={step.id}>{step.effect}{step.delayMs ? ` · ${step.delayMs} ms` : ""} · {step.trigger === "onClick" ? "click" : step.trigger === "withPrevious" ? "together" : "chained"}</li>)}</ol>}
+        </div>}
+        {slide.timeline.length > 0 && <div className="slide-animations">
+          <button type="button" className="slide-animations-toggle" aria-expanded={Boolean(openAnimations[slide.id])} onClick={() => setOpenAnimations((current) => ({ ...current, [slide.id]: !current[slide.id] }))}>
+            <span className={`codicon codicon-chevron-${openAnimations[slide.id] ? "down" : "right"}`} />
+            {slide.timeline.length} animation{slide.timeline.length === 1 ? "" : "s"}
+          </button>
+          {openAnimations[slide.id] && <ol className="slide-chain-steps">{slide.timeline.map((step) => <li key={step.id}>{step.effect}{step.delayMs ? ` · ${step.delayMs} ms` : ""} · {step.trigger === "onClick" ? "click" : step.trigger === "withPrevious" ? "together" : "chained"}</li>)}</ol>}
         </div>}
         <div className="rail-actions">
           <IconButton icon="copy" label="Duplicate" onClick={() => { let copyId = ""; mutate((draft) => { const from = draft.slides.findIndex((item) => item.id === slide.id); if (from < 0) return; const copy = duplicateSlide(draft.slides[from]!); copyId = copy.id; draft.slides.splice(from + 1, 0, copy); }); if (copyId) select(copyId); }} />

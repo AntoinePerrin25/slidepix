@@ -1,4 +1,5 @@
-import { useRef, useState, type DragEvent as ReactDragEvent } from "react";
+import { useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
+import { animationGraph } from "@slidepix/core";
 import {
   canMoveAnimation,
   dropAnimation,
@@ -23,7 +24,31 @@ export function AnimationBoard({ slide, selectedId, selectElement, mutate, previ
   const [hover, setHover] = useState<AnimationDrop | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [draggingGroup, setDraggingGroup] = useState(false);
+  const [openClicks, setOpenClicks] = useState<Set<number>>(() => new Set());
+  const [openCards, setOpenCards] = useState<Set<string>>(() => new Set());
   const blocks = readAnimationBlocks(slide);
+  const clickIds = useMemo(() => animationGraph(slide.timeline).map((click) => click.click), [slide.timeline]);
+  const cardIds = blocks.flatMap((block) => block.kind === "step" ? [block.step.id] : [block.group.id, ...block.members.map((member) => member.id)]);
+  const expandAll = () => {
+    setOpenClicks(new Set(clickIds));
+    setOpenCards(new Set(cardIds));
+  };
+  const collapseAll = () => {
+    setOpenClicks(new Set());
+    setOpenCards(new Set());
+  };
+  const toggleClick = (click: number) => setOpenClicks((current) => {
+    const next = new Set(current);
+    if (next.has(click)) next.delete(click);
+    else next.add(click);
+    return next;
+  });
+  const toggleCard = (id: string) => setOpenCards((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
   const selected = slide.elements.find((item) => item.id === selectedId);
   const edit = (change: (blocks: AnimationBlock[]) => AnimationBlock[]) => {
     mutate((target) => writeAnimationBlocks(target, change(readAnimationBlocks(target))));
@@ -82,20 +107,24 @@ export function AnimationBoard({ slide, selectedId, selectElement, mutate, previ
   };
   return <div className={dragActive ? "animation-board dragging" : "animation-board"}>
     <p className="panel-help">Create a group and add elements to it. Members appear all at once or one after another. A group can start on click, together with the previous item, or chained after it. Drag an item to reorder it or move it between groups. On the first item of a group, the left arrow lifts it out in front of the group; the next press puts it at the end of the previous group. The right arrow does the opposite. The graph above the list shows delay, duration, and chaining for this slide.</p>
-    <AnimationTimelineGraph slide={slide} selectedId={selectedId} selectElement={selectElement} />
+    <div className="animation-board-toggles">
+      <button type="button" className="text-button" onClick={expandAll}>Expand all</button>
+      <button type="button" className="text-button" onClick={collapseAll}>Collapse all</button>
+    </div>
+    <AnimationTimelineGraph slide={slide} selectedId={selectedId} selectElement={selectElement} openClicks={openClicks} toggleClick={toggleClick} />
     <button type="button" className="add-animation" onClick={() => edit((current) => insertAnimationGroup(current, { id: crypto.randomUUID(), mode: "together", start: "click", at: current.length }))}><span className="codicon codicon-group-by-ref-type" /> New group</button>
     <button type="button" className="add-animation" disabled={!selected} onClick={() => selected && edit((current) => insertAnimationStep(current, defaultAnimation(selected.id)))}><span className="codicon codicon-add" /> Add entrance{selected ? ` for ${elementLabel(selected)}` : ""}</button>
     <div className="animation-list">
       {blocks.map((block, index) => <div key={block.kind === "step" ? block.step.id : block.group.id}>
         <DropZone active={sameDrop(hover, { kind: "block", index })} onOver={() => setHover({ kind: "block", index })} onDrop={(event) => dropAt(event, { kind: "block", index })} />
-        {block.kind === "step" ? <StepCard step={block.step} flowLabel={flow(block.step.trigger)} element={slide.elements.find((item) => item.id === block.step.targetElementId)} morphStateCount={Math.max(1, slide.morphStates.length)} showStart earlier={canMoveAnimation(blocks, { block: index }, -1)} later={canMoveAnimation(blocks, { block: index }, 1)} selectElement={selectElement} onEarlier={() => edit((current) => moveAnimation(current, { block: index }, -1))} onLater={() => edit((current) => moveAnimation(current, { block: index }, 1))} onDragStart={(event) => startDrag(event, { block: index }, false)} onDragEnd={endDrag} onDragOver={() => setHover({ kind: "block", index })} onItemDrop={(event) => dropAt(event, { kind: "block", index })} patch={(patch, live) => patchStep(block.step.id, patch, live)} commit={commit} remove={() => edit((current) => removeAnimationStep(current, block.step.id))} /> : <GroupCard block={block} index={index} flowLabel={groupFlow(block)} elements={slide.elements} selected={selected} blocks={blocks} morphStateCount={Math.max(1, slide.morphStates.length)} selectElement={selectElement} edit={edit} patchStep={patchStep} commit={commit} startDrag={startDrag} endDrag={endDrag} hover={hover} setHover={setHover} dropAt={dropAt} acceptMembers={!draggingGroup} />}
+        {block.kind === "step" ? <StepCard step={block.step} flowLabel={flow(block.step.trigger)} element={slide.elements.find((item) => item.id === block.step.targetElementId)} morphStateCount={Math.max(1, slide.morphStates.length)} showStart open={openCards.has(block.step.id)} onToggle={() => toggleCard(block.step.id)} earlier={canMoveAnimation(blocks, { block: index }, -1)} later={canMoveAnimation(blocks, { block: index }, 1)} selectElement={selectElement} onEarlier={() => edit((current) => moveAnimation(current, { block: index }, -1))} onLater={() => edit((current) => moveAnimation(current, { block: index }, 1))} onDragStart={(event) => startDrag(event, { block: index }, false)} onDragEnd={endDrag} onDragOver={() => setHover({ kind: "block", index })} onItemDrop={(event) => dropAt(event, { kind: "block", index })} patch={(patch, live) => patchStep(block.step.id, patch, live)} commit={commit} remove={() => edit((current) => removeAnimationStep(current, block.step.id))} /> : <GroupCard block={block} index={index} flowLabel={groupFlow(block)} elements={slide.elements} selected={selected} blocks={blocks} morphStateCount={Math.max(1, slide.morphStates.length)} open={openCards.has(block.group.id)} openCards={openCards} onToggle={() => toggleCard(block.group.id)} onToggleMember={toggleCard} selectElement={selectElement} edit={edit} patchStep={patchStep} commit={commit} startDrag={startDrag} endDrag={endDrag} hover={hover} setHover={setHover} dropAt={dropAt} acceptMembers={!draggingGroup} />}
       </div>)}
       <DropZone active={sameDrop(hover, { kind: "block", index: blocks.length })} onOver={() => setHover({ kind: "block", index: blocks.length })} onDrop={(event) => dropAt(event, { kind: "block", index: blocks.length })} />
     </div>
   </div>;
 }
 
-function GroupCard({ block, index, flowLabel, elements, selected, blocks, morphStateCount, selectElement, edit, patchStep, commit, startDrag, endDrag, hover, setHover, dropAt, acceptMembers }: {
+function GroupCard({ block, index, flowLabel, elements, selected, blocks, morphStateCount, open, openCards, onToggle, onToggleMember, selectElement, edit, patchStep, commit, startDrag, endDrag, hover, setHover, dropAt, acceptMembers }: {
   block: Extract<AnimationBlock, { kind: "group" }>;
   index: number;
   flowLabel: string;
@@ -103,6 +132,10 @@ function GroupCard({ block, index, flowLabel, elements, selected, blocks, morphS
   selected?: SlideElement;
   blocks: AnimationBlock[];
   morphStateCount: number;
+  open: boolean;
+  openCards: ReadonlySet<string>;
+  onToggle(): void;
+  onToggleMember(id: string): void;
   selectElement(id?: string): void;
   edit(change: (blocks: AnimationBlock[]) => AnimationBlock[]): void;
   patchStep(stepId: string, patch: Partial<AnimationStep>, live?: boolean): void;
@@ -116,32 +149,37 @@ function GroupCard({ block, index, flowLabel, elements, selected, blocks, morphS
 }) {
   return <section className="animation-group" onDragOver={(event) => { if (acceptMembers) event.preventDefault(); }} onDrop={(event) => { if (acceptMembers) dropAt(event, { kind: "member", block: index, index: block.members.length }); }}>
     <header className="animation-group-head">
+      <button type="button" className="animation-collapse" aria-expanded={open} aria-label={open ? "Collapse group" : "Expand group"} onClick={onToggle}><span className={`codicon codicon-chevron-${open ? "down" : "right"}`} /></button>
       <MoveButtons earlier={canMoveAnimation(blocks, { block: index }, -1)} later={canMoveAnimation(blocks, { block: index }, 1)} onEarlier={() => edit((current) => moveAnimation(current, { block: index }, -1))} onLater={() => edit((current) => moveAnimation(current, { block: index }, 1))} />
       <Grip label="Drag group" onStart={(event) => startDrag(event, { block: index }, true)} onEnd={endDrag} />
       <strong>Group</strong>
       <span className="animation-flow">{flowLabel}</span>
       <button type="button" className="danger-quiet" onClick={() => edit((current) => releaseAnimationGroup(current, index))}>Ungroup</button>
     </header>
+    {open && <>
     <label>Start<select aria-label="When the group starts" value={block.group.start} onChange={(event) => edit((current) => patchAnimationGroup(current, index, { start: event.target.value as "click" | "together" | "chain" }))}><option value="click">On click</option><option value="together">Together</option><option value="chain">Chained</option></select></label>
     <label>Members<select aria-label="How the group members appear" value={block.group.mode} onChange={(event) => edit((current) => patchAnimationGroup(current, index, { mode: event.target.value as "together" | "chain" }))}><option value="together">All at once</option><option value="chain">One after another</option></select></label>
     <div className="animation-group-members">
       {block.members.map((member, memberIndex) => <div key={member.id}>
         {acceptMembers && <DropZone active={sameDrop(hover, { kind: "member", block: index, index: memberIndex })} onOver={() => setHover({ kind: "member", block: index, index: memberIndex })} onDrop={(event) => dropAt(event, { kind: "member", block: index, index: memberIndex })} />}
-        <StepCard step={member} flowLabel={block.group.mode === "together" ? "All at once" : "One after another"} element={elements.find((item) => item.id === member.targetElementId)} morphStateCount={morphStateCount} showStart={false} earlier={canMoveAnimation(blocks, { block: index, member: memberIndex }, -1)} later={canMoveAnimation(blocks, { block: index, member: memberIndex }, 1)} selectElement={selectElement} onEarlier={() => edit((current) => moveAnimation(current, { block: index, member: memberIndex }, -1))} onLater={() => edit((current) => moveAnimation(current, { block: index, member: memberIndex }, 1))} onDragStart={(event) => startDrag(event, { block: index, member: memberIndex }, false)} onDragEnd={endDrag} onDragOver={() => { if (acceptMembers) setHover({ kind: "member", block: index, index: memberIndex }); }} onItemDrop={(event) => { if (acceptMembers) dropAt(event, { kind: "member", block: index, index: memberIndex }); }} patch={(patch, live) => patchStep(member.id, patch, live)} commit={commit} remove={() => edit((current) => removeAnimationStep(current, member.id))} />
+        <StepCard step={member} flowLabel={block.group.mode === "together" ? "All at once" : "One after another"} element={elements.find((item) => item.id === member.targetElementId)} morphStateCount={morphStateCount} showStart={false} open={openCards.has(member.id)} onToggle={() => onToggleMember(member.id)} earlier={canMoveAnimation(blocks, { block: index, member: memberIndex }, -1)} later={canMoveAnimation(blocks, { block: index, member: memberIndex }, 1)} selectElement={selectElement} onEarlier={() => edit((current) => moveAnimation(current, { block: index, member: memberIndex }, -1))} onLater={() => edit((current) => moveAnimation(current, { block: index, member: memberIndex }, 1))} onDragStart={(event) => startDrag(event, { block: index, member: memberIndex }, false)} onDragEnd={endDrag} onDragOver={() => { if (acceptMembers) setHover({ kind: "member", block: index, index: memberIndex }); }} onItemDrop={(event) => { if (acceptMembers) dropAt(event, { kind: "member", block: index, index: memberIndex }); }} patch={(patch, live) => patchStep(member.id, patch, live)} commit={commit} remove={() => edit((current) => removeAnimationStep(current, member.id))} />
       </div>)}
       {acceptMembers && <DropZone active={sameDrop(hover, { kind: "member", block: index, index: block.members.length })} onOver={() => setHover({ kind: "member", block: index, index: block.members.length })} onDrop={(event) => dropAt(event, { kind: "member", block: index, index: block.members.length })} />}
       {block.members.length === 0 && <p className="panel-help">Drop an element here, or add the selection.</p>}
     </div>
     <button type="button" className="add-animation" disabled={!selected} onClick={() => selected && edit((current) => insertAnimationStep(current, defaultAnimation(selected.id), index))}>Add {selected ? elementLabel(selected) : "selected element"}</button>
+    </>}
   </section>;
 }
 
-function StepCard({ step, flowLabel, element, morphStateCount, showStart, earlier, later, selectElement, onEarlier, onLater, onDragStart, onDragEnd, onDragOver, onItemDrop, patch, commit, remove }: {
+function StepCard({ step, flowLabel, element, morphStateCount, showStart, open, onToggle, earlier, later, selectElement, onEarlier, onLater, onDragStart, onDragEnd, onDragOver, onItemDrop, patch, commit, remove }: {
   step: AnimationStep;
   flowLabel: string;
   element?: SlideElement;
   morphStateCount: number;
   showStart: boolean;
+  open: boolean;
+  onToggle(): void;
   earlier: boolean;
   later: boolean;
   selectElement(id?: string): void;
@@ -157,18 +195,21 @@ function StepCard({ step, flowLabel, element, morphStateCount, showStart, earlie
 }) {
   return <div className="animation-row" onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); onDragOver(); }} onDrop={onItemDrop}>
     <header>
+      <button type="button" className="animation-collapse" aria-expanded={open} aria-label={open ? "Collapse animation" : "Expand animation"} onClick={onToggle}><span className={`codicon codicon-chevron-${open ? "down" : "right"}`} /></button>
       <MoveButtons earlier={earlier} later={later} onEarlier={onEarlier} onLater={onLater} />
       <Grip label={`Drag ${element ? elementLabel(element) : "animation"}`} onStart={onDragStart} onEnd={onDragEnd} />
       <button type="button" className="animation-target" disabled={!element} onClick={() => selectElement(element?.id)}>{element ? elementLabel(element) : "Missing element"}</button>
       <span className="animation-flow">{flowLabel}</span>
     </header>
     <div className="animation-summary">{step.phase} · {step.effect}</div>
+    {open && <>
     <label>Effect<select value={step.effect} onChange={(event) => patch({ effect: event.target.value as AnimationStep["effect"], morphTo: event.target.value === "morph" ? (step.morphTo ?? 1) : undefined })}><option>appear</option><option>fade</option><option>fly</option><option>morph</option></select></label>
     {showStart && <label>Start<select value={step.trigger} onChange={(event) => patch({ trigger: event.target.value as AnimationStep["trigger"] })}><option value="onClick">On click</option><option value="withPrevious">With previous</option><option value="afterPrevious">After previous</option></select></label>}
     {step.effect === "fly" && <label>Direction<select value={step.direction ?? "left"} onChange={(event) => patch({ direction: event.target.value as NonNullable<AnimationStep["direction"]> })}><option>left</option><option>right</option><option>up</option><option>down</option></select></label>}
     {step.effect === "morph" && <label>Morph to<select value={step.morphTo ?? 1} onChange={(event) => patch({ morphTo: Number(event.target.value) })}>{Array.from({ length: Math.max(1, morphStateCount) }, (_, index) => <option key={index} value={index}>{index + 1}</option>)}</select></label>}
     <div className="field-grid"><NumberField label="Delay ms" value={step.delayMs} min={0} max={60000} onChange={(delayMs) => patch({ delayMs }, true)} onCommit={commit} /><NumberField label="Duration ms" value={step.durationMs} min={0} max={60000} onChange={(durationMs) => patch({ durationMs }, true)} onCommit={commit} /></div>
     <button type="button" className="danger-quiet" onClick={remove}>Remove animation</button>
+    </>}
   </div>;
 }
 

@@ -76,6 +76,28 @@ describe("code mode", () => {
     expect(names.filter((name) => name === "card")).toHaveLength(2);
   });
 
+  it("authors slide chaining, morph states, and animation groups", async () => {
+    const file = await deckFile();
+    const edited = await executeDeck(file, `
+      const title = slidepix.slide(1).elements[0];
+      slidepix.addSlide({ title: "Next", after: 1 });
+      slidepix.updateSlide(2, { advance: "afterPrevious", advanceDelayMs: 250 });
+      const group = slidepix.addAnimationGroup(1, { mode: "chain", start: "click" });
+      const step = slidepix.addAnimation(1, { targetElementId: title.id, effect: "fade", groupId: group.id });
+      slidepix.addMorphState(1);
+      slidepix.setMorphPose(1, 1, title.id, { x: title.x + 40, y: title.y });
+      const morph = slidepix.addAnimation(1, { targetElementId: title.id, effect: "morph", morphTo: 1, trigger: "afterPrevious" });
+      return { group: group.id, step: step.id, morph: morph.id, slide: slidepix.slide(1), next: slidepix.slide(2) };
+    `);
+    expect(edited.changed).toBe(true);
+    const parsed = parseDeckText(await readFile(file, "utf8"));
+    if (!parsed.ok) throw new Error(parsed.message);
+    expect(parsed.deck.slides[1]).toMatchObject({ advance: "afterPrevious", advanceDelayMs: 250 });
+    expect(parsed.deck.slides[0]!.animationGroups).toHaveLength(1);
+    expect(parsed.deck.slides[0]!.morphStates.length).toBeGreaterThan(1);
+    expect(parsed.deck.slides[0]!.timeline.some((step) => step.effect === "morph" && step.morphTo === 1)).toBe(true);
+  });
+
   it("returns full markdown and keeps it across updateElement", async () => {
     const file = await deckFile();
     const markdown = "m".repeat(1000);

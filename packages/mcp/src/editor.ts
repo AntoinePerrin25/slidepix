@@ -1,15 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { normalizeAssetReference, resolveAssetPath } from "@slidepix/core/assets";
 import {
+  addMorphState,
   animationStepSchema,
+  captureMorphPose,
   deckSchema,
   dropAnimationTargets,
   duplicateElementOntoFollowingSlides,
   elementSchema,
+  ensureMorphStates,
   fitAspectBoxInSlide,
+  insertAnimationGroup,
+  insertAnimationStep,
   manimElementAspectRatio,
   parseDeckText,
+  patchAnimationGroup,
+  readAnimationBlocks,
+  releaseAnimationGroup,
+  removeAnimationStep,
+  removeMorphState,
   slideSize,
+  writeAnimationBlocks,
+  type AnimationStep,
   type Deck,
   type Slide,
   type SlideElement
@@ -136,6 +148,14 @@ export function createEditor(initial: Deck, deckPath?: string): SlidepixEditor {
       return { title: draft.bibliography.title };
     }),
     addAnimation: (ref: unknown, input: unknown) => commit((draft) => addAnimation(draft, ref, object(input, "addAnimation"))),
+    updateAnimation: (ref: unknown, animationId: unknown, patch: unknown) => commit((draft) => updateAnimation(draft, ref, animationId, object(patch, "updateAnimation patch"))),
+    removeAnimation: (ref: unknown, animationId: unknown) => commit((draft) => removeAnimation(draft, ref, animationId)),
+    addAnimationGroup: (ref: unknown, input?: unknown) => commit((draft) => addAnimationGroup(draft, ref, object(input ?? {}, "addAnimationGroup"))),
+    updateAnimationGroup: (ref: unknown, groupId: unknown, patch: unknown) => commit((draft) => updateAnimationGroup(draft, ref, groupId, object(patch, "updateAnimationGroup patch"))),
+    removeAnimationGroup: (ref: unknown, groupId: unknown) => commit((draft) => removeAnimationGroup(draft, ref, groupId)),
+    addMorphState: (ref: unknown) => commit((draft) => addSlideMorphState(draft, ref)),
+    removeMorphState: (ref: unknown, index: unknown) => commit((draft) => removeSlideMorphState(draft, ref, index)),
+    setMorphPose: (ref: unknown, index: unknown, elementId: unknown, pose: unknown) => commit((draft) => setMorphPose(draft, ref, index, elementId, object(pose, "setMorphPose"))),
     defineLayout: (input: unknown) => commit((draft) => defineCollection(draft, "layouts", object(input, "defineLayout"))),
     defineComponent: (input: unknown) => commit((draft) => defineCollection(draft, "components", object(input, "defineComponent"))),
     applyLayout: (ref: unknown, layoutId: unknown) => commit((draft) => {
@@ -201,8 +221,16 @@ function insertionIndex(deck: Deck, input: Record<string, unknown>): number {
 
 function updateSlide(deck: Deck, ref: unknown, patch: Record<string, unknown>): { id: string } {
   const slide = resolveSlide(deck, ref);
-  const { transition, backgroundImage, background, layout, orientation, ...rest } = pick(patch, ["title", "notes", "hidden", "bibliography", "hidePageNumber", "background", "backgroundImage", "transition", "layout", "orientation"]);
+  const { transition, backgroundImage, background, layout, orientation, advance, advanceDelayMs, ...rest } = pick(patch, ["title", "notes", "hidden", "bibliography", "hidePageNumber", "background", "backgroundImage", "transition", "layout", "orientation", "advance", "advanceDelayMs"]);
   Object.assign(slide, rest);
+  if (advance !== undefined) {
+    if (advance !== "click" && advance !== "afterPrevious") throw new Error("advance must be click or afterPrevious.");
+    slide.advance = advance;
+  }
+  if (advanceDelayMs !== undefined) {
+    if (typeof advanceDelayMs !== "number" || !Number.isInteger(advanceDelayMs) || advanceDelayMs < 0 || advanceDelayMs > 60_000) throw new Error("advanceDelayMs must be an integer from 0 to 60000.");
+    slide.advanceDelayMs = advanceDelayMs;
+  }
   if (orientation !== undefined) slide.orientation = slideOrientation(orientation);
   if (transition !== undefined) slide.transition = { ...slide.transition, ...object(transition, "transition") };
   if (background === null) delete slide.background;
@@ -301,9 +329,107 @@ function removeElement(deck: Deck, ref: unknown, elementId: unknown): { id: stri
 
 function addAnimation(deck: Deck, ref: unknown, input: Record<string, unknown>): { id: string } {
   const slide = resolveSlide(deck, ref);
+  const groupId = typeof input.groupId === "string" ? input.groupId : undefined;
   const step = animationStepSchema.parse({ id: randomUUID(), phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out", ...input });
-  slide.timeline.push(step);
+  if (!slide.elements.some((element) => element.id === step.targetElementId)) throw new Error(`Unknown element ID: ${step.targetElementId}`);
+  if (step.effect === "morph") prepareMorphAnimation(slide, step);
+  const blocks = readAnimationBlocks(slide);
+  const groupIndex = groupId === undefined ? undefined : blocks.findIndex((block) => block.kind === "group" && block.group.id === groupId);
+  if (groupId !== undefined && (groupIndex === undefined || groupIndex < 0)) throw new Error(`Unknown animation group: ${groupId}`);
+  writeAnimationBlocks(slide, insertAnimationStep(blocks, step, groupIndex));
   return { id: step.id };
+}
+
+function updateAnimation(deck: Deck, ref: unknown, animationId: unknown, patch: Record<string, unknown>): { id: string } {
+  const slide = resolveSlide(deck, ref);
+  const id = stringArg(animationId, "animation id");
+  const current = slide.timeline.find((step) => step.id === id);
+  if (!current) throw new Error(`Unknown animation ID: ${id}`);
+  const next = animationStepSchema.parse({ ...current, ...pick(patch, ["targetElementId", "phase", "effect", "trigger", "direction", "morphTo", "delayMs", "durationMs", "easing", "groupId"]) });
+  if (!slide.elements.some((element) => element.id === next.targetElementId)) throw new Error(`Unknown element ID: ${next.targetElementId}`);
+  if (next.effect === "morph") prepareMorphAnimation(slide, next);
+  const blocks = readAnimationBlocks(slide).map((block) => {
+    if (block.kind === "step") return block.step.id === id ? { kind: "step" as const, step: next } : block;
+    return { ...block, members: block.members.map((step) => step.id === id ? next : step) };
+  });
+  writeAnimationBlocks(slide, blocks);
+  return { id };
+}
+
+function removeAnimation(deck: Deck, ref: unknown, animationId: unknown): { id: string } {
+  const slide = resolveSlide(deck, ref);
+  const id = stringArg(animationId, "animation id");
+  if (!slide.timeline.some((step) => step.id === id)) throw new Error(`Unknown animation ID: ${id}`);
+  writeAnimationBlocks(slide, removeAnimationStep(readAnimationBlocks(slide), id));
+  return { id };
+}
+
+function addAnimationGroup(deck: Deck, ref: unknown, input: Record<string, unknown>): { id: string } {
+  const slide = resolveSlide(deck, ref);
+  const id = typeof input.id === "string" && input.id.trim() ? input.id : randomUUID();
+  const mode = input.mode === "chain" ? "chain" : "together";
+  const start = input.start === "together" || input.start === "chain" ? input.start : "click";
+  writeAnimationBlocks(slide, insertAnimationGroup(readAnimationBlocks(slide), { id, mode, start, at: slide.timeline.length }));
+  return { id };
+}
+
+function updateAnimationGroup(deck: Deck, ref: unknown, groupId: unknown, patch: Record<string, unknown>): { id: string } {
+  const slide = resolveSlide(deck, ref);
+  const id = stringArg(groupId, "animation group id");
+  const blocks = readAnimationBlocks(slide);
+  const index = blocks.findIndex((block) => block.kind === "group" && block.group.id === id);
+  if (index < 0) throw new Error(`Unknown animation group: ${id}`);
+  const next: { mode?: "together" | "chain"; start?: "click" | "together" | "chain" } = {};
+  if (patch.mode !== undefined) {
+    if (patch.mode !== "together" && patch.mode !== "chain") throw new Error("mode must be together or chain.");
+    next.mode = patch.mode;
+  }
+  if (patch.start !== undefined) {
+    if (patch.start !== "click" && patch.start !== "together" && patch.start !== "chain") throw new Error("start must be click, together, or chain.");
+    next.start = patch.start;
+  }
+  writeAnimationBlocks(slide, patchAnimationGroup(blocks, index, next));
+  return { id };
+}
+
+function removeAnimationGroup(deck: Deck, ref: unknown, groupId: unknown): { id: string } {
+  const slide = resolveSlide(deck, ref);
+  const id = stringArg(groupId, "animation group id");
+  const blocks = readAnimationBlocks(slide);
+  const index = blocks.findIndex((block) => block.kind === "group" && block.group.id === id);
+  if (index < 0) throw new Error(`Unknown animation group: ${id}`);
+  writeAnimationBlocks(slide, releaseAnimationGroup(blocks, index));
+  return { id };
+}
+
+function addSlideMorphState(deck: Deck, ref: unknown): { index: number } {
+  const slide = resolveSlide(deck, ref);
+  return { index: addMorphState(slide, Math.max(0, slide.morphStates.length - 1)) };
+}
+
+function removeSlideMorphState(deck: Deck, ref: unknown, index: unknown): { index: number } {
+  const slide = resolveSlide(deck, ref);
+  if (typeof index !== "number" || !Number.isInteger(index)) throw new Error("morph state index must be an integer.");
+  return { index: removeMorphState(slide, index, 0) };
+}
+
+function setMorphPose(deck: Deck, ref: unknown, index: unknown, elementId: unknown, pose: Record<string, unknown>): { id: string } {
+  const slide = resolveSlide(deck, ref);
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= Math.max(1, slide.morphStates.length)) throw new Error("Unknown morph state.");
+  const id = stringArg(elementId, "element id");
+  const element = slide.elements.find((item) => item.id === id);
+  if (!element) throw new Error(`Unknown element ID: ${id}`);
+  ensureMorphStates(slide);
+  const state = slide.morphStates[index];
+  if (!state) throw new Error("Unknown morph state.");
+  state.poses[id] = captureMorphPose({ ...element, ...pick(pose, ["x", "y", "width", "height", "rotation", "opacity"]) } as SlideElement);
+  return { id };
+}
+
+function prepareMorphAnimation(slide: Slide, step: AnimationStep): void {
+  ensureMorphStates(slide);
+  if (slide.morphStates.length < 2) addMorphState(slide, 0);
+  step.morphTo = Math.min(step.morphTo ?? 1, slide.morphStates.length - 1);
 }
 
 function elementInput(input: Record<string, unknown>, defaults: ElementDefaults): Record<string, unknown> {
@@ -462,6 +588,11 @@ function viewSlide(deck: Deck, slide: Slide) {
     bibliography: slide.bibliography,
     layout: slide.layout ?? "",
     transition: slide.transition,
+    advance: slide.advance,
+    advanceDelayMs: slide.advanceDelayMs,
+    timeline: slide.timeline,
+    animationGroups: slide.animationGroups,
+    morphStates: slide.morphStates.map((state, index) => ({ index, id: state.id, poses: state.poses })),
     elements: slide.elements.map(viewElement)
   };
 }

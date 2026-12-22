@@ -1,18 +1,24 @@
 import { animationGraph, animationGraphTicks, describeAnimationEffect, type AnimationGraphLane } from "@slidepix/core";
 import type { Slide, SlideElement } from "@slidepix/core";
 
-export function AnimationTimelineGraph({ slide, selectedId, selectElement }: { slide: Slide; selectedId?: string; selectElement(id?: string): void }) {
+export function AnimationTimelineGraph({ slide, selectedId, selectElement, openClicks, toggleClick }: { slide: Slide; selectedId?: string; selectElement(id?: string): void; openClicks: ReadonlySet<number>; toggleClick(click: number): void }) {
   const clicks = animationGraph(slide.timeline);
   const labels = new Map(slide.elements.map((element) => [element.id, elementLabel(element)]));
   return <section className="animation-graph" aria-label="Animation timing graph">
     {slide.advance === "afterPrevious" && <p className="animation-graph-advance">This slide starts {slide.advanceDelayMs}ms after the previous slide finishes.</p>}
     {clicks.length === 0 ? <p className="panel-help">No animations on this slide.</p> : clicks.map((click) => {
       const span = Math.max(click.endMs, 1);
+      const open = openClicks.has(click.click);
       return <div key={click.click} className="animation-graph-click">
         <header className="animation-graph-click-head">
-          <strong>Click {click.click}</strong>
+          <button type="button" className="animation-collapse" aria-expanded={open} onClick={() => toggleClick(click.click)}>
+            <span className={`codicon codicon-chevron-${open ? "down" : "right"}`} />
+            <strong>Click {click.click}</strong>
+            <span>{click.lanes.length} step{click.lanes.length === 1 ? "" : "s"}</span>
+          </button>
           <span>{formatMs(click.endMs)}</span>
         </header>
+        {open && <>
         <div className="animation-graph-ruler" aria-hidden="true">
           <span className="animation-graph-label-spacer" />
           <div className="animation-graph-ruler-track">
@@ -35,6 +41,7 @@ export function AnimationTimelineGraph({ slide, selectedId, selectElement }: { s
             </div>
           </div>;
         })}
+        </>}
       </div>;
     })}
   </section>;

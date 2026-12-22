@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 import { executeDeck, searchCatalog } from "./code-mode";
-import { loadDeck, selectSlides } from "./tools";
+import { inspectDeckSlides, loadDeck, selectSlides } from "./tools";
 
 const selectorSchema = {
   deckPath: z.string().min(1).describe("Absolute path to a .slidepix.json deck"),
@@ -21,11 +21,11 @@ function buildServer(): McpServer {
     inputSchema: z.object({ deckPath: selectorSchema.deckPath })
   }, async ({ deckPath }) => {
     const deck = await loadDeck(deckPath);
-    return { content: [{ type: "text", text: JSON.stringify({
+    return textResult({
       title: deck.metadata.title,
       dimensions: deck.size,
       slides: deck.slides.map((slide, index) => ({ id: slide.id, index: index + 1, title: slide.title, hidden: slide.hidden, orientation: slide.orientation, hasNotes: Boolean(slide.notes.trim()) }))
-    }, null, 2) }] };
+    });
   });
 
   server.registerTool("inspect_slides", {
@@ -34,16 +34,7 @@ function buildServer(): McpServer {
   }, async ({ deckPath, slideIds, indices }) => {
     const deck = await loadDeck(deckPath);
     const slides = selectSlides(deck, slideIds, indices);
-    return { content: [{ type: "text", text: JSON.stringify(slides.map((slide) => ({
-      id: slide.id,
-      index: deck.slides.findIndex((item) => item.id === slide.id) + 1,
-      title: slide.title,
-      orientation: slide.orientation,
-      notes: slide.notes,
-      transition: slide.transition,
-      timeline: slide.timeline,
-      elements: slide.elements
-    })), null, 2) }] };
+    return textResult(inspectDeckSlides(deck, slides));
   });
 
   server.registerTool("search", {
@@ -64,7 +55,7 @@ function buildServer(): McpServer {
 }
 
 function textResult(value: unknown) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] };
+  return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
 }
 
 serveStdio(buildServer);

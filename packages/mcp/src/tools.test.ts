@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDeck, duplicateSlide } from "@slidepix/core";
-import { selectSlides } from "./tools";
+import { inspectDeckSlides, selectSlides } from "./tools";
 
 describe("MCP slide selection", () => {
   it("selects by 1-based index and id", () => {
@@ -42,5 +42,15 @@ describe("MCP slide selection", () => {
       deck.slides[0]!.id,
       deck.slides[1]!.id
     ]);
+  });
+
+  it("omits default inspect fields and keeps geometry", () => {
+    const deck = createDeck();
+    const inspected = inspectDeckSlides(deck, deck.slides)[0] as { notes?: string; hidden?: boolean; elements: { x: number; markdown?: string; rotation?: number }[] };
+    expect(inspected.notes).toBeUndefined();
+    expect(inspected.hidden).toBeUndefined();
+    expect(inspected.elements[0]).toMatchObject({ x: deck.slides[0]!.elements[0]!.x, markdown: expect.any(String) });
+    expect(inspected.elements[0]!.rotation).toBeUndefined();
+    expect(JSON.stringify(inspected).includes("\n")).toBe(false);
   });
 });

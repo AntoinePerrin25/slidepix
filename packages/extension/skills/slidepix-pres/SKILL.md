@@ -40,6 +40,7 @@ The SlidePix MCP server has four tools: `list_slides`, `inspect_slides`, `search
 - `setBibliography({ source })` embeds BibTeX. A short `@misc` entry is enough. Put `[@key]` in the citing text, set `bibliography: true` on one slide, and use `citationFormat: "#sup{@number}"` when the marker should be a superscript number.
 - `hidePageNumber: true` also hides the progress bar.
 - An `entrance` animation stays visible in the editor and is hidden until the click only in presentation mode.
+- `updateSlide(ref, { advance: "afterPrevious", advanceDelayMs })` chains a slide after the previous one. `addMorphState`, `setMorphPose`, and `addAnimation` with `effect: "morph"` author in-slide morphs. Animation groups use `addAnimationGroup` and `groupId`.
 - `progress`, `titleBox`, `listBox`, `shadow`, and `transition` are objects. `progress: true` throws and saves nothing. Copy the objects in the reference script.
 - Morph needs the same `name` on exactly two slides, and `transition: { type: "morph" }` only on the second. The same name twice on one slide does not morph. A repeated name on any later slide, including a kicker, links those objects.
 - Unknown `style` keys are rejected. `execute` reports the error and leaves the file unchanged.

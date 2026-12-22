@@ -15,7 +15,7 @@ instructions.
 | Tool | Output |
 | --- | --- |
 | `list_slides(deckPath)` | Deck title, dimensions, and every slide's ID, 1-based index, title, hidden state, orientation, and notes availability. Never writes. |
-| `inspect_slides(deckPath, slideIds?, indices?)` | Structured slide, orientation, transition, timeline, and element metadata, in deck order. Hidden slides are included when no filter is given. An empty array selects nothing. Passing both filters is an error. Never writes. |
+| `inspect_slides(deckPath, slideIds?, indices?)` | Compact slide, orientation, transition, timeline, morph, and element geometry, in deck order. Default fields and empty notes are omitted. Hidden slides are included when no filter is given. An empty array selects nothing. Passing both filters is an error. Never writes. |
 | `search({ code })` | Runs the JavaScript against the authoring catalog in `codemode`. Never reads or writes a deck. |
 | `execute({ deckPath, code, create? })` | Runs the JavaScript against `slidepix` for one deck. The host validates the result and writes that file only when the deck changed. `create` starts a new deck when the path is missing and still skips the write when the script does not change it. |
 
@@ -55,7 +55,8 @@ the theme foreground and font. Image and video `storage` defaults to
 elements on that slide, and a position that starts at x 96, y 140 and steps by
 32 and 28. That origin is not the editor's 240, 240.
 
-`slide()` returns full markdown. Text longer than 800 characters also includes
+`slide()` returns full markdown, the timeline, animation groups, morph states,
+and slide chaining. Text longer than 800 characters also includes
 `preview`. A Mermaid element stores `source`. `updateElement` applies the schema fields that are safe to change,
 including `transparent`, `aspectRatio`, `bend`, `outputMedia`, and `morphKey`.
 Unknown fields throw. Unknown style fields are stripped. Video rejects `crop`,
@@ -65,6 +66,9 @@ at a 0-based `index`, so `0` puts the slide first. `defineLayout` stores
 `backgroundImage` and keeps element ids the caller passes again. `background:
 null` and `backgroundImage: null` clear those fields. `setSlot(ref, id, null)`
 clears a text or image slot. A chart placeholder cannot be filled with `setSlot`.
+`updateSlide` can set `advance` and `advanceDelayMs`. `addAnimation` accepts
+`morphTo` and `groupId`. Groups, morph states, and morph poses have their own
+operations. Tool results are compact JSON.
 
 `executeDeck` serializes with `serializeDeck`, refuses a deck path that is not
 an absolute `.slidepix.json` file, and skips the write when the canonical text

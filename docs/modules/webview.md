@@ -17,6 +17,7 @@ webview. The webview has no direct filesystem or Node access.
 | `src/SlideView.tsx` | Interactive React rendering for slides/elements and thumbnails. Must visually agree with core's headless renderer. |
 | `src/export-capture.ts` | Pre-inlines images and CSS backgrounds, replaces each video with its first frame plus a play control, then rasterizes the slide with `html-to-image`. |
 | `src/align.ts` | Page/selection alignment and equal-gap distribution of element boxes. |
+| `src/paste.ts` | Places a pasted selection at the pointer when the pointer is on the slide. |
 | `src/snap.ts` | Logical-space edge/center snapping against the page and peer boxes. |
 | `src/shape-batch.ts` | Copies a shape's pose and paint onto same-named shapes on other slides. |
 | `src/store.ts` | Zustand state, single-flight revisioned persistence, semantic external-edit rebasing, immutable mutation helpers, selection, and zoom. |
@@ -95,7 +96,8 @@ including thumbnails.
   component editing. Deleting the displayed slide selects the next slide, or
   the previous one when it was last. Duplicating a slide selects the copy.
 - Each slide after the first can chain its animations after the previous slide
-  and set a delay, from the **Slides** rail.
+  and set a delay, from the **Slides** rail. Each slide lists its animations
+  collapsed; **Expand all** and **Collapse all** open or close every list.
 - Hovering the gap between slides shows **+**, which inserts a blank slide at
   that index and selects it. The bottom **Add slide** still appends. Clicking
   a transition gap opens a visual editor for the destination slide's incoming
@@ -115,6 +117,8 @@ including thumbnails.
 - Copy/cut writes a typed SlidePix clipboard payload plus a private marker.
   Paste checks it before plain text, assigns new element IDs, and preserves
   the element name only when copying to a different slide in the same deck.
+  When the pointer is on the slide, paste places the copied box at that point.
+  Otherwise it keeps the 20-unit offset.
 - A canvas drag starts only after the pointer moves 4 CSS pixels, so a click
   on text does not nudge the box. Double-clicking a text element, even when it
   was not already the only selection, opens the in-place editor. The selection
@@ -238,7 +242,9 @@ including thumbnails.
   chained after it. Drag a grip to reorder or move an element between groups.
   A graph above the cards shows each step's target, effect, trigger, delay,
   duration, and chaining for the current slide, including appear, fade, fly,
-  and morph. Delay and duration preview while the field changes and commit once on release.
+  and morph. Graph clicks, groups, and cards start collapsed. **Expand all**
+  and **Collapse all** open or close the graph and the cards together.
+  Delay and duration preview while the field changes and commit once on release.
   Arrows move an element or a whole group. The left arrow on a group's first
   element lifts it out in front of the group; the next press puts it at the end
   of the previous group. The right arrow does the opposite. Ungroup releases
@@ -356,5 +362,5 @@ changed flow in an Extension Development Host. Visual changes also require a
 render/export comparison because the core renderer is a second consumer.
 `src/store.test.ts` covers write serialization, debounce, rebasing, conflicts,
 failed edits, deferred document commands, and host undo availability. `src/presence.test.ts` covers the 15 Hz limit, the text lock, slide marks, and ghost poses. `src/export-capture.test.ts` covers image error-event formatting, CSS `url()` extraction, capture timeouts, data-URI inlining, and the video play control. `src/align.test.ts` covers page
-and selection alignment plus distribution. `src/snap.test.ts` covers edge
+and selection alignment plus distribution. `src/paste.test.ts` covers paste placement at the pointer and the fallback offset. `src/snap.test.ts` covers edge
 snapping, equal neighbor gaps, blocked overlapping neighbors, merged coincident guides, whole-unit rounding, and the zoom-aware catch radius. `src/selection.test.ts` covers stacked hit order, first-click selection of the pointed element, repeated-click drilling, and deferring that drill until a click is released without a drag.
