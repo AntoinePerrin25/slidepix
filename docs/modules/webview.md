@@ -12,6 +12,7 @@ webview. The webview has no direct filesystem or Node access.
 | `src/main.tsx` | React entry point and stylesheet loading. |
 | `src/App.tsx` | Editor shell, toolbar, slide rail, transition gaps, selection/manipulation, inspector, notes, clipboard/drop imports, command dispatch, and toolbar PDF/PNG capture. |
 | `src/animation-board.tsx` | Animation timeline: groups, arrows, drag-and-drop, and morph steps. Sequence edits go through core `animations.ts`. |
+| `src/animation-graph.tsx` | Read-only timing graph for the current slide. Uses core `animationGraph`; does not write the deck. |
 | `src/fields.tsx` | Shared number stepper and two-axis slider used by element, slide, and repeat settings. |
 | `src/SlideView.tsx` | Interactive React rendering for slides/elements and thumbnails. Must visually agree with core's headless renderer. |
 | `src/export-capture.ts` | Pre-inlines images and CSS backgrounds, replaces each video with its first frame plus a play control, then rasterizes the slide with `html-to-image`. |
@@ -235,7 +236,9 @@ including thumbnails.
   follow timeline order from top to bottom. A group appears all at once or one
   after another, and starts on click, together with the previous item, or
   chained after it. Drag a grip to reorder or move an element between groups.
-  Delay and duration preview while the field changes and commit once on release.
+  A graph above the cards shows each step's target, effect, trigger, delay,
+  duration, and chaining for the current slide, including appear, fade, fly,
+  and morph. Delay and duration preview while the field changes and commit once on release.
   Arrows move an element or a whole group. The left arrow on a group's first
   element lifts it out in front of the group; the next press puts it at the end
   of the previous group. The right arrow does the opposite. Ungroup releases

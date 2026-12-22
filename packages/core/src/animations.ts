@@ -177,6 +177,31 @@ export function patchAnimationGroup(blocks: readonly AnimationBlock[], index: nu
   return next;
 }
 
+export type AnimationGraphLane = {
+  id: string;
+  targetElementId: string;
+  groupId?: string;
+  phase: AnimationStep["phase"];
+  effect: AnimationStep["effect"];
+  trigger: AnimationStep["trigger"];
+  direction?: AnimationStep["direction"];
+  morphTo?: number;
+  delayMs: number;
+  durationMs: number;
+  /** Start of the wait relative to this click, from `animationOffsets`. */
+  offsetMs: number;
+  /** When the effect starts: offset plus delay. */
+  playMs: number;
+  /** When the effect ends. */
+  endMs: number;
+};
+
+export type AnimationGraphClick = {
+  click: number;
+  endMs: number;
+  lanes: AnimationGraphLane[];
+};
+
 /** Start offset of each step in one click. `withPrevious` shares the previous step's start. `afterPrevious` waits for the latest end of the steps that started together. */
 export function animationOffsets(steps: readonly Pick<AnimationStep, "trigger" | "delayMs" | "durationMs">[]): number[] {
   const offsets: number[] = [];
@@ -193,6 +218,54 @@ export function animationOffsets(steps: readonly Pick<AnimationStep, "trigger" |
     }
   }
   return offsets;
+}
+
+/** Derived Gantt view of a slide timeline. Click sequences match presentation `advance()`; times come from `animationOffsets`. */
+export function animationGraph(steps: readonly AnimationStep[]): AnimationGraphClick[] {
+  if (!steps.length) return [];
+  const offsets = animationOffsets(steps);
+  const clicks: AnimationGraphClick[] = [];
+  steps.forEach((step, index) => {
+    if (step.trigger === "onClick" || clicks.length === 0) {
+      clicks.push({ click: clicks.length + 1, endMs: 0, lanes: [] });
+    }
+    const click = clicks[clicks.length - 1]!;
+    const offsetMs = offsets[index] ?? 0;
+    const playMs = offsetMs + step.delayMs;
+    const endMs = playMs + step.durationMs;
+    click.lanes.push({
+      id: step.id,
+      targetElementId: step.targetElementId,
+      groupId: step.groupId,
+      phase: step.phase,
+      effect: step.effect,
+      trigger: step.trigger,
+      direction: step.direction,
+      morphTo: step.morphTo,
+      delayMs: step.delayMs,
+      durationMs: step.durationMs,
+      offsetMs,
+      playMs,
+      endMs
+    });
+    click.endMs = Math.max(click.endMs, endMs);
+  });
+  return clicks;
+}
+
+export function describeAnimationEffect(step: Pick<AnimationStep, "effect" | "direction" | "morphTo">): string {
+  if (step.effect === "fly") return `fly ${step.direction ?? "left"}`;
+  if (step.effect === "morph") return `morph to ${(step.morphTo ?? 1) + 1}`;
+  return step.effect;
+}
+
+export function animationGraphTicks(endMs: number): number[] {
+  if (endMs <= 0) return [0];
+  const step = endMs <= 400 ? 100 : endMs <= 1200 ? 200 : endMs <= 3000 ? 500 : 1000;
+  const ticks = [0];
+  for (let time = step; time < endMs; time += step) ticks.push(time);
+  if (ticks[ticks.length - 1] !== endMs) ticks.push(endMs);
+  return ticks;
 }
 
 function triggerFor(start: AnimationGroup["start"]): AnimationStep["trigger"] {

@@ -53,6 +53,9 @@ group. `writeAnimationBlocks` stores the order and rewrites `trigger`. Empty
 groups stay in `animationGroups` at `at`. `dropAnimationTargets` removes steps
 whose elements were deleted and leaves an emptied group in place. Playback
 does not read the groups; it plays the triggers this module writes.
+`animationGraph` is a derived Gantt view of `slide.timeline`: one lane per
+step, one click panel per `onClick` (matching presentation `advance()`), with
+start times from `animationOffsets`. It does not persist a second model.
 
 ### `src/merge.ts`
 

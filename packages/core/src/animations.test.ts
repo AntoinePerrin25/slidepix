@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDeck, parseDeckText, serializeDeck, type AnimationStep } from "./schema.js";
-import { animationOffsets, canMoveAnimation, dropAnimation, dropAnimationTargets, insertAnimationGroup, insertAnimationStep, patchAnimationGroup, releaseAnimationGroup, removeAnimationStep, writeAnimationBlocks, readAnimationBlocks, moveAnimation, type AnimationBlock } from "./animations.js";
+import { animationGraph, animationGraphTicks, animationOffsets, canMoveAnimation, describeAnimationEffect, dropAnimation, dropAnimationTargets, insertAnimationGroup, insertAnimationStep, patchAnimationGroup, releaseAnimationGroup, removeAnimationStep, writeAnimationBlocks, readAnimationBlocks, moveAnimation, type AnimationBlock } from "./animations.js";
 
 function step(id: string, target: string): AnimationStep {
   return { id, targetElementId: target, phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out" };
@@ -229,5 +229,46 @@ describe("animation groups", () => {
       { trigger: "afterPrevious", delayMs: 50, durationMs: 200 },
       { trigger: "withPrevious", delayMs: 25, durationMs: 10 }
     ])).toEqual([0, 600, 600]);
+  });
+
+  it("graphs each click with delay after the chained previous end", () => {
+    const graph = animationGraph([
+      { id: "a", targetElementId: "title", phase: "entrance", effect: "appear", trigger: "onClick", delayMs: 0, durationMs: 0, easing: "ease-out" },
+      { id: "b", targetElementId: "body", phase: "entrance", effect: "fade", trigger: "afterPrevious", delayMs: 200, durationMs: 400, easing: "ease-out", groupId: "g1" },
+      { id: "c", targetElementId: "body", phase: "entrance", effect: "fly", trigger: "withPrevious", delayMs: 0, durationMs: 500, easing: "ease-out", direction: "left", groupId: "g1" },
+      { id: "d", targetElementId: "title", phase: "entrance", effect: "morph", trigger: "onClick", delayMs: 0, durationMs: 300, easing: "ease-in-out", morphTo: 1 }
+    ]);
+    expect(graph).toHaveLength(2);
+    expect(graph[0]).toMatchObject({
+      click: 1,
+      endMs: 600,
+      lanes: [
+        { id: "a", playMs: 0, endMs: 0, effect: "appear" },
+        { id: "b", offsetMs: 0, playMs: 200, endMs: 600, delayMs: 200 },
+        { id: "c", offsetMs: 0, playMs: 0, endMs: 500, groupId: "g1" }
+      ]
+    });
+    expect(graph[1]).toMatchObject({ click: 2, endMs: 300, lanes: [{ id: "d", playMs: 0, morphTo: 1 }] });
+    expect(describeAnimationEffect({ effect: "fly", direction: "up" })).toBe("fly up");
+    expect(describeAnimationEffect({ effect: "morph", morphTo: 2 })).toBe("morph to 3");
+    expect(describeAnimationEffect({ effect: "fade" })).toBe("fade");
+    expect(animationGraphTicks(0)).toEqual([0]);
+    expect(animationGraphTicks(500)).toEqual([0, 200, 400, 500]);
+  });
+
+  it("graphs a together group as overlapping starts and a chained group after it", () => {
+    const deck = createDeck();
+    const slide = deck.slides[0]!;
+    const target = slide.elements[0]!.id;
+    writeAnimationBlocks(slide, [
+      grouped("together", [{ ...step("t1", target), durationMs: 400 }, { ...step("t2", target), durationMs: 400 }], "together", "click"),
+      grouped("chain", [{ ...step("c1", target), durationMs: 200 }, { ...step("c2", target), durationMs: 200 }], "chain", "chain")
+    ]);
+    expect(animationGraph(slide.timeline)[0]?.lanes.map((lane) => [lane.id, lane.offsetMs, lane.trigger])).toEqual([
+      ["t1", 0, "onClick"],
+      ["t2", 0, "withPrevious"],
+      ["c1", 400, "afterPrevious"],
+      ["c2", 600, "afterPrevious"]
+    ]);
   });
 });

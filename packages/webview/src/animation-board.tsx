@@ -15,6 +15,7 @@ import {
   type AnimationDrop
 } from "@slidepix/core";
 import type { AnimationStep, Slide, SlideElement } from "@slidepix/core";
+import { AnimationTimelineGraph } from "./animation-graph";
 import { NumberField } from "./fields";
 
 export function AnimationBoard({ slide, selectedId, selectElement, mutate, preview, commit }: { slide: Slide; selectedId?: string; selectElement(id?: string): void; mutate(fn: (slide: Slide) => void): void; preview(fn: (slide: Slide) => void): void; commit(): void }) {
@@ -80,7 +81,8 @@ export function AnimationBoard({ slide, selectedId, selectElement, mutate, previ
     return `Click ${clicks}`;
   };
   return <div className={dragActive ? "animation-board dragging" : "animation-board"}>
-    <p className="panel-help">Create a group and add elements to it. Members appear all at once or one after another. A group can start on click, together with the previous item, or chained after it. Drag an item to reorder it or move it between groups. On the first item of a group, the left arrow lifts it out in front of the group; the next press puts it at the end of the previous group. The right arrow does the opposite.</p>
+    <p className="panel-help">Create a group and add elements to it. Members appear all at once or one after another. A group can start on click, together with the previous item, or chained after it. Drag an item to reorder it or move it between groups. On the first item of a group, the left arrow lifts it out in front of the group; the next press puts it at the end of the previous group. The right arrow does the opposite. The graph above the list shows delay, duration, and chaining for this slide.</p>
+    <AnimationTimelineGraph slide={slide} selectedId={selectedId} selectElement={selectElement} />
     <button type="button" className="add-animation" onClick={() => edit((current) => insertAnimationGroup(current, { id: crypto.randomUUID(), mode: "together", start: "click", at: current.length }))}><span className="codicon codicon-group-by-ref-type" /> New group</button>
     <button type="button" className="add-animation" disabled={!selected} onClick={() => selected && edit((current) => insertAnimationStep(current, defaultAnimation(selected.id)))}><span className="codicon codicon-add" /> Add entrance{selected ? ` for ${elementLabel(selected)}` : ""}</button>
     <div className="animation-list">
