@@ -514,6 +514,34 @@ textarea, input { user-select: text; }
 .layer-row.active { background: var(--vscode-list-activeSelectionBackground); }
 .layer-row button { padding: 2px; }
 
+.animation-graph { display: flex; flex-direction: column; gap: 10px; margin: 0 0 12px; padding: 8px; border: 1px solid var(--vscode-panel-border); border-radius: 6px; background: var(--vscode-editor-background); }
+.animation-graph-advance { margin: 0; color: var(--vscode-descriptionForeground); font-size: 11px; line-height: 1.4; }
+.animation-graph-click { display: flex; flex-direction: column; gap: 3px; }
+.animation-graph-click-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11px; }
+.animation-graph-click-head span { color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; }
+.animation-graph-ruler, .animation-graph-lane { display: grid; grid-template-columns: minmax(92px, 38%) minmax(120px, 1fr); gap: 6px; align-items: center; }
+.animation-graph-label-spacer { min-height: 1px; }
+.animation-graph-ruler-track { position: relative; height: 16px; }
+.animation-graph-track { position: relative; height: 22px; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--vscode-editor-foreground) 8%, transparent); }
+.animation-graph-tick { position: absolute; top: 2px; transform: translateX(-50%); color: var(--vscode-descriptionForeground); font-size: 9px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.animation-graph-tick:first-child { transform: none; }
+.animation-graph-tick:last-child:not(:first-child) { transform: translateX(-100%); }
+.animation-graph-label { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; padding: 3px 4px; border: 0; background: transparent; text-align: left; }
+.animation-graph-target { overflow: hidden; max-width: 100%; color: var(--vscode-textLink-foreground); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.animation-graph-effect, .animation-graph-trigger { color: var(--vscode-descriptionForeground); font-size: 9px; text-transform: lowercase; }
+.animation-graph-lane.selected .animation-graph-label { background: var(--vscode-list-hoverBackground); border-radius: 4px; }
+.animation-graph-lane.grouped { border-left: 2px solid var(--vscode-focusBorder); }
+.animation-graph-lane.group-start { margin-top: 4px; }
+.animation-graph-wait, .animation-graph-delay, .animation-graph-bar { position: absolute; top: 4px; height: 14px; border-radius: 2px; }
+.animation-graph-wait { background: color-mix(in srgb, var(--vscode-charts-lines, var(--vscode-foreground)) 18%, transparent); }
+.animation-graph-delay { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--vscode-charts-yellow, #dcb67a) 55%, transparent) 0 4px, transparent 4px 8px); }
+.animation-graph-bar { display: flex; align-items: center; justify-content: center; overflow: hidden; color: #fff; font-size: 9px; font-variant-numeric: tabular-nums; }
+.animation-graph-bar[data-effect="appear"] { background: var(--vscode-charts-green, #89d185); }
+.animation-graph-bar[data-effect="fade"] { background: var(--vscode-charts-blue, #75beff); }
+.animation-graph-bar[data-effect="fly"] { background: var(--vscode-charts-orange, #ef9f27); }
+.animation-graph-bar[data-effect="morph"] { background: var(--vscode-charts-purple, #b180d7); }
+.animation-graph-bar[data-phase="exit"] { opacity: 0.72; }
+
 .animation-list { display: flex; flex-direction: column; gap: 8px; }
 .animation-row { position: relative; display: flex; flex-direction: column; gap: 5px; padding: 9px; border: 1px solid var(--vscode-panel-border); border-radius: 4px; background: var(--vscode-editor-background); }
 .animation-row header, .animation-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
