@@ -23,6 +23,7 @@ describe("native PowerPoint export", () => {
     await writeFile(path.join(assets, "image.png"), Buffer.from(onePixelPng, "base64"));
     await writeFile(path.join(assets, "poster.png"), Buffer.from(onePixelPng, "base64"));
     await writeFile(path.join(assets, "clip.mp4"), "test-video-bytes");
+    await writeFile(path.join(assets, "clip.mp3"), "test-audio-bytes");
 
     const deck = createDeck("Native PowerPoint");
     const slide = deck.slides[0]!;
@@ -37,7 +38,8 @@ describe("native PowerPoint export", () => {
       elementSchema.parse({ id: "shape", morphKey: "shape", type: "shape", shape: "rectangle", x: 760, y: 20, width: 180, height: 120, z: 2, borderRadius: 18, shadow: { enabled: true } }),
       elementSchema.parse({ id: "table", morphKey: "table", type: "table", x: 760, y: 180, width: 420, height: 240, z: 3, rows: 2, columns: 2, cells: [["A", "B"], ["1", "2"]], style: {} }),
       elementSchema.parse({ id: "image", morphKey: "image", type: "image", src: "image.png", storage: "embedded", x: 20, y: 480, width: 300, height: 220, z: 4, crop: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 }, borderRadius: 24, edgeFade: 12, border: { width: 3, color: "#ff000080" } }),
-      elementSchema.parse({ id: "video", morphKey: "video", type: "video", src: "clip.mp4", poster: "poster.png", storage: "embedded", x: 360, y: 480, width: 360, height: 220, z: 5, playback: { mode: "autoplay", muted: true, loop: true, controls: false } })
+      elementSchema.parse({ id: "video", morphKey: "video", type: "video", src: "clip.mp4", poster: "poster.png", storage: "embedded", x: 360, y: 480, width: 360, height: 220, z: 5, playback: { mode: "autoplay", muted: true, loop: true, controls: false } }),
+      elementSchema.parse({ id: "audio", morphKey: "audio", type: "audio", src: "clip.mp3", storage: "embedded", x: 360, y: 720, width: 360, height: 80, z: 6, playback: { mode: "autoplay", muted: true, loop: true, controls: false } })
     ];
     slide.timeline = [
       { id: "a1", targetElementId: "rich", phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-in-out" },
@@ -52,7 +54,7 @@ describe("native PowerPoint export", () => {
     const result = await buildPptxExport(deck, deckPath, destination, [root]);
     expect(result.slideCount).toBe(1);
     expect(result.nativeObjectCount).toBeGreaterThanOrEqual(6);
-    expect(result.warnings.map((item) => item.code)).toEqual(expect.arrayContaining(["font-not-embedded", "edge-fade-approximated", "video-playback-approximated"]));
+    expect(result.warnings.map((item) => item.code)).toEqual(expect.arrayContaining(["font-not-embedded", "edge-fade-approximated", "video-playback-approximated", "audio-playback-approximated"]));
 
     const zip = await JSZip.loadAsync(await readFile(destination));
     const xml = await zip.file("ppt/slides/slide1.xml")!.async("string");
@@ -85,7 +87,8 @@ describe("native PowerPoint export", () => {
 
     const mediaNames = Object.keys(zip.files).filter((name) => name.startsWith("ppt/media/") && !name.endsWith("/"));
     expect(mediaNames.some((name) => name.endsWith(".mp4"))).toBe(true);
-    expect(mediaNames.length).toBeLessThanOrEqual(4);
+    expect(mediaNames.some((name) => name.endsWith(".mp3"))).toBe(true);
+    expect(mediaNames.length).toBeLessThanOrEqual(5);
   });
 
   it("rejects unsafe or missing media without replacing an existing destination", async () => {

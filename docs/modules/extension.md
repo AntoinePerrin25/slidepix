@@ -57,7 +57,7 @@ Private command helpers:
 | `receive` | Validates protocol/base revisions and deck text before applying a `WorkspaceEdit`, records a snapshot, acknowledges the result, and routes host-owned commands. |
 | `applyHistory` | Restores the previous or next recorded snapshot through `WorkspaceEdit`. |
 | `importAsset` | Enforces the 100 MB limit and stores clipboard/browser file bytes as deduplicated embedded content. |
-| `selectMedia` / `resolveMedia` | Chooses or accepts an Explorer-dropped local file, validates kind/size, links it relative to the deck when it is inside an open workspace, and embeds otherwise. |
+| `selectMedia` / `resolveMedia` | Chooses or accepts an Explorer-dropped local image, video, or audio file, validates kind/size, links it relative to the deck when it is inside an open workspace, and embeds otherwise. |
 | `embedMedia` | Converts selected or all linked media to content-addressed copies and applies the changed deck through `WorkspaceEdit`. |
 | `selectFont` | Scans platform font directories, opens a native searchable quick picker, and returns the selected CSS family through the versioned protocol. |
 | Manim host messages | `selectManimScript`, `createManimScript`, `openManimScript`, `listManimScenes`, `renderManim`, `renderAllManim`, and `setupManim` keep `.py` sources workspace-linked, run Manim Community through `manim-host.ts` / `manim-render.ts` / `manim-setup.ts`, embed rendered media with `WorkspaceEdit`, and report progress through a cancellable notification. Full Manim stdout and stderr go to the SlidePix output channel. |
@@ -216,8 +216,9 @@ instead of a hard-coded dark placeholder.
 
 Keep notes out of the audience document. New endpoints must retain token checks,
 `no-store`, MIME safety, and loopback-only binding.
-The audience runtime pauses every video on the slide being left and whenever
+The audience runtime pauses every video and audio element on the slide being left and whenever
 the browser becomes hidden; autoplay media resumes only on the active slide.
+A click on audio or video controls does not advance the slide.
 
 `src/presentation.test.ts` verifies boundary navigation, audience-less control
 fallback, the explicit end-of-deck frame, token rejection, hidden-slide
@@ -260,7 +261,7 @@ changing the slide.
   Equations use native OfficeMath in an OOXML compatibility choice, with an
   editable linear-math fallback for readers that do not implement OfficeMath;
   unsupported conversions also retain editable linear LaTeX and emit a warning.
-  Shapes, tables, pictures, video, notes, and page numbers remain native objects.
+  Shapes, tables, pictures, video, audio, notes, and page numbers remain native objects.
   There is no screenshot fallback.
 - `src/pptx-ooxml.ts` patches package XML for OfficeMath, picture crop/rounding/
   soft-edge/border effects, fade/push/Morph transitions, `!!` object names

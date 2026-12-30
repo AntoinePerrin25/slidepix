@@ -22,11 +22,13 @@ describe("project export", () => {
     await writeFile(path.join(assets, "picture.png"), "embedded-bytes");
     await writeFile(path.join(assets, "unused.txt"), "keep-unused");
     await writeFile(path.join(root, "clips", "film.mp4"), "linked-bytes");
+    await writeFile(path.join(root, "clips", "talk.mp3"), "audio-bytes");
 
     const deck = createDeck("Project");
     deck.slides[0]!.elements.push(
       elementSchema.parse({ id: "picture", morphKey: "picture", type: "image", src: "picture.png", storage: "embedded", x: 0, y: 0, width: 10, height: 10, z: 1 }),
-      elementSchema.parse({ id: "film", morphKey: "film", type: "video", src: "clips/film.mp4", storage: "linked", x: 0, y: 20, width: 10, height: 10, z: 2, playback: {} })
+      elementSchema.parse({ id: "film", morphKey: "film", type: "video", src: "clips/film.mp4", storage: "linked", x: 0, y: 20, width: 10, height: 10, z: 2, playback: {} }),
+      elementSchema.parse({ id: "talk", morphKey: "talk", type: "audio", src: "clips/talk.mp3", storage: "linked", x: 0, y: 40, width: 10, height: 10, z: 3, playback: {} })
     );
 
     const archive = await buildProjectArchive(deck, deckPath, [root]);
@@ -34,10 +36,13 @@ describe("project export", () => {
     expect(text(files, "talk.assets/picture.png")).toBe("embedded-bytes");
     expect(text(files, "talk.assets/unused.txt")).toBe("keep-unused");
     expect(text(files, "clips/film.mp4")).toBe("linked-bytes");
+    expect(text(files, "clips/talk.mp3")).toBe("audio-bytes");
     const exported = parseDeckText(text(files, "talk.slidepix.json"));
     if (!exported.ok) throw new Error(exported.message);
     const video = exported.deck.slides[0]!.elements.find((element) => element.id === "film");
     expect(video).toMatchObject({ storage: "linked", src: "clips/film.mp4" });
+    const audio = exported.deck.slides[0]!.elements.find((element) => element.id === "talk");
+    expect(audio).toMatchObject({ storage: "linked", src: "clips/talk.mp3" });
   });
 
   it("copies media and Manim scripts from outside the deck folder into the asset directory", async () => {

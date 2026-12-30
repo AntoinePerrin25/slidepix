@@ -22,6 +22,7 @@ cross-process message types, and shared DOM/HTML rendering semantics.
 | `parseBibliography`, `citedEntries`, `bibliographyBody`, `formatCitation`, `expandCitationMarkers`, `mergeBibliographySources` | BibTeX parsing, citation formatting, and entry merge in `src/bibliography.ts`. `citedEntries` keeps referenced keys in first-appearance order. `#indent` inserts the configured spaces. `[@key]` uses `citationFormat`. `@number` is the key's first appearance from the top of each visible slide downward, including text painted from that slide's layout, slot overrides, and instantiated components. A hidden element or a child of a hidden group is skipped. The bibliography lists only those keys in that order. `@shortauthor` is the family name (the last word when the name has no comma) and `@author` joins two or more names with `, and`. `#sup{...}` and `#small{...}` mark a small superscript or smaller text in slide text. Entries added on either side are kept; the same key changed on both sides is a conflict. |
 | `Deck`, `Slide`, element and motion types | Types inferred from their schemas; do not maintain parallel handwritten interfaces. |
 | `manimElementSchema`, `manimSettingsFingerprint`, `manimRenderResolution`, `manimElementAspectRatio`, `MANIM_STARTER_SCRIPT` | Manim slide element validation, locked 16:9 / 9:16 aspect helpers, render resolution table, and settings fingerprint in `src/manim.ts`. |
+| `audioElementSchema` | Audio slide element: `src`, `storage`, and `playback`. |
 
 When adding a persisted field, define validation/defaults here, add parser and
 serialization tests, rebuild the contributed JSON Schema, and update
@@ -85,7 +86,7 @@ so a conflicting key can be chosen without dropping entries the other side added
 | `normalizeAssetReference(reference)` | Converts backslashes to POSIX separators and removes one leading `./`. |
 | `resolveAssetPath(deckPath, reference)` | Resolves inside the asset root, follows an existing path with `realpath`, and rejects absolute, empty, NUL, escaping, or symlink paths whose real target leaves the root. |
 | `resolveMediaPath(deckPath, reference, storage, allowedLinkedRoots?)` | Resolves embedded media through the asset root or linked media through an allowlist of workspace roots, then applies the same real-path check. |
-| `deckMediaReferences(deck, options?)` | Lists image, video, poster, Manim output, chart data file, background, and bibliography-file references. The bibliography file is included whenever its path is set, including hidden slides. Other hidden slides and elements are skipped unless `includeHidden` is set. |
+| `deckMediaReferences(deck, options?)` | Lists image, video, audio, poster, Manim output, chart data file, background, and bibliography-file references. The bibliography file is included whenever its path is set, including hidden slides. Other hidden slides and elements are skipped unless `includeHidden` is set. |
 
 All extension, presentation, export, and MCP asset reads must use these helpers.
 Add security tests for path-handling changes.
@@ -181,7 +182,7 @@ still paints its own background.
 
 `PROTOCOL_VERSION` (currently 2), `HostToWebviewMessage`, and
 `WebviewToHostMessage` define the
-only extension↔webview messages. Media import, native system-font selection,
+only extension↔webview messages. `selectMedia` and `linkMedia` accept `kind` of `image`, `video`, or `audio`. Media import, native system-font selection,
 and serialized history use request IDs with typed host responses. History
 results include the authoritative post-command revision before another
 undo/redo runs. Optional `canUndo`/`canRedo` flags and an `edits` list of

@@ -172,9 +172,34 @@ export async function inlineVideos(root: HTMLElement): Promise<() => void> {
     video.replaceWith(image);
     restores.push(() => image.replaceWith(video));
   }
+  for (const audio of [...root.querySelectorAll("audio")]) {
+    const image = document.createElement("img");
+    image.src = audioStillDataUri(audio);
+    image.alt = "Audio";
+    image.style.position = "absolute";
+    image.style.inset = "0";
+    image.style.width = "100%";
+    image.style.height = "100%";
+    audio.replaceWith(image);
+    restores.push(() => image.replaceWith(audio));
+  }
   return () => {
     for (const restore of restores.reverse()) restore();
   };
+}
+
+function audioStillDataUri(audio: HTMLAudioElement): string {
+  const width = Math.max(1, Math.round(audio.clientWidth || audio.parentElement?.clientWidth || 640));
+  const height = Math.max(1, Math.round(audio.clientHeight || audio.parentElement?.clientHeight || 80));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) return "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+  context.fillStyle = "#e2e8f0";
+  context.fillRect(0, 0, width, height);
+  paintPlayHud(context, width, height);
+  return canvas.toDataURL("image/png");
 }
 
 async function videoStillDataUri(video: HTMLVideoElement): Promise<string | undefined> {

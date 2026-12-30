@@ -52,7 +52,7 @@ clones the deck, applies one operation, and parses the result through
 
 New text uses the deck's `fontFamily` and `foreground`, with `fontSize` 48 and
 `lineHeight` 1.2. Shapes use `theme.accent`. Vector strokes and table text use
-the theme foreground and font. Image and video `storage` defaults to
+the theme foreground and font. Image, video, and audio `storage` defaults to
 `embedded`. A background image requires `storage` unless `src` is
 `placeholder`. New elements get a non-empty `type-` name, a z above the other
 elements on that slide, and a position that starts at x 96, y 140 and steps by

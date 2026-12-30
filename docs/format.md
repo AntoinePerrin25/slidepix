@@ -141,7 +141,7 @@ reference file. Text can cite an entry with `[@citation-key]`; the in-slide
 citation format decides whether that marker shows a number, the author, the
 date, or another token.
 
-Element types are `text`, `image`, `video`, `manim`, `shape`, `table`, `vector`,
+Element types are `text`, `image`, `video`, `audio`, `manim`, `shape`, `table`, `vector`,
 `group`, `component`, `chart`, `mermaid`, and `counter`. Shared geometry fields
 are `x`, `y`, `width`, `height`, `rotation`, `opacity`, and `z`. The editor
 writes `x`, `y`, `width`, `height`, and `rotation` as whole numbers. `opacity`
@@ -175,10 +175,10 @@ as SVG, including indented diagrams such as mindmap. Invalid
 source stays in the deck and the element shows the parse error.
 A `counter` stores `value`, `from`, `to`, `step`, optional `stages`, `decimals`,
 `prefix`, `suffix`, `curve`, `motion`, `bindMorph`, and text style.
-Image and video elements also carry `storage: "linked" | "embedded"`; the
+Image, video, and audio elements also carry `storage: "linked" | "embedded"`; the
 `src` string alone is never enough to decide its security boundary. A video
 poster uses `posterStorage` (`embedded` when omitted) and is resolved like
-`src`. Video `playback` defaults to manual, unmuted, not looping, with controls.
+`src`. Video and audio `playback` defaults to manual, unmuted, not looping, with controls.
 Optional
 `lockAspectRatio` defaults to on. `aspectRatio` is the ratio of the current
 media frame (width divided by height): new media starts at its source ratio,

@@ -192,7 +192,13 @@ function ElementView({
       title={interactive && element.type === "text" ? "Double-click to edit text" : undefined}
       data-element-id={element.id}
       style={style}
-      onMouseDown={onMouseDown}
+      onMouseDown={(event) => {
+        if ((event.target as HTMLElement).closest("audio,video")) {
+          event.stopPropagation();
+          return;
+        }
+        onMouseDown(event);
+      }}
       onDoubleClick={onDoubleClick}
     >
       {element.type === "text" && (
@@ -211,6 +217,15 @@ function ElementView({
         />
       )}
       {element.type === "image" && (isPlaceholderImage(element) ? <div className="drawing-placeholder">{element.placeholder?.prompt || "Image"}</div> : <ImageView element={element} src={resolveAsset(element.src, element.storage)} />)}
+      {element.type === "audio" && (
+        <audio
+          src={resolveAsset(element.src, element.storage)}
+          autoPlay={interactive && element.playback.mode === "autoplay"}
+          muted={element.playback.muted}
+          loop={element.playback.loop}
+          controls={interactive && element.playback.controls}
+        />
+      )}
       {element.type === "video" && (
         <video
           src={resolveAsset(element.src, element.storage)}

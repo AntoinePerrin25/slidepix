@@ -92,8 +92,29 @@ describe("shared document rendering", () => {
     const html = renderDeckDocument(createDeck("Video lifecycle"), undefined, { mode: "present" });
 
     expect(html).toContain("function pauseVideos(slide)");
+    expect(html).toContain("querySelectorAll('video,audio')");
     expect(html).toContain("pauseVideos(previous)");
     expect(html).toContain("addEventListener('visibilitychange'");
+  });
+
+  it("renders an audio element with playback attributes", () => {
+    const deck = createDeck("Audio");
+    deck.slides[0]!.elements.push(elementSchema.parse({
+      id: "audio-1",
+      morphKey: "audio-morph",
+      type: "audio",
+      src: "clip.mp3",
+      storage: "embedded",
+      x: 96,
+      y: 140,
+      width: 640,
+      height: 80,
+      z: 1,
+      playback: { mode: "autoplay", muted: true, loop: true, controls: true }
+    }));
+    const html = renderDeckDocument(deck);
+    expect(html).toContain("slidepix-audio");
+    expect(html).toContain('<audio src="clip.mp3" autoplay muted loop controls>');
   });
 
   it("chains a slide after the previous one when advance is afterPrevious", () => {

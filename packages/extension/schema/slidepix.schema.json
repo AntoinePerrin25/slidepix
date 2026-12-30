@@ -1191,6 +1191,165 @@
                     },
                     "type": {
                       "type": "string",
+                      "const": "audio"
+                    },
+                    "src": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "storage": {
+                      "default": "embedded",
+                      "type": "string",
+                      "enum": [
+                        "embedded",
+                        "linked"
+                      ]
+                    },
+                    "playback": {
+                      "default": {
+                        "mode": "manual",
+                        "muted": false,
+                        "loop": false,
+                        "controls": true
+                      },
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "default": "manual",
+                          "type": "string",
+                          "enum": [
+                            "autoplay",
+                            "manual"
+                          ]
+                        },
+                        "muted": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "loop": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "controls": {
+                          "default": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "muted",
+                        "loop",
+                        "controls"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "morphKey",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "rotation",
+                    "opacity",
+                    "z",
+                    "locked",
+                    "hidden",
+                    "type",
+                    "src",
+                    "storage",
+                    "playback"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "morphKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "default": 1,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "z": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "locked": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "hidden": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "alt": {
+                      "type": "string"
+                    },
+                    "parentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "placeholder": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "title",
+                            "subtitle",
+                            "body",
+                            "content",
+                            "image",
+                            "chart"
+                          ]
+                        },
+                        "prompt": {
+                          "default": "Edit",
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "type": {
+                      "type": "string",
                       "const": "manim"
                     },
                     "script": {
@@ -3445,6 +3604,165 @@
                     "posterStorage",
                     "borderRadius",
                     "lockAspectRatio",
+                    "playback"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "morphKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "default": 1,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "z": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "locked": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "hidden": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "alt": {
+                      "type": "string"
+                    },
+                    "parentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "placeholder": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "title",
+                            "subtitle",
+                            "body",
+                            "content",
+                            "image",
+                            "chart"
+                          ]
+                        },
+                        "prompt": {
+                          "default": "Edit",
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "audio"
+                    },
+                    "src": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "storage": {
+                      "default": "embedded",
+                      "type": "string",
+                      "enum": [
+                        "embedded",
+                        "linked"
+                      ]
+                    },
+                    "playback": {
+                      "default": {
+                        "mode": "manual",
+                        "muted": false,
+                        "loop": false,
+                        "controls": true
+                      },
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "default": "manual",
+                          "type": "string",
+                          "enum": [
+                            "autoplay",
+                            "manual"
+                          ]
+                        },
+                        "muted": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "loop": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "controls": {
+                          "default": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "muted",
+                        "loop",
+                        "controls"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "morphKey",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "rotation",
+                    "opacity",
+                    "z",
+                    "locked",
+                    "hidden",
+                    "type",
+                    "src",
+                    "storage",
                     "playback"
                   ],
                   "additionalProperties": false
@@ -6152,6 +6470,165 @@
                     "posterStorage",
                     "borderRadius",
                     "lockAspectRatio",
+                    "playback"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "morphKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "default": 1,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "z": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "locked": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "hidden": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "alt": {
+                      "type": "string"
+                    },
+                    "parentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "placeholder": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "title",
+                            "subtitle",
+                            "body",
+                            "content",
+                            "image",
+                            "chart"
+                          ]
+                        },
+                        "prompt": {
+                          "default": "Edit",
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "audio"
+                    },
+                    "src": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "storage": {
+                      "default": "embedded",
+                      "type": "string",
+                      "enum": [
+                        "embedded",
+                        "linked"
+                      ]
+                    },
+                    "playback": {
+                      "default": {
+                        "mode": "manual",
+                        "muted": false,
+                        "loop": false,
+                        "controls": true
+                      },
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "default": "manual",
+                          "type": "string",
+                          "enum": [
+                            "autoplay",
+                            "manual"
+                          ]
+                        },
+                        "muted": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "loop": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "controls": {
+                          "default": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "muted",
+                        "loop",
+                        "controls"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "morphKey",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "rotation",
+                    "opacity",
+                    "z",
+                    "locked",
+                    "hidden",
+                    "type",
+                    "src",
+                    "storage",
                     "playback"
                   ],
                   "additionalProperties": false

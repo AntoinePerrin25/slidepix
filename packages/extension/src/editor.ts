@@ -896,7 +896,9 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
   private async selectMedia(document: vscode.TextDocument, panel: vscode.WebviewPanel, message: Extract<WebviewToHostMessage, { type: "selectMedia" }>): Promise<void> {
     const filters: Record<string, string[]> = message.kind === "image"
       ? { Images: ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"] }
-      : { Videos: ["mp4", "webm", "mov", "m4v", "ogv"] };
+      : message.kind === "audio"
+        ? { Audio: ["mp3", "wav", "ogg", "m4a", "aac", "flac"] }
+        : { Videos: ["mp4", "webm", "mov", "m4v", "ogv"] };
     const picked = await vscode.window.showOpenDialog({ canSelectMany: false, canSelectFiles: true, canSelectFolders: false, filters, defaultUri: workspaceRootUris(document)[0] });
     if (!picked?.[0]) return void panel.webview.postMessage({ version: 2, type: "assetImported", requestId: message.requestId } satisfies HostToWebviewMessage);
     await this.resolveMedia(document, panel, message, picked[0]);
@@ -1378,7 +1380,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
           count += 1;
         }
         for (const element of slide.elements) {
-          if ((element.type !== "image" && element.type !== "video") || element.storage !== "linked" || (wanted && !wanted.has(element.id))) continue;
+          if ((element.type !== "image" && element.type !== "video" && element.type !== "audio") || element.storage !== "linked" || (wanted && !wanted.has(element.id))) continue;
           const source = await resolveContainedMediaPath(located.deckPath, element.src, "linked", located.roots);
           const bytes = await vscode.workspace.fs.readFile(vscode.Uri.file(source));
           element.src = await storeEmbeddedBytes(located.deckPath, bytes, path.basename(source), "");
@@ -1445,7 +1447,7 @@ function manimElementIdsWithShareKey(deck: Deck, shareKey: string): string[] {
 function safeExtension(name: string, mime: string): string {
   const fromName = path.extname(name).toLowerCase();
   if (/^\.[a-z0-9]{1,8}$/.test(fromName)) return fromName;
-  const known: Record<string, string> = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov" };
+  const known: Record<string, string> = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov", "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg", "audio/mp4": ".m4a", "audio/aac": ".aac", "audio/flac": ".flac" };
   return known[mime] ?? ".bin";
 }
 
@@ -1504,10 +1506,11 @@ function isInside(root: string, target: string): boolean {
   return resolvedTarget === resolvedRoot || resolvedTarget.startsWith(`${resolvedRoot}${path.sep}`);
 }
 
-function mediaKind(filePath: string): "image" | "video" | undefined {
+function mediaKind(filePath: string): "image" | "video" | "audio" | undefined {
   const extension = path.extname(filePath).toLowerCase();
   if ([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"].includes(extension)) return "image";
   if ([".mp4", ".webm", ".mov", ".m4v", ".ogv"].includes(extension)) return "video";
+  if ([".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac"].includes(extension)) return "audio";
   return undefined;
 }
 

@@ -56,6 +56,7 @@ const ELEMENT_PATCH: Record<SlideElement["type"], { scalars: readonly string[]; 
   text: { scalars: ["markdown"], nested: { style: TEXT_STYLE_KEYS } },
   image: { scalars: ["src", "storage", "borderRadius", "edgeFade", "lockAspectRatio", "aspectRatio"], nested: { crop: CROP_KEYS, border: BORDER_KEYS } },
   video: { scalars: ["src", "storage", "poster", "posterStorage", "borderRadius", "lockAspectRatio", "aspectRatio"], nested: { playback: PLAYBACK_KEYS } },
+  audio: { scalars: ["src", "storage"], nested: { playback: PLAYBACK_KEYS } },
   manim: { scalars: ["script", "scene", "output", "orientation", "quality", "transparent", "lockAspectRatio", "aspectRatio"], nested: { outputMedia: OUTPUT_MEDIA_KEYS, playback: PLAYBACK_KEYS } },
   shape: { scalars: ["shape", "fill", "stroke", "strokeWidth", "borderRadius"], nested: { shadow: SHADOW_KEYS } },
   table: { scalars: ["rows", "columns", "cells", "headerRow"], nested: { style: TABLE_STYLE_KEYS } },
@@ -473,6 +474,9 @@ function elementInput(input: Record<string, unknown>, defaults: ElementDefaults)
   if (type === "video") {
     return { ...base, src: input.src, storage: mediaStorage(input.storage), ...(typeof input.poster === "string" ? { poster: input.poster } : {}), posterStorage: mediaStorage(input.posterStorage), borderRadius: numberOr(input.borderRadius, 0), lockAspectRatio: input.lockAspectRatio !== false, ...(typeof input.aspectRatio === "number" ? { aspectRatio: input.aspectRatio } : {}), playback: { mode: "manual", muted: false, loop: false, controls: true, ...knownFields(input.playback, PLAYBACK_KEYS, "playback") } };
   }
+  if (type === "audio") {
+    return { ...base, height: numberOr(input.height, 80), src: input.src, storage: mediaStorage(input.storage), playback: { mode: "manual", muted: false, loop: false, controls: true, ...knownFields(input.playback, PLAYBACK_KEYS, "playback") } };
+  }
   if (type === "table") {
     return { ...base, rows: numberOr(input.rows, 3), columns: numberOr(input.columns, 3), cells: Array.isArray(input.cells) ? input.cells : [], headerRow: input.headerRow !== false, style: { fontFamily: defaults.theme.fontFamily, fontSize: TABLE_FONT_SIZE, fontWeight: 400, color: defaults.theme.foreground, headerFill: "#e0e7ff", cellFill: "#ffffff", borderColor: "#94a3b8", borderWidth: 2, textAlign: "left", verticalAlign: "middle", padding: 10, ...knownFields(input.style, TABLE_STYLE_KEYS, "style") } };
   }
@@ -622,7 +626,7 @@ function viewElement(element: SlideElement) {
     return { ...common, markdown: element.markdown, ...(preview === undefined ? {} : { preview }), placeholder: element.placeholder?.role ?? "" };
   }
   if (element.type === "shape") return { ...common, shape: element.shape, fill: element.fill };
-  if (element.type === "image" || element.type === "video") return { ...common, src: element.src, storage: element.storage };
+  if (element.type === "image" || element.type === "video" || element.type === "audio") return { ...common, src: element.src, storage: element.storage };
   if (element.type === "table") return { ...common, rows: element.rows, columns: element.columns };
   if (element.type === "vector") return { ...common, kind: element.kind, markerEnd: element.markerEnd };
   if (element.type === "group") return common;
@@ -687,7 +691,7 @@ function assertDeckMediaPaths(deck: Deck, deckPath: string): void {
 }
 
 function assertElementPaths(deckPath: string, element: SlideElement): void {
-  if (element.type === "image" || element.type === "video") {
+  if (element.type === "image" || element.type === "video" || element.type === "audio") {
     assertReference(deckPath, element.src, element.storage);
     if (element.type === "video" && element.poster) assertReference(deckPath, element.poster, element.posterStorage);
   }

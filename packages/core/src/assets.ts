@@ -28,7 +28,7 @@ export function deckMediaReferences(deck: Deck, options?: { includeHidden?: bool
       add(element.sheet.source.src, element.sheet.source.storage);
       return;
     }
-    if (element.type !== "image" && element.type !== "video") return;
+    if (element.type !== "image" && element.type !== "video" && element.type !== "audio") return;
     add(element.src, element.storage);
     if (element.type === "video" && element.poster) add(element.poster, element.posterStorage ?? "embedded");
   };

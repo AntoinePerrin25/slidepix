@@ -30,6 +30,7 @@ import {
   type TextElement,
   type MediaStorage,
   type VectorElement,
+  type AudioElement,
   type VideoElement
 } from "@slidepix/core";
 import { readDeckBibliography } from "./bibliography-file";
@@ -228,6 +229,11 @@ async function addNativeElement(
     context.nativeObjectCount += 1;
     return [name];
   }
+  if (element.type === "audio") {
+    await addAudio(slide, element, name, sourceSlide, context);
+    context.nativeObjectCount += 1;
+    return [name];
+  }
   await addVideo(slide, element, name, patch, sourceSlide, context);
   context.nativeObjectCount += 1;
   return [name];
@@ -397,6 +403,14 @@ function addTable(
   if (element.rotation !== 0) addPptxWarning(context.warnings, "table-rotation-omitted", "PowerPoint does not support rotating native tables, so this table remains editable without rotation.", sourceSlide.id, element.id);
 }
 
+async function addAudio(slide: PptxGenJS.Slide, element: AudioElement, name: string, sourceSlide: Slide, context: BuildContext): Promise<void> {
+  const source = await containedMediaPath(context.deckPath, element.src, element.storage, context.allowedLinkedRoots);
+  slide.addMedia({ ...position(element, name), type: "audio", path: source });
+  if (element.playback.muted || element.playback.loop || !element.playback.controls || element.playback.mode === "autoplay") {
+    addPptxWarning(context.warnings, "audio-playback-approximated", "The audio remains embedded and editable, but PowerPoint may not preserve every SlidePix mute, loop, controls, or autoplay preference.", sourceSlide.id, element.id);
+  }
+}
+
 async function addVideo(slide: PptxGenJS.Slide, element: VideoElement, name: string, patch: PptxSlidePatch, sourceSlide: Slide, context: BuildContext): Promise<void> {
   const source = await containedMediaPath(context.deckPath, element.src, element.storage, context.allowedLinkedRoots);
   const cover = element.poster ? await dataUri(await containedMediaPath(context.deckPath, element.poster, "embedded", context.allowedLinkedRoots)) : undefined;
@@ -528,7 +542,7 @@ async function validateMedia(deck: Deck, deckPath: string, allowedLinkedRoots: s
       await containedMediaPath(deckPath, element.sheet.source.src, element.sheet.source.storage, allowedLinkedRoots);
       return;
     }
-    if (element.type !== "image" && element.type !== "video") return;
+    if (element.type !== "image" && element.type !== "video" && element.type !== "audio") return;
     await containedMediaPath(deckPath, element.src, element.storage, allowedLinkedRoots);
     if (element.type === "video" && element.poster) await containedMediaPath(deckPath, element.poster, "embedded", allowedLinkedRoots);
   };

@@ -344,7 +344,7 @@ export default function App() {
       return url.toString();
     } catch { return reference; }
   };
-  const addMedia = (kind: "image" | "video", result: MediaResult, name?: string, elementId?: string) => {
+  const addMedia = (kind: "image" | "video" | "audio", result: MediaResult, name?: string, elementId?: string) => {
     const slideId = useDeckStore.getState().selectedSlideId;
     if (!slideId) return;
     let fitId: string | undefined;
@@ -355,11 +355,15 @@ export default function App() {
         if (existing?.type === kind) {
           existing.src = result.reference;
           existing.storage = result.storage;
-          if (existing.lockAspectRatio) fitId = existing.id;
+          if ((existing.type === "image" || existing.type === "video") && existing.lockAspectRatio) fitId = existing.id;
         }
         return;
       }
       const common = baseElement(targetElements.length, kind);
+      if (kind === "audio") {
+        targetElements.push({ ...common, type: "audio", src: result.reference, storage: result.storage, height: 80, playback: { mode: "manual", muted: false, loop: false, controls: true } });
+        return;
+      }
       targetElements.push(kind === "image"
         ? { ...common, type: "image", src: result.reference, storage: result.storage, crop: { x: 0, y: 0, width: 1, height: 1 }, borderRadius: 0, edgeFade: 0, border: { width: 0, color: "transparent" }, alt: name ?? "", lockAspectRatio: true }
         : { ...common, type: "video", src: result.reference, storage: result.storage, poster: undefined, posterStorage: "embedded", borderRadius: 0, playback: { mode: "manual", muted: false, loop: false, controls: true }, lockAspectRatio: true });
@@ -368,9 +372,9 @@ export default function App() {
     if (!fitId) return;
     const elementToFit = fitId;
     const url = assetUrl(result.reference, result.storage);
-    void measureMediaAspect(url, kind).then((aspectRatio) => lockMediaAspect(slideId, elementToFit, aspectRatio, store.mutate));
+    void measureMediaAspect(url, kind === "video" ? "video" : "image").then((aspectRatio) => lockMediaAspect(slideId, elementToFit, aspectRatio, store.mutate));
   };
-  const requestMedia = (kind: "image" | "video", uri?: string, elementId?: string, slotId?: string) => {
+  const requestMedia = (kind: "image" | "video" | "audio", uri?: string, elementId?: string, slotId?: string) => {
     const requestId = crypto.randomUUID();
     pendingAssets.set(requestId, (result, error) => {
       if (error) return void showError(error);
@@ -462,7 +466,7 @@ export default function App() {
     };
     reader.readAsArrayBuffer(file);
   };
-  const importFile = async (file: File, kind: "image" | "video") => {
+  const importFile = async (file: File, kind: "image" | "video" | "audio") => {
     if (file.size > 100 * 1024 * 1024) return void showError("Media files are limited to 100 MB per import.");
     const result = await sendAsset(file);
     if (result) addMedia(kind, result, file.name);
@@ -834,13 +838,14 @@ export default function App() {
       if (uri) {
         const kind = mediaKindFromPath(uri);
         if (kind) requestMedia(kind, uri);
-        else showError("Drop an image or video file from the Explorer.");
+        else showError("Drop an image, video, or audio file from the Explorer.");
         return;
       }
       const file = event.dataTransfer.files[0];
       if (!file) return;
       if (file.type.startsWith("image/")) void importFile(file, "image");
       else if (file.type.startsWith("video/")) void importFile(file, "video");
+      else if (file.type.startsWith("audio/")) void importFile(file, "audio");
     }} onPaste={paste}>
       <Toolbar
         slide={slide}
@@ -896,6 +901,7 @@ export default function App() {
         }}
         chooseImage={() => requestMedia("image")}
         chooseVideo={() => requestMedia("video")}
+        chooseAudio={() => requestMedia("audio")}
         addManim={addManim}
         setManimQuality={setManimQuality}
         renderAllManim={renderAllManim}
@@ -912,7 +918,7 @@ export default function App() {
           }, 4000);
           postMessage({ type: "setupManim" });
         }}
-        hasLinkedMedia={deck.slides.some((item) => item.backgroundImage?.storage === "linked" || item.elements.some((element) => (element.type === "image" || element.type === "video") && element.storage === "linked"))}
+        hasLinkedMedia={deck.slides.some((item) => item.backgroundImage?.storage === "linked" || item.elements.some((element) => (element.type === "image" || element.type === "video" || element.type === "audio") && element.storage === "linked"))}
         historyBusy={Boolean(store.historyPending)}
         canUndo={store.canUndo || store.dirty}
         canRedo={store.canRedo}
@@ -1276,7 +1282,7 @@ export default function App() {
   );
 }
 
-function Toolbar({ slide, element, selectedElements, addText, addCounter, addShape, addVector, addChart, addMermaid, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, manimQualityDisabled, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection, resolveAsset }: {
+function Toolbar({ slide, element, selectedElements, addText, addCounter, addShape, addVector, addChart, addMermaid, addTable, chooseImage, chooseVideo, chooseAudio, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, manimQualityDisabled, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection, resolveAsset }: {
   slide: Slide;
   element?: SlideElement;
   selectedElements: SlideElement[];
@@ -1289,6 +1295,7 @@ function Toolbar({ slide, element, selectedElements, addText, addCounter, addSha
   addTable(): void;
   chooseImage(): void;
   chooseVideo(): void;
+  chooseAudio(): void;
   addManim(output: "image" | "video"): void;
   setManimQuality(quality: ManimQuality): void;
   renderAllManim(): void;
@@ -1433,6 +1440,7 @@ function Toolbar({ slide, element, selectedElements, addText, addCounter, addSha
           { icon: "symbol-string", label: "Text", onClick: addText },
           { icon: "file-media", label: "Image", onClick: chooseImage },
           { icon: "device-camera-video", label: "Video", onClick: chooseVideo },
+          { icon: "unmute", label: "Audio", onClick: chooseAudio },
           { icon: "symbol-numeric", label: "Counter", onClick: addCounter }
         ]} />
         <RibbonButton icon="table" label="Table" onClick={addTable} />
@@ -2021,7 +2029,7 @@ function ManimInspector({ slideId, slideSize, element, mutate, preview, schedule
 }
 
 function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, element, layers, slotElement, designTarget, setDesignTarget, citations, cropping, batchShapeEdit, setBatchShapeEdit, assetUrl, mutate, preview, scheduleCommit, commit, selectElement, editText, editImage, editChart, relinkMedia, chooseBackgroundImage, chooseSlotImage }: {
-  collapsed: boolean; onToggleCollapse(): void; tab: Tab; setTab(tab: Tab): void; deck: Deck; slide: Slide; element?: SlideElement; layers: SlideElement[]; slotElement?: SlideElement; designTarget?: { kind: "layout" | "component"; id: string }; setDesignTarget(target?: { kind: "layout" | "component"; id: string }): void; citations: readonly Citation[]; cropping: boolean; batchShapeEdit: boolean; setBatchShapeEdit(enabled: boolean): void; assetUrl(reference: string, storage: MediaStorage): string; mutate(fn: (deck: Deck) => void): void; preview(fn: (deck: Deck) => void): void; scheduleCommit(): void; commit(): void; selectElement(id?: string, additive?: boolean): void; editText(id: string): void; editImage(id: string): void; editChart(id: string): void; relinkMedia(kind: "image" | "video", id: string): void; chooseBackgroundImage(): void; chooseSlotImage(id: string): void;
+  collapsed: boolean; onToggleCollapse(): void; tab: Tab; setTab(tab: Tab): void; deck: Deck; slide: Slide; element?: SlideElement; layers: SlideElement[]; slotElement?: SlideElement; designTarget?: { kind: "layout" | "component"; id: string }; setDesignTarget(target?: { kind: "layout" | "component"; id: string }): void; citations: readonly Citation[]; cropping: boolean; batchShapeEdit: boolean; setBatchShapeEdit(enabled: boolean): void; assetUrl(reference: string, storage: MediaStorage): string; mutate(fn: (deck: Deck) => void): void; preview(fn: (deck: Deck) => void): void; scheduleCommit(): void; commit(): void; selectElement(id?: string, additive?: boolean): void; editText(id: string): void; editImage(id: string): void; editChart(id: string): void; relinkMedia(kind: "image" | "video" | "audio", id: string): void; chooseBackgroundImage(): void; chooseSlotImage(id: string): void;
 }) {
   const selectedIds = useDeckStore((state) => state.selectedElementIds);
   const page = slideSize(deck.size, designTarget?.kind === "component" ? "landscape" : slide.orientation);
@@ -2193,6 +2201,13 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
             <p className="panel-help">Drag the blue point upward from the bottom edge to fade all four sides.</p>
             <button className={`edit-text-button ${cropping ? "active" : ""}`} onClick={() => editImage(element.id)}>{cropping ? "Done cropping" : "Crop edges"}</button>
             <label>Alt text<textarea value={element.alt ?? ""} onChange={(event) => updateContinuous({ alt: event.target.value })} onBlur={commit} /></label>
+          </>}
+          {element.type === "audio" && <>
+            <div className="media-source-card"><span className={`storage-badge ${element.storage}`}>{element.storage}</span><code title={element.src}>{element.src}</code><div><button onClick={() => relinkMedia("audio", element.id)}>Choose linked file…</button>{element.storage === "linked" && <button onClick={() => useDeckStore.getState().postDeferred({ version: 2, type: "embedMedia", elementIds: [element.id] })}>Embed in .assets</button>}</div></div>
+            <label>Playback<select value={element.playback.mode} onChange={(event) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "audio") target.playback.mode = event.target.value as "manual" | "autoplay"; })}><option value="manual">Manual</option><option value="autoplay">Autoplay</option></select></label>
+            <CheckboxField label="Muted" checked={element.playback.muted} onChange={(muted) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "audio") target.playback.muted = muted; })} />
+            <CheckboxField label="Loop" checked={element.playback.loop} onChange={(loop) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "audio") target.playback.loop = loop; })} />
+            <CheckboxField label="Controls" checked={element.playback.controls} onChange={(controls) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "audio") target.playback.controls = controls; })} />
           </>}
           {element.type === "video" && <>
             <label>Playback<select value={element.playback.mode} onChange={(event) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "video") target.playback.mode = event.target.value as "manual" | "autoplay"; })}><option value="manual">Manual</option><option value="autoplay">Autoplay</option></select></label>
@@ -3036,7 +3051,7 @@ function droppedFileUri(data: DataTransfer): string | undefined {
   return encodeURI(normalized.match(/^[a-z]:\//i) ? `file:///${normalized}` : `file://${normalized.startsWith("/") ? "" : "/"}${normalized}`);
 }
 function parseDroppedValues(raw: string): string[] { if (!raw) return []; try { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) return parsed.filter((value): value is string => typeof value === "string"); } catch { /* URI lists are newline-delimited, not JSON. */ } return raw.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("#")); }
-function mediaKindFromPath(value: string): "image" | "video" | undefined { const pathname = value.split(/[?#]/)[0]!.toLowerCase(); if (/\.(png|jpe?g|gif|webp|svg|bmp|avif)$/.test(pathname)) return "image"; if (/\.(mp4|webm|mov|m4v|ogv)$/.test(pathname)) return "video"; return undefined; }
+function mediaKindFromPath(value: string): "image" | "video" | "audio" | undefined { const pathname = value.split(/[?#]/)[0]!.toLowerCase(); if (/\.(png|jpe?g|gif|webp|svg|bmp|avif)$/.test(pathname)) return "image"; if (/\.(mp4|webm|mov|m4v|ogv)$/.test(pathname)) return "video"; if (/\.(mp3|wav|ogg|m4a|aac|flac)$/.test(pathname)) return "audio"; return undefined; }
 function readSlidePixClipboard(data: DataTransfer): SlidePixClipboard | undefined {
   const raw = data.getData(SLIDEPIX_CLIPBOARD_TYPE);
   if (raw) try {

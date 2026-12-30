@@ -57,6 +57,7 @@ describe("deckMediaReferences", () => {
       image("plain", "   "),
       { ...image("prompt", "placeholder"), placeholder: { role: "image", prompt: "Drop" } },
       elementSchema.parse({ id: "clip", morphKey: "clip", type: "video", x: 0, y: 0, width: 10, height: 10, src: "clip.mp4", poster: "poster.jpg", posterStorage: "linked" }),
+      elementSchema.parse({ id: "sound", morphKey: "sound", type: "audio", x: 0, y: 20, width: 10, height: 10, src: "clip.mp3", storage: "linked" }),
       elementSchema.parse({ id: "scene", morphKey: "scene", type: "manim", x: 0, y: 0, width: 16, height: 9, script: "scene.py", outputMedia: { src: "scene.mp4", storage: "embedded" } }),
       elementSchema.parse({
         id: "chart", morphKey: "chart", type: "chart", chart: "bar", x: 0, y: 0, width: 10, height: 10,
@@ -73,6 +74,7 @@ describe("deckMediaReferences", () => {
       "embedded:photo.png",
       "embedded:scene.mp4",
       "embedded:sheet.xlsx",
+      "linked:clip.mp3",
       "linked:layout.png",
       "linked:poster.jpg",
       "linked:replaced.png"

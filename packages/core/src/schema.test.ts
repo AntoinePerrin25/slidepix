@@ -170,6 +170,31 @@ describe("deck schema", () => {
     if (parsed.ok) expect(parsed.deck.slides[0]!.elements.at(-1)).toMatchObject({ width: 400, height: 10, lockAspectRatio: true, aspectRatio: 2 });
   });
 
+  it("round trips an audio element with playback defaults", () => {
+    const deck = createDeck();
+    const raw = JSON.parse(serializeDeck(deck));
+    raw.slides[0].elements.push({
+      id: "audio-1",
+      morphKey: "audio-morph",
+      type: "audio",
+      src: "clip.mp3",
+      x: 96,
+      y: 140,
+      width: 640,
+      height: 80,
+      z: 1
+    });
+    const parsed = parseDeckText(JSON.stringify(raw));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.deck.slides[0]!.elements.at(-1)).toMatchObject({
+      type: "audio",
+      src: "clip.mp3",
+      storage: "embedded",
+      playback: { mode: "manual", muted: false, loop: false, controls: true }
+    });
+  });
+
   it("round trips a manim element with defaults", () => {
     const deck = createDeck();
     const raw = JSON.parse(serializeDeck(deck));

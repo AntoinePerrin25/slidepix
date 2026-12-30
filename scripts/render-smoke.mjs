@@ -16,7 +16,7 @@ await mkdir(output, { recursive: true });
 await mkdir(resolve(output, "slides"), { recursive: true });
 const assets = new Map();
 for (const slide of parsed.deck.slides) for (const element of slide.elements) {
-  if (element.type === "image" || element.type === "video") {
+  if (element.type === "image" || element.type === "video" || element.type === "audio") {
     await loadAsset(element.src, element.storage);
     if (element.type === "video" && element.poster) await loadAsset(element.poster, "embedded");
   } else if (element.type === "manim" && element.outputMedia) {
@@ -121,6 +121,7 @@ async function loadAsset(reference, storage) {
 function mimeType(extension) {
   return ({
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
-    ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"
+    ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".flac": "audio/flac"
   })[extension.toLowerCase()] ?? "application/octet-stream";
 }

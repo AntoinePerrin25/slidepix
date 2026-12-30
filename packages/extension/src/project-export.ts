@@ -187,7 +187,7 @@ async function placeElementMedia(
     element.sheet.source = { src: placed.src, storage: placed.storage };
     return;
   }
-  if (element.type === "image" || element.type === "video") {
+  if (element.type === "image" || element.type === "video" || element.type === "audio") {
     const placed = await placeMedia(element, deckPath, deckDirectory, assetFolder, allowedLinkedRoots, canonicalLinkedRoots, assetRoots, files, copiedOutside);
     element.src = placed.src;
     element.storage = placed.storage;

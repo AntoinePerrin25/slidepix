@@ -103,7 +103,7 @@ function compactElement(element: SlideElement) {
   } else if (element.type === "shape") {
     view.shape = element.shape;
     view.fill = element.fill;
-  } else if (element.type === "image" || element.type === "video") {
+  } else if (element.type === "image" || element.type === "video" || element.type === "audio") {
     view.src = element.src;
     view.storage = element.storage;
   } else if (element.type === "table") {

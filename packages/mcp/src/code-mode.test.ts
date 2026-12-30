@@ -214,6 +214,15 @@ describe("code mode", () => {
     expect(edited.result).toEqual([2, 1, 0]);
   });
 
+  it("adds an audio element and rejects an escaping embedded path", async () => {
+    const file = await deckFile();
+    await executeDeck(file, `slidepix.addElement(1, { type: "audio", src: "clip.mp3", storage: "linked", playback: { mode: "autoplay" } }); return true;`);
+    const deck = await readDeck(file);
+    const audio = deck.slides[0]!.elements.find((element) => element.type === "audio");
+    expect(audio).toMatchObject({ type: "audio", src: "clip.mp3", storage: "linked", height: 80, playback: { mode: "autoplay" } });
+    await expect(executeDeck(file, `slidepix.addElement(1, { type: "audio", src: "../secret.mp3", storage: "embedded" }); return true;`)).rejects.toThrow(/escapes/);
+  });
+
   it("rejects an embedded path that escapes the asset directory", async () => {
     const file = await deckFile();
     const before = await readFile(file, "utf8");

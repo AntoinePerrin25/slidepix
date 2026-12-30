@@ -49,8 +49,8 @@ export type WebviewToHostMessage =
   | { version: 2; type: "replaceDocument"; requestId: string; baseRevision: string; text: string }
   | { version: 2; type: "history"; requestId: string; command: "undo" | "redo" }
   | { version: 2; type: "importAsset"; requestId: string; name: string; mime: string; base64: string }
-  | { version: 2; type: "selectMedia"; requestId: string; kind: "image" | "video" }
-  | { version: 2; type: "linkMedia"; requestId: string; kind: "image" | "video"; uri: string }
+  | { version: 2; type: "selectMedia"; requestId: string; kind: "image" | "video" | "audio" }
+  | { version: 2; type: "linkMedia"; requestId: string; kind: "image" | "video" | "audio"; uri: string }
   | { version: 2; type: "embedMedia"; elementIds?: string[] }
   | { version: 2; type: "selectFont"; requestId: string; current: string }
   | { version: 2; type: "selectBibliography"; requestId: string }

@@ -17,7 +17,7 @@ describe("visual regression example", () => {
     const html = renderDeckDocument(deck);
     for (const slide of deck.slides) expect(html).toContain(`data-slide-id="${slide.id}"`);
 
-    const media = deck.slides.flatMap((slide) => slide.elements).filter((element) => element.type === "image" || element.type === "video");
+    const media = deck.slides.flatMap((slide) => slide.elements).filter((element) => element.type === "image" || element.type === "video" || element.type === "audio");
     for (const item of media) {
       expect(item.storage).toBe("embedded");
       await expect(access(resolveMediaPath(examplePath, item.src, item.storage))).resolves.toBeUndefined();

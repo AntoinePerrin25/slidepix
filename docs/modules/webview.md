@@ -15,7 +15,7 @@ webview. The webview has no direct filesystem or Node access.
 | `src/animation-graph.tsx` | Read-only timing graph for the current slide. Uses core `animationGraph`; does not write the deck. |
 | `src/fields.tsx` | Shared number stepper and two-axis slider used by element, slide, and repeat settings. |
 | `src/SlideView.tsx` | Interactive React rendering for slides/elements and thumbnails. Must visually agree with core's headless renderer. |
-| `src/export-capture.ts` | Pre-inlines images and CSS backgrounds, replaces each video with its first frame plus a play control, then rasterizes the slide with `html-to-image`. |
+| `src/export-capture.ts` | Pre-inlines images and CSS backgrounds, replaces each video with its first frame plus a play control, replaces each audio element with a play control, then rasterizes the slide with `html-to-image`. |
 | `src/align.ts` | Page/selection alignment and equal-gap distribution of element boxes. |
 | `src/ribbon-scroll.tsx` | Horizontal ribbon overflow: hidden scrollbar and an end arrow that scrolls further. |
 | `src/paste.ts` | Places a pasted selection at the pointer when the pointer is on the slide. |
@@ -114,7 +114,7 @@ including thumbnails.
   **Done** or Escape leaves the mode.
   Videos expose only the shared radius handle.
 - Workspace media is linked by default. Properties embeds one selected item;
-  **Embed all** embeds every linked image/video in the deck.
+  **Embed all** embeds every linked image, video, and audio file in the deck.
 - Copy/cut writes a typed SlidePix clipboard payload plus a private marker.
   Paste checks it before plain text, assigns new element IDs, and preserves
   the element name only when copying to a different slide in the same deck.
@@ -155,7 +155,7 @@ including thumbnails.
   advanced editor, and table cells; Shift+Tab removes one. Rendered text keeps
   those stops. Text properties include **Vertical spacing**, which sets
   `lineHeight`.
-- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. The scrollbar is hidden. An arrow in a rectangle at the end of each row scrolls further; trackpad and wheel scrolling still work. Insert groups **Media** (text, image, video, counter), **Shape** (rectangle, circle, triangle, path, SVG), and **Arrow** (arrow, elbow). Template, Shape, Arrow, and the other ribbon menus open above that formatting row. **Changes**, beside Undo and Redo, asks the host for the committed file and opens a before/after slide view. Added, removed, and modified elements are outlined and listed. The slide colors themselves stay unchanged.
+- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. The scrollbar is hidden. An arrow in a rectangle at the end of each row scrolls further; trackpad and wheel scrolling still work. Insert groups **Media** (text, image, video, audio, counter), **Shape** (rectangle, circle, triangle, path, SVG), and **Arrow** (arrow, elbow). Template, Shape, Arrow, and the other ribbon menus open above that formatting row. **Changes**, beside Undo and Redo, asks the host for the committed file and opens a before/after slide view. Added, removed, and modified elements are outlined and listed. The slide colors themselves stay unchanged.
 - The stable second toolbar row is contextual. Text and table selections expose
   compact typography plus icon-button horizontal/vertical alignment. During
   inline text editing, Bold, Italic, and list actions transform the active

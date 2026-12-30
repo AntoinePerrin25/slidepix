@@ -9,6 +9,7 @@ export type PptxExportWarningCode =
   | "math-linearized"
   | "table-rotation-omitted"
   | "video-playback-approximated"
+  | "audio-playback-approximated"
   | "easing-approximated"
   | "morph-match-ambiguous"
   | "in-slide-morph-omitted"

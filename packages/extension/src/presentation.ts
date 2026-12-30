@@ -10,7 +10,7 @@ import { resolveContainedMediaPath, resolveContainedMediaPathSync } from "./cont
 
 const MIME: Record<string, string> = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
-  ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf"
+  ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".flac": "audio/flac", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf"
 };
 
 const ASSET_CSP = "default-src 'none'";
@@ -224,7 +224,7 @@ export class PresentationServer {
 }
 
 function audienceBridge(port: number, token: string): string {
-  return `<script>(function(){const socket=new WebSocket('ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}');function command(c,echo){if(c==='next'&&window.slidepixAdvance?.())return;const payload={type:'command',command:c};if(echo!=null)payload.echo=echo;socket.send(JSON.stringify(payload))}function skipSlide(echo){if(window.slidepixComplete?.())return;const payload={type:'command',command:'skip'};if(echo!=null)payload.echo=echo;socket.send(JSON.stringify(payload))}socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='reload'){const next=new URL(location.href);next.searchParams.set('rev',String(m.rev||Date.now()));location.replace(next.href);return}if(m.type==='state')window.slidepixShow?.(m.index,m.animationState);if(m.type==='control'){if(m.command==='skip-slide')skipSlide(m.id);else command(m.command,m.id)}};addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&e.shiftKey){e.preventDefault();skipSlide();return}const c=['ArrowRight','ArrowDown',' ','PageDown'].includes(e.key)?'next':['ArrowLeft','ArrowUp','PageUp'].includes(e.key)?'previous':null;if(c){e.preventDefault();command(c)}});addEventListener('click',()=>command('next'))})();</script>`;
+  return `<script>(function(){const socket=new WebSocket('ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}');function command(c,echo){if(c==='next'&&window.slidepixAdvance?.())return;const payload={type:'command',command:c};if(echo!=null)payload.echo=echo;socket.send(JSON.stringify(payload))}function skipSlide(echo){if(window.slidepixComplete?.())return;const payload={type:'command',command:'skip'};if(echo!=null)payload.echo=echo;socket.send(JSON.stringify(payload))}socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='reload'){const next=new URL(location.href);next.searchParams.set('rev',String(m.rev||Date.now()));location.replace(next.href);return}if(m.type==='state')window.slidepixShow?.(m.index,m.animationState);if(m.type==='control'){if(m.command==='skip-slide')skipSlide(m.id);else command(m.command,m.id)}};addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&e.shiftKey){e.preventDefault();skipSlide();return}const c=['ArrowRight','ArrowDown',' ','PageDown'].includes(e.key)?'next':['ArrowLeft','ArrowUp','PageUp'].includes(e.key)?'previous':null;if(c){e.preventDefault();command(c)}});addEventListener('click',e=>{if(e.target.closest?.('audio,video'))return;command('next')})})();</script>`;
 }
 
 function sanitizeSvg(bytes: Uint8Array): Buffer {

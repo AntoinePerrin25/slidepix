@@ -25,6 +25,7 @@ describe("standalone web export", () => {
     await writeFile(path.join(embeddedDirectory, "poster.png"), "poster-bytes");
     await writeFile(path.join(linkedDirectory, "duplicate.png"), "same-image-bytes");
     await writeFile(path.join(linkedDirectory, "clip.mp4"), "video-bytes");
+    await writeFile(path.join(linkedDirectory, "clip.mp3"), "audio-bytes");
 
     const deck = createDeck("Portable deck");
     deck.slides[0]!.notes = "private speaker notes";
@@ -32,7 +33,8 @@ describe("standalone web export", () => {
     deck.slides[0]!.elements.push(
       elementSchema.parse({ id: "embedded-image", morphKey: "embedded-image", type: "image", src: "picture.png", storage: "embedded", x: 0, y: 0, width: 100, height: 100, z: 1 }),
       elementSchema.parse({ id: "linked-image", morphKey: "linked-image", type: "image", src: "workspace-media/duplicate.png", storage: "linked", x: 100, y: 0, width: 100, height: 100, z: 2 }),
-      elementSchema.parse({ id: "linked-video", morphKey: "linked-video", type: "video", src: "workspace-media/clip.mp4", storage: "linked", poster: "poster.png", x: 0, y: 100, width: 200, height: 100, z: 3, playback: {} })
+      elementSchema.parse({ id: "linked-video", morphKey: "linked-video", type: "video", src: "workspace-media/clip.mp4", storage: "linked", poster: "poster.png", x: 0, y: 100, width: 200, height: 100, z: 3, playback: {} }),
+      elementSchema.parse({ id: "linked-audio", morphKey: "linked-audio", type: "audio", src: "workspace-media/clip.mp3", storage: "linked", x: 0, y: 220, width: 200, height: 80, z: 4, playback: {} })
     );
     const hidden = duplicateSlide(deck.slides[0]!);
     hidden.id = "hidden-slide";
@@ -45,11 +47,12 @@ describe("standalone web export", () => {
     const html = await readFile(path.join(destination, "index.html"), "utf8");
     const assets = await readdir(path.join(destination, "assets"));
 
-    expect(result.assetCount).toBe(3);
-    expect(assets).toHaveLength(3);
+    expect(result.assetCount).toBe(4);
+    expect(assets).toHaveLength(4);
     expect(assets).toContain(`${sha256("same-image-bytes")}.png`);
     expect(assets).toContain(`${sha256("poster-bytes")}.png`);
     expect(assets).toContain(`${sha256("video-bytes")}.mp4`);
+    expect(assets).toContain(`${sha256("audio-bytes")}.mp3`);
     expect(await readFile(path.join(destination, "assets", `${sha256("video-bytes")}.mp4`), "utf8")).toBe("video-bytes");
     expect(html).toContain('body class="mode-present"');
     expect(html).toContain("data-slidepix-offline-controller");
@@ -62,6 +65,8 @@ describe("standalone web export", () => {
     expect(html).toContain("background-image:url");
     expect(html).toContain(`assets/${sha256("poster-bytes")}.png`);
     expect(html).toContain(`assets/${sha256("video-bytes")}.mp4`);
+    expect(html).toContain(`assets/${sha256("audio-bytes")}.mp3`);
+    expect(html).toContain("event.target.closest?.('audio,video')");
     expect(html).not.toContain("workspace-media");
     expect(html).not.toContain(root);
     expect(html).not.toContain("private speaker notes");

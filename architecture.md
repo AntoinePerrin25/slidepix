@@ -96,8 +96,8 @@ Detailed ownership and method contracts:
    host approves them.
 9. `list_slides` and `inspect_slides` stay read-only. `search` only reads the authoring catalog. `execute` runs guest JavaScript against the deck API, validates the deck, and writes that one deck file only when it changed. MCP does not write assets. Guest code crosses the host only as JSON.
 10. PDF and PNG exports are captured in the editor webview. A video is painted
-    as its first frame with a play control. The PDF does not contain a playable
-    media stream.
+    as its first frame with a play control. An audio element is painted as a
+    play control. The PDF does not contain a playable media stream.
 11. Every document replacement names its exact base revision. Stale edits are
     semantically rebased or surfaced as conflicts; they are never applied
     blindly over newer source.
