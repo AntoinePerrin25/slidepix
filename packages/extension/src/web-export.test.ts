@@ -70,7 +70,7 @@ describe("standalone web export", () => {
     expect(html).toContain("slidepix-html");
     expect(html).toContain("Interactive");
     expect(html).toContain("sandbox=\"allow-scripts allow-forms\"");
-    expect(html).toContain("event.target.closest?.('audio,video,iframe')");
+    expect(html).toContain("event.target.closest?.('audio,video,iframe,.slidepix-audio-controls,.slidepix-audio')");
     expect(html).toContain("window.slidepixHtmlHold");
     expect(html).not.toContain("workspace-media");
     expect(html).not.toContain(root);

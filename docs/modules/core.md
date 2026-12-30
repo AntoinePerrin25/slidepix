@@ -22,7 +22,7 @@ cross-process message types, and shared DOM/HTML rendering semantics.
 | `parseBibliography`, `citedEntries`, `bibliographyBody`, `formatCitation`, `expandCitationMarkers`, `mergeBibliographySources` | BibTeX parsing, citation formatting, and entry merge in `src/bibliography.ts`. `citedEntries` keeps referenced keys in first-appearance order. `#indent` inserts the configured spaces. `[@key]` uses `citationFormat`. `@number` is the key's first appearance from the top of each visible slide downward, including text painted from that slide's layout, slot overrides, and instantiated components. A hidden element or a child of a hidden group is skipped. The bibliography lists only those keys in that order. `@shortauthor` is the family name (the last word when the name has no comma) and `@author` joins two or more names with `, and`. `#sup{...}` and `#small{...}` mark a small superscript or smaller text in slide text. Entries added on either side are kept; the same key changed on both sides is a conflict. |
 | `Deck`, `Slide`, element and motion types | Types inferred from their schemas; do not maintain parallel handwritten interfaces. |
 | `manimElementSchema`, `manimSettingsFingerprint`, `manimRenderResolution`, `manimElementAspectRatio`, `MANIM_STARTER_SCRIPT` | Manim slide element validation, locked 16:9 / 9:16 aspect helpers, render resolution table, and settings fingerprint in `src/manim.ts`. |
-| `audioElementSchema` | Audio slide element: `src`, `storage`, and `playback`. |
+| `audioElementSchema` | Audio slide element: `src`, `storage`, and `playback`, including `playback.display`. |
 | `htmlElementSchema` | HTML embed: inline `html`, at most 200000 characters. |
 
 When adding a persisted field, define validation/defaults here, add parser and
@@ -42,7 +42,8 @@ These checks protect manual and Git-merged documents as well as normal editor wr
 Slide morph states live here. Each state stores one pose per element. The
 editor shows one state at a time. Saving writes state 1 onto the elements and
 keeps every pose in `morphStates`. A timeline `morph` step interpolates from
-the current pose to `morphTo`.
+the current pose to `morphTo`. A counter pose may store `value`. An audio pose
+may store `audioPlay`.
 
 ### `src/animations.ts`
 
@@ -57,7 +58,10 @@ whose elements were deleted and leaves an emptied group in place. Playback
 does not read the groups; it plays the triggers this module writes.
 `animationGraph` is a derived Gantt view of `slide.timeline`: one lane per
 step, one click panel per `onClick` (matching presentation `advance()`), with
-start times from `animationOffsets`. It does not persist a second model.
+start times from `animationOffsets`. Step and stages counts compact into one
+panel with a repeat count. When two counters share those clicks and finish at
+different times, the shared clicks stay nested in one panel and the remaining
+counter continues in the next panel. It does not persist a second model.
 
 ### `src/merge.ts`
 
@@ -92,7 +96,7 @@ so a conflicting key can be chosen without dropping entries the other side added
 All extension, presentation, export, and MCP asset reads must use these helpers.
 Add security tests for path-handling changes.
 
-`src/counter.ts` formats and interpolates counter values. `src/html-embed.ts` wraps embed markup in a document whose CSP blocks network access and parent access. Presentation and web export load that document with `srcdoc`. The editor loads the same document from the loopback embed host. `src/vector.ts`, `src/charts.ts`, `src/chart-sheet.ts`, `src/mermaid.ts`, `src/groups.ts`, and `src/compose.ts` own
+`src/counter.ts` formats and interpolates counter values. Prefix and suffix stay outside the padded digit body. `format` or the width of `from`/`to` keeps each digit in a fixed slot. Presentation shows the authored counter `value` unless a count animation targets that counter, in which case it starts at `from` and stays visible. A `step` count adds `countBy` or `step` on each click until `to`. A `stages` count advances one stage per click until the last stage. A `count` step with `countMode: "state"` reads `morphTo`, defaulting to state 2. `src/html-embed.ts` wraps embed markup in a document whose CSP blocks network access and parent access. Presentation and web export load that document with `srcdoc`. The editor loads the same document from the loopback embed host and does not send pointer events into it. A lone YouTube iframe is rendered as a cross-origin YouTube player. `src/vector.ts`, `src/charts.ts`, `src/chart-sheet.ts`, `src/mermaid.ts`, `src/groups.ts`, and `src/compose.ts` own
 connector geometry, chart markup, chart grids parsed from text or XLSX, Mermaid SVG, group membership, and the layout/component
 paint order. `render.ts` and the editor call those helpers instead of keeping
 a second implementation. `mermaidMarkup` renders `source` with Pele, rejects

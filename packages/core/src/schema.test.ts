@@ -191,8 +191,54 @@ describe("deck schema", () => {
       type: "audio",
       src: "clip.mp3",
       storage: "embedded",
-      playback: { mode: "manual", muted: false, loop: false, controls: true }
+      playback: { mode: "manual", muted: false, loop: false, controls: true, display: "controls" }
     });
+  });
+
+  it("round trips audio display and a morph pose audioPlay flag", () => {
+    const deck = createDeck();
+    const raw = JSON.parse(serializeDeck(deck));
+    raw.slides[0].elements.push({
+      id: "audio-1",
+      morphKey: "audio-morph",
+      type: "audio",
+      src: "clip.mp3",
+      x: 96,
+      y: 140,
+      width: 640,
+      height: 80,
+      z: 1,
+      playback: { display: "hidden" }
+    });
+    raw.slides[0].morphStates = [{ id: "state-1", poses: { "audio-1": { x: 96, y: 140, width: 640, height: 80, audioPlay: true } } }];
+    const parsed = parseDeckText(JSON.stringify(raw));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.deck.slides[0]!.elements.at(-1)).toMatchObject({ playback: { display: "hidden" } });
+    expect(parsed.deck.slides[0]!.morphStates[0]!.poses["audio-1"]?.audioPlay).toBe(true);
+  });
+
+  it("round trips a counter format and rejects an unknown format", () => {
+    const deck = createDeck();
+    const raw = JSON.parse(serializeDeck(deck));
+    raw.slides[0].elements.push({
+      id: "counter-1",
+      morphKey: "counter-morph",
+      type: "counter",
+      x: 96,
+      y: 140,
+      width: 480,
+      height: 160,
+      z: 1,
+      format: "%03d",
+      style: {}
+    });
+    const parsed = parseDeckText(JSON.stringify(raw));
+    expect(parsed.ok, parsed.ok ? "" : parsed.message).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.deck.slides[0]!.elements.at(-1)).toMatchObject({ type: "counter", format: "%03d", prefix: "", suffix: "" });
+    raw.slides[0].elements.at(-1).format = "width-3";
+    expect(parseDeckText(JSON.stringify(raw)).ok).toBe(false);
   });
 
   it("round trips an html embed", () => {

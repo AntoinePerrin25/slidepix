@@ -1,4 +1,4 @@
-import { bibliographyBody, chartMarkup, expandCitationMarkers, fitChromeBox, formatCounter, formatPageLabel, HTML_EMBED_SANDBOX, htmlEmbedDocument, isPlaceholderImage, manimScriptFileLabel, mermaidMarkup, mermaidTheme, paintLayoutElements, renderMarkdown, roundedEdgeFadeMask, slideSize, vectorMarkup, type Citation, type Deck, type MediaStorage, type Slide, type SlideElement } from "@slidepix/core";
+import { bibliographyBody, chartMarkup, counterMarkup, expandCitationMarkers, fitChromeBox, formatPageLabel, HTML_EMBED_SANDBOX, htmlEmbedDocument, isPlaceholderImage, manimScriptFileLabel, mermaidMarkup, mermaidTheme, paintLayoutElements, renderMarkdown, roundedEdgeFadeMask, slideSize, vectorMarkup, YOUTUBE_EMBED_ALLOW, YOUTUBE_EMBED_SANDBOX, youtubeEmbedSrc, type Citation, type Deck, type MediaStorage, type Slide, type SlideElement } from "@slidepix/core";
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { getHtmlEmbedHost, htmlEmbedUrl, publishHtmlEmbed, subscribeHtmlEmbedHost } from "./html-embed-host";
 import { coveredBySelectedGroup } from "./selection";
@@ -198,10 +198,7 @@ function ElementView({
       data-element-id={element.id}
       style={style}
       onMouseDown={(event) => {
-        if ((event.target as HTMLElement).closest("audio,video,iframe")) {
-          event.stopPropagation();
-          return;
-        }
+        if ((event.target as HTMLElement).closest("video")) event.stopPropagation();
         onMouseDown(event);
       }}
       onDoubleClick={onDoubleClick}
@@ -222,16 +219,8 @@ function ElementView({
         />
       )}
       {element.type === "image" && (isPlaceholderImage(element) ? <div className="drawing-placeholder">{element.placeholder?.prompt || "Image"}</div> : <ImageView element={element} src={resolveAsset(element.src, element.storage)} />)}
-      {element.type === "html" && <HtmlEmbed embedKey={`${slideId}:${element.id}`} html={element.html} title={element.alt || element.name || "HTML embed"} interactive={interactive && selected} />}
-      {element.type === "audio" && (
-        <audio
-          src={resolveAsset(element.src, element.storage)}
-          autoPlay={interactive && element.playback.mode === "autoplay"}
-          muted={element.playback.muted}
-          loop={element.playback.loop}
-          controls={interactive && element.playback.controls}
-        />
-      )}
+      {element.type === "html" && <HtmlEmbed embedKey={`${slideId}:${element.id}`} html={element.html} title={element.alt || element.name || "HTML embed"} />}
+      {element.type === "audio" && <AudioView element={element} src={resolveAsset(element.src, element.storage)} />}
       {element.type === "video" && (
         <video
           src={resolveAsset(element.src, element.storage)}
@@ -259,7 +248,7 @@ function ElementView({
       {element.type === "vector" && <div className="vector-frame" dangerouslySetInnerHTML={{ __html: vectorMarkup(element) || `<div class="drawing-placeholder">SVG</div>` }} />}
       {element.type === "chart" && <div className="chart-frame" dangerouslySetInnerHTML={{ __html: chartMarkup(element, peers.filter((item) => item.type === "table")) }} onMouseDown={(event) => { if (selected && (event.target as Element).closest?.("[data-chart-row]")) event.stopPropagation(); }} onPointerDown={(event) => dragChartMark(event, element, selected, onChartValue)} />}
       {element.type === "mermaid" && <div className="mermaid-frame" dangerouslySetInnerHTML={{ __html: mermaidMarkup(element.source, mermaidTheme(theme, element)) }} />}
-      {element.type === "counter" && <div className="slidepix-counter" style={{ fontFamily: element.style.fontFamily, fontSize: element.style.fontSize, fontWeight: element.style.fontWeight, color: element.style.color, textAlign: element.style.textAlign, width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: element.style.textAlign === "left" ? "flex-start" : element.style.textAlign === "right" ? "flex-end" : "center" }}>{formatCounter(element.value, element.decimals, element.prefix, element.suffix)}</div>}
+      {element.type === "counter" && <div className="slidepix-counter" style={{ fontFamily: element.style.fontFamily, fontSize: element.style.fontSize, fontWeight: element.style.fontWeight, color: element.style.color, textAlign: element.style.textAlign, width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: element.style.textAlign === "left" ? "flex-start" : element.style.textAlign === "right" ? "flex-end" : "center" }} dangerouslySetInnerHTML={{ __html: counterMarkup(element) }} />}
       {element.type === "component" && <ComponentView element={element} component={components[element.componentId]} citations={citations} citationFormat={citationFormat} indent={indent} resolveAsset={resolveAsset} theme={theme} />}
       {element.type === "table" && (
         <table
@@ -561,9 +550,19 @@ function embedRevision(html: string): string {
   return (hash >>> 0).toString(16);
 }
 
-function HtmlEmbed({ embedKey, html, title, interactive }: { embedKey: string; html: string; title: string; interactive: boolean }) {
+function AudioView({ element, src }: { element: Extract<SlideElement, { type: "audio" }>; src: string }) {
+  const display = element.playback.display ?? "controls";
+  return <>
+    {display !== "controls" && <div className={`slidepix-audio-icon${display === "hidden" ? " hidden-audio" : ""}`} aria-hidden="true" />}
+    <audio src={src} muted={element.playback.muted} loop={element.playback.loop} controls={display === "controls" && element.playback.controls} style={{ pointerEvents: "none", opacity: display === "controls" ? 1 : 0 }} />
+  </>;
+}
+
+function HtmlEmbed({ embedKey, html, title }: { embedKey: string; html: string; title: string }) {
+  const youtube = youtubeEmbedSrc(html);
   const [src, setSrc] = useState<string>();
   useEffect(() => {
+    if (youtube) return;
     let cancelled = false;
     let blob: string | undefined;
     const load = async () => {
@@ -588,8 +587,9 @@ function HtmlEmbed({ embedKey, html, title, interactive }: { embedKey: string; h
       unsubscribe();
       if (blob) URL.revokeObjectURL(blob);
     };
-  }, [embedKey, html]);
-  return <iframe className="slidepix-html-frame" title={title} sandbox={HTML_EMBED_SANDBOX} src={src} style={{ pointerEvents: interactive ? "auto" : "none" }} />;
+  }, [embedKey, html, youtube]);
+  if (youtube) return <iframe className="slidepix-html-frame" title={title} sandbox={YOUTUBE_EMBED_SANDBOX} src={youtube} allow={YOUTUBE_EMBED_ALLOW} allowFullScreen referrerPolicy="strict-origin-when-cross-origin" style={{ pointerEvents: "none" }} />;
+  return <iframe className="slidepix-html-frame" title={title} sandbox={HTML_EMBED_SANDBOX} src={src} style={{ pointerEvents: "none" }} />;
 }
 
 export function slidePoint(event: { clientX: number; clientY: number; currentTarget: EventTarget | null; target?: EventTarget | null }, page: { width: number; height: number }, zoom = 1): { x: number; y: number } {

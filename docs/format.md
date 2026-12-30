@@ -126,15 +126,16 @@ the first step follows `start`, and later steps follow `mode`. Playback still
 reads `trigger`. A `fly` step with no `direction` enters from the left or
 leaves toward the left. A `pop` step grows past its size, then settles; an
 exit grows slightly, then shrinks away. A `count` step targets a `counter`.
-`countMode` is `step` (add `countBy` or the counter `step`), `stages` (advance
-through `stages` or jump to `countStage`), `state` (read `value` from
-`morphStates[morphTo]`), or `to` (`countTo`). `countCurve` is `linear`,
+`countMode` is `step` (add `countBy` or the counter `step` on each click until
+`to`), `stages` (advance through `stages` or jump to `countStage`, one stage
+per click until the last stage), `state` (read `value` from
+`morphStates[morphTo]`, defaulting to state 2), or `to` (`countTo`). `countCurve` is `linear`,
 `ease-in` (slow then fast), or `ease-out` (fast then slow). `countMotion` is
 `none`, `pulse` (grow then shrink), or `slide` (digits fade in from the top and
 out toward the bottom). A `morph` step moves every element to the pose stored
 in `morphStates[morphTo]`. `morphStates` is an ordered list of `{ id, poses }`.
 Each pose stores `x`, `y`, `width`, `height`, `rotation`, and `opacity` for one
-element id, and a counter pose may also store `value`. The saved element geometry is morph state 1.
+element id, a counter pose may also store `value`, and an audio pose may store `audioPlay`. The saved element geometry is morph state 1.
 Background images stretch to the exact logical slide
 rectangle in every renderer and export. A bibliography slide lists the deck's
 reference file. Text can cite an entry with `[@citation-key]`; the in-slide
@@ -174,15 +175,27 @@ override the deck theme for that diagram. The shared renderer draws that source
 as SVG, including indented diagrams such as mindmap. Invalid
 source stays in the deck and the element shows the parse error.
 A `counter` stores `value`, `from`, `to`, `step`, optional `stages`, `decimals`,
-`prefix`, `suffix`, `curve`, `motion`, `bindMorph`, and text style.
+`prefix`, `suffix`, `format`, `curve`, `motion`, `bindMorph`, and text style. `from` is
+the presentation start, `to` is the end of a step count, and `step` is the
+increment. `format` accepts a C-style width such as `%3d`, `%03d`, or `%5.2f`.
+An empty format still reserves the digit width of `from`, `to`, `value`, and
+`stages`, so prefix, suffix, and digits keep the same place while the value
+changes. Presentation shows `value` unless a count animation targets that
+counter, in which case it starts at `from` and stays visible. A step or stages
+count keeps the following clicks on the slide until that end value.
 An `html` element stores inline `html` (at most 200000 characters). The shared
 renderer paints it in a sandboxed iframe with `allow-scripts allow-forms` and
-without `allow-same-origin`. Project and web export keep the inline markup.
-PDF, PNG, and PowerPoint use a labeled still or placeholder.
+without `allow-same-origin`. A lone YouTube iframe is rendered as a cross-origin
+YouTube player instead. The editor preview does not receive pointer events.
+Present keeps clicks inside the embed from advancing the slide. Project and web
+export keep the inline markup. PDF, PNG, and PowerPoint use a labeled still or
+placeholder.
 Image, video, and audio elements also carry `storage: "linked" | "embedded"`; the
 `src` string alone is never enough to decide its security boundary. A video
 poster uses `posterStorage` (`embedded` when omitted) and is resolved like
 `src`. Video and audio `playback` defaults to manual, unmuted, not looping, with controls.
+Audio `playback.display` is `controls`, `icon`, or `hidden`. A morph pose may
+set `audioPlay` so that state starts or pauses the clip.
 Optional
 `lockAspectRatio` defaults to on. `aspectRatio` is the ratio of the current
 media frame (width divided by height): new media starts at its source ratio,

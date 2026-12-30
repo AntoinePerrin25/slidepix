@@ -106,6 +106,7 @@ function compactElement(element: SlideElement) {
   } else if (element.type === "image" || element.type === "video" || element.type === "audio") {
     view.src = element.src;
     view.storage = element.storage;
+    if (element.type === "audio") view.display = element.playback.display;
   } else if (element.type === "table") {
     view.rows = element.rows;
     view.columns = element.columns;

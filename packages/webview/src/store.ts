@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import {
   addMorphState,
+  captureMorphPose,
   mergeDecks,
   persistDeckMorphStates,
   removeMorphState,
@@ -402,7 +403,7 @@ function syncShowingMorphStates(deck: Deck, showing: Record<string, number>): vo
     for (const state of slide.morphStates) {
       for (const id of Object.keys(state.poses)) if (!ids.has(id)) delete state.poses[id];
       for (const element of slide.elements) {
-        if (!state.poses[element.id]) state.poses[element.id] = { x: element.x, y: element.y, width: element.width, height: element.height, rotation: element.rotation, opacity: element.opacity };
+        if (!state.poses[element.id]) state.poses[element.id] = captureMorphPose(element);
       }
     }
   }

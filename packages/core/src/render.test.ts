@@ -74,7 +74,7 @@ describe("shared document rendering", () => {
     const html = renderDeckDocument(createDeck("Chain"), undefined, { mode: "present" });
     expect(html).toContain("const slides=[...document.querySelectorAll('.slidepix-slide')],transitions=");
     expect(html).toContain(",offsets=");
-    expect(html).toContain("play(line[step],offs[step]||0)");
+    expect(html).toContain("play(current,offs[step]||0)");
     expect(html).toContain("frames=a.effect==='pop'?(a.phase==='exit'?popOut:popIn):a.phase==='exit'?[shown,hidden]");
     expect(html).toContain("function clearTimers()");
     expect(html).not.toContain("</script><script>");
@@ -112,9 +112,12 @@ describe("shared document rendering", () => {
       z: 1,
       playback: { mode: "autoplay", muted: true, loop: true, controls: true }
     }));
-    const html = renderDeckDocument(deck);
+    const html = renderDeckDocument(deck, undefined, { mode: "present" });
     expect(html).toContain("slidepix-audio");
-    expect(html).toContain('<audio src="clip.mp3" autoplay muted loop controls>');
+    expect(html).toContain('<audio src="clip.mp3" preload="metadata" autoplay muted loop controls>');
+    expect(html).toContain("data-audio-display=\"controls\"");
+    expect(html).toContain("function bindAudioControls");
+    expect(html).toContain("pending*total");
   });
 
   it("renders a sandboxed html embed and holds slide advance while the pointer is inside", () => {
@@ -172,13 +175,48 @@ describe("shared document rendering", () => {
       y: 100,
       width: 400,
       height: 140,
-      value: 0,
+      value: 42,
       style: {}
     }));
     const html = renderDeckDocument(deck, undefined, { mode: "present" });
     expect(html).toContain("slidepix-counter");
     expect(html).toContain("a.effect==='count'");
     expect(html).toContain("function playCount");
+    expect(html).toContain("function counterStart");
+    expect(html).toContain("data-authored-value=\"42\"");
+    expect(html).toContain("dataset.authoredValue");
+    expect(html).toContain(".slidepix-counter[data-counter-id]");
+    expect(html).toContain("a.morphTo??1");
+    expect(html).toContain("a.phase==='entrance'&&e");
+    expect(html).toContain("a.effect!=='count'");
+    expect(html).toContain("countUnfinished");
+    expect(html).toContain("motion==='slide'?'slide'");
+    expect(html).toContain("function paintGlyph");
+    expect(html).toContain("slidepix-counter-affix");
+    expect(html).toContain("position:absolute;left:0;right:0;top:0");
+    expect(html).toContain("holds.filter(countUnfinished)");
+    expect(html).toContain("slidepix-counter-digit");
+    expect(html).toContain(">4</span>");
+    expect(html).toContain(">2</span>");
+  });
+
+  it("renders a lone YouTube iframe as a cross-origin player", () => {
+    const deck = createDeck("YouTube");
+    deck.slides[0]!.elements.push(elementSchema.parse({
+      id: "html-yt",
+      morphKey: "html-yt",
+      type: "html",
+      html: `<iframe width="560" height="315" src="https://www.youtube.com/embed/c-xaaEiyxA4?si=Y8FVUZEPqfOYPx-9" title="YouTube video player" frameborder="0" allowfullscreen></iframe>`,
+      x: 96,
+      y: 140,
+      width: 960,
+      height: 540,
+      z: 1
+    }));
+    const html = renderDeckDocument(deck, undefined, { mode: "present" });
+    expect(html).toContain('src="https://www.youtube.com/embed/c-xaaEiyxA4"');
+    expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"');
+    expect(html).not.toContain("srcdoc=");
   });
 
   it("plays appear-with-animation as a grow-then-settle pop", () => {

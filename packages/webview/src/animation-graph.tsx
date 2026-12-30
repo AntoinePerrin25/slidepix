@@ -2,21 +2,21 @@ import { animationGraph, animationGraphTicks, describeAnimationEffect, type Anim
 import type { Slide, SlideElement } from "@slidepix/core";
 
 export function AnimationTimelineGraph({ slide, selectedId, selectElement, openClicks, toggleClick }: { slide: Slide; selectedId?: string; selectElement(id?: string): void; openClicks: ReadonlySet<number>; toggleClick(click: number): void }) {
-  const clicks = animationGraph(slide.timeline);
+  const clicks = animationGraph(slide.timeline, slide.elements);
   const labels = new Map(slide.elements.map((element) => [element.id, elementLabel(element)]));
   return <section className="animation-graph" aria-label="Animation timing graph">
     {slide.advance === "afterPrevious" && <p className="animation-graph-advance">This slide starts {slide.advanceDelayMs}ms after the previous slide finishes.</p>}
     {clicks.length === 0 ? <p className="panel-help">No animations on this slide.</p> : clicks.map((click) => {
       const span = Math.max(click.endMs, 1);
       const open = openClicks.has(click.click);
-      return <div key={click.click} className="animation-graph-click">
+      const involved = Boolean(selectedId && click.lanes.some((lane) => lane.targetElementId === selectedId));
+      return <div key={click.click} className={`animation-graph-click${involved ? " involves-selection" : ""}`}>
         <header className="animation-graph-click-head">
           <button type="button" className="animation-collapse" aria-expanded={open} onClick={() => toggleClick(click.click)}>
             <span className={`codicon codicon-chevron-${open ? "down" : "right"}`} />
-            <strong>Click {click.click}</strong>
-            <span>{click.lanes.length} step{click.lanes.length === 1 ? "" : "s"}</span>
+            <strong>{click.repeat > 1 ? `Clicks ${click.click}–${click.clickEnd}` : `Click ${click.click}`}</strong>
+            <span>{click.repeat > 1 ? `×${click.repeat} · ` : ""}{click.lanes.length} step{click.lanes.length === 1 ? "" : "s"}</span>
           </button>
-          <span>{formatMs(click.endMs)}</span>
         </header>
         {open && <>
         <div className="animation-graph-ruler" aria-hidden="true">
@@ -36,7 +36,7 @@ export function AnimationTimelineGraph({ slide, selectedId, selectElement, openC
             </button>
             <div className="animation-graph-track" role="img" aria-label={laneAria(lane, labels.get(lane.targetElementId))}>
               {lane.offsetMs > 0 && <span className="animation-graph-wait" style={band(0, lane.offsetMs, span)} />}
-              {lane.delayMs > 0 && <span className="animation-graph-delay" style={band(lane.offsetMs, lane.delayMs, span)} />}
+              {lane.delayMs > 0 && <span className="animation-graph-delay" style={band(lane.offsetMs, lane.delayMs, span)}>{formatMs(lane.delayMs)}</span>}
               <span className="animation-graph-bar" data-effect={lane.effect} data-phase={lane.phase} style={band(lane.playMs, Math.max(lane.durationMs, 0), span, true)}>{lane.durationMs ? formatMs(lane.durationMs) : ""}</span>
             </div>
           </div>;

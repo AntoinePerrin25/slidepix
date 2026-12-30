@@ -44,6 +44,7 @@ const CROP_KEYS = ["x", "y", "width", "height"] as const;
 const BORDER_KEYS = ["width", "color"] as const;
 const SHADOW_KEYS = ["enabled", "color", "offsetX", "offsetY", "blur"] as const;
 const PLAYBACK_KEYS = ["mode", "muted", "loop", "controls"] as const;
+const AUDIO_PLAYBACK_KEYS = ["mode", "muted", "loop", "controls", "display"] as const;
 const OUTPUT_MEDIA_KEYS = ["src", "storage"] as const;
 const BEND_KEYS = ["x", "y"] as const;
 const ANCHOR_KEYS = ["x", "y", "elementId", "anchor"] as const;
@@ -56,7 +57,7 @@ const ELEMENT_PATCH: Record<SlideElement["type"], { scalars: readonly string[]; 
   text: { scalars: ["markdown"], nested: { style: TEXT_STYLE_KEYS } },
   image: { scalars: ["src", "storage", "borderRadius", "edgeFade", "lockAspectRatio", "aspectRatio"], nested: { crop: CROP_KEYS, border: BORDER_KEYS } },
   video: { scalars: ["src", "storage", "poster", "posterStorage", "borderRadius", "lockAspectRatio", "aspectRatio"], nested: { playback: PLAYBACK_KEYS } },
-  audio: { scalars: ["src", "storage"], nested: { playback: PLAYBACK_KEYS } },
+  audio: { scalars: ["src", "storage"], nested: { playback: AUDIO_PLAYBACK_KEYS } },
   html: { scalars: ["html"], nested: {} },
   manim: { scalars: ["script", "scene", "output", "orientation", "quality", "transparent", "lockAspectRatio", "aspectRatio"], nested: { outputMedia: OUTPUT_MEDIA_KEYS, playback: PLAYBACK_KEYS } },
   shape: { scalars: ["shape", "fill", "stroke", "strokeWidth", "borderRadius"], nested: { shadow: SHADOW_KEYS } },
@@ -66,7 +67,7 @@ const ELEMENT_PATCH: Record<SlideElement["type"], { scalars: readonly string[]; 
   component: { scalars: ["componentId"], nested: {} },
   chart: { scalars: ["chart", "categories", "series", "legend", "valueLabels"], nested: { dataLink: DATA_LINK_KEYS, sheet: SHEET_KEYS } },
   mermaid: { scalars: ["source", "background", "foreground", "accent"], nested: {} },
-  counter: { scalars: ["value", "from", "to", "step", "stages", "decimals", "prefix", "suffix", "curve", "motion", "bindMorph"], nested: { style: ["fontFamily", "fontSize", "fontWeight", "color", "textAlign"] } }
+  counter: { scalars: ["value", "from", "to", "step", "stages", "decimals", "prefix", "suffix", "format", "curve", "motion", "bindMorph"], nested: { style: ["fontFamily", "fontSize", "fontWeight", "color", "textAlign"] } }
 };
 
 type Storage = "embedded" | "linked";
@@ -335,7 +336,7 @@ function addAnimation(deck: Deck, ref: unknown, input: Record<string, unknown>):
   const groupId = typeof input.groupId === "string" ? input.groupId : undefined;
   const step = animationStepSchema.parse({ id: randomUUID(), phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out", ...input });
   if (!slide.elements.some((element) => element.id === step.targetElementId)) throw new Error(`Unknown element ID: ${step.targetElementId}`);
-  if (step.effect === "morph") prepareMorphAnimation(slide, step);
+  if (step.effect === "morph" || (step.effect === "count" && step.countMode === "state")) prepareMorphAnimation(slide, step);
   const blocks = readAnimationBlocks(slide);
   const groupIndex = groupId === undefined ? undefined : blocks.findIndex((block) => block.kind === "group" && block.group.id === groupId);
   if (groupId !== undefined && (groupIndex === undefined || groupIndex < 0)) throw new Error(`Unknown animation group: ${groupId}`);
@@ -350,7 +351,7 @@ function updateAnimation(deck: Deck, ref: unknown, animationId: unknown, patch: 
   if (!current) throw new Error(`Unknown animation ID: ${id}`);
   const next = animationStepSchema.parse({ ...current, ...pick(patch, ["targetElementId", "phase", "effect", "trigger", "direction", "morphTo", "countMode", "countBy", "countTo", "countStage", "countCurve", "countMotion", "delayMs", "durationMs", "easing", "groupId"]) });
   if (!slide.elements.some((element) => element.id === next.targetElementId)) throw new Error(`Unknown element ID: ${next.targetElementId}`);
-  if (next.effect === "morph") prepareMorphAnimation(slide, next);
+  if (next.effect === "morph" || (next.effect === "count" && next.countMode === "state")) prepareMorphAnimation(slide, next);
   const blocks = readAnimationBlocks(slide).map((block) => {
     if (block.kind === "step") return block.step.id === id ? { kind: "step" as const, step: next } : block;
     return { ...block, members: block.members.map((step) => step.id === id ? next : step) };
@@ -425,7 +426,7 @@ function setMorphPose(deck: Deck, ref: unknown, index: unknown, elementId: unkno
   ensureMorphStates(slide);
   const state = slide.morphStates[index];
   if (!state) throw new Error("Unknown morph state.");
-  state.poses[id] = captureMorphPose({ ...element, ...pick(pose, ["x", "y", "width", "height", "rotation", "opacity", "value"]) } as SlideElement);
+  state.poses[id] = captureMorphPose({ ...element, ...pick(pose, ["x", "y", "width", "height", "rotation", "opacity", "value", "audioPlay"]) } as SlideElement, state.poses[id]);
   return { id };
 }
 
@@ -476,7 +477,7 @@ function elementInput(input: Record<string, unknown>, defaults: ElementDefaults)
     return { ...base, src: input.src, storage: mediaStorage(input.storage), ...(typeof input.poster === "string" ? { poster: input.poster } : {}), posterStorage: mediaStorage(input.posterStorage), borderRadius: numberOr(input.borderRadius, 0), lockAspectRatio: input.lockAspectRatio !== false, ...(typeof input.aspectRatio === "number" ? { aspectRatio: input.aspectRatio } : {}), playback: { mode: "manual", muted: false, loop: false, controls: true, ...knownFields(input.playback, PLAYBACK_KEYS, "playback") } };
   }
   if (type === "audio") {
-    return { ...base, height: numberOr(input.height, 80), src: input.src, storage: mediaStorage(input.storage), playback: { mode: "manual", muted: false, loop: false, controls: true, ...knownFields(input.playback, PLAYBACK_KEYS, "playback") } };
+    return { ...base, height: numberOr(input.height, 80), src: input.src, storage: mediaStorage(input.storage), playback: { mode: "manual", muted: false, loop: false, controls: true, display: "controls", ...knownFields(input.playback, AUDIO_PLAYBACK_KEYS, "playback") } };
   }
   if (type === "html") {
     return { ...base, width: numberOr(input.width, 960), height: numberOr(input.height, 540), html: typeof input.html === "string" ? input.html : "" };
@@ -521,6 +522,7 @@ function elementInput(input: Record<string, unknown>, defaults: ElementDefaults)
       decimals: numberOr(input.decimals, 0),
       prefix: typeof input.prefix === "string" ? input.prefix : "",
       suffix: typeof input.suffix === "string" ? input.suffix : "",
+      format: typeof input.format === "string" ? input.format : "",
       curve: input.curve ?? "linear",
       motion: input.motion ?? "pulse",
       bindMorph: input.bindMorph === true,

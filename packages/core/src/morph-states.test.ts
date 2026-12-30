@@ -38,6 +38,32 @@ describe("morph states", () => {
     expect(removeMorphState(slide, 1, 2)).toBe(1);
     expect(slide.morphStates).toHaveLength(2);
     expect(removeMorphState(slide, 0, 1)).toBe(0);
+  });
+
+  it("keeps audioPlay on a morph pose when the slide geometry is synced", () => {
+    const deck = createDeck("Audio morph");
+    const slide = deck.slides[0]!;
+    slide.elements.push({
+      id: "audio-1",
+      morphKey: "audio-1",
+      type: "audio",
+      src: "clip.mp3",
+      storage: "embedded",
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 80,
+      rotation: 0,
+      opacity: 1,
+      z: 1,
+      locked: false,
+      hidden: false,
+      playback: { mode: "manual", muted: false, loop: false, controls: true, display: "icon" }
+    });
+    addMorphState(slide, 0);
+    slide.morphStates[0]!.poses["audio-1"]!.audioPlay = true;
+    persistMorphSlide(slide, 0);
+    expect(slide.morphStates[0]!.poses["audio-1"]?.audioPlay).toBe(true);
     expect(removeMorphState(slide, 0, 0)).toBe(0);
     expect(slide.morphStates).toHaveLength(1);
   });

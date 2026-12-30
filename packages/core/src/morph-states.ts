@@ -8,11 +8,12 @@ export type MorphPose = {
   rotation: number;
   opacity: number;
   value?: number;
+  audioPlay?: boolean;
 };
 
 export type MorphState = Slide["morphStates"][number];
 
-export function captureMorphPose(element: Pick<SlideElement, "x" | "y" | "width" | "height" | "rotation" | "opacity"> & { type?: SlideElement["type"]; value?: number }): MorphPose {
+export function captureMorphPose(element: Pick<SlideElement, "x" | "y" | "width" | "height" | "rotation" | "opacity"> & { type?: SlideElement["type"]; value?: number; audioPlay?: boolean }, previous?: MorphPose): MorphPose {
   const pose: MorphPose = {
     x: element.x,
     y: element.y,
@@ -22,11 +23,12 @@ export function captureMorphPose(element: Pick<SlideElement, "x" | "y" | "width"
     opacity: element.opacity
   };
   if (element.type === "counter" && typeof element.value === "number") pose.value = element.value;
+  if (element.type === "audio") pose.audioPlay = typeof element.audioPlay === "boolean" ? element.audioPlay : previous?.audioPlay ?? false;
   return pose;
 }
 
-export function captureMorphPoses(elements: readonly SlideElement[]): Record<string, MorphPose> {
-  return Object.fromEntries(elements.map((element) => [element.id, captureMorphPose(element)]));
+export function captureMorphPoses(elements: readonly SlideElement[], previous?: Record<string, MorphPose>): Record<string, MorphPose> {
+  return Object.fromEntries(elements.map((element) => [element.id, captureMorphPose(element, previous?.[element.id])]));
 }
 
 export function applyMorphPose(element: SlideElement, pose: MorphPose | undefined): void {
@@ -61,7 +63,7 @@ export function syncMorphState(slide: Slide, index: number): void {
   if (!slide.morphStates.length) return;
   const state = slide.morphStates[clampState(slide, index)];
   if (!state) return;
-  state.poses = captureMorphPoses(slide.elements);
+  state.poses = captureMorphPoses(slide.elements, state.poses);
 }
 
 export function applyMorphState(slide: Slide, index: number): void {
@@ -78,7 +80,7 @@ export function showMorphState(slide: Slide, fromIndex: number, toIndex: number)
 export function addMorphState(slide: Slide, fromIndex: number): number {
   ensureMorphStates(slide);
   syncMorphState(slide, fromIndex);
-  slide.morphStates.push({ id: crypto.randomUUID(), poses: captureMorphPoses(slide.elements) });
+  slide.morphStates.push({ id: crypto.randomUUID(), poses: captureMorphPoses(slide.elements, slide.morphStates[fromIndex]?.poses) });
   return slide.morphStates.length - 1;
 }
 

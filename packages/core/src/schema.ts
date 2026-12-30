@@ -133,6 +133,10 @@ const videoPlaybackSchema = z.object({
   controls: z.boolean().default(true)
 });
 
+const audioPlaybackSchema = videoPlaybackSchema.extend({
+  display: z.enum(["controls", "icon", "hidden"]).default("controls")
+});
+
 export const imageElementSchema = baseElementSchema.extend({
   type: z.literal("image"),
   src: z.string().min(1),
@@ -159,7 +163,7 @@ export const audioElementSchema = baseElementSchema.extend({
   type: z.literal("audio"),
   src: z.string().min(1),
   storage: mediaStorageSchema.default("embedded"),
-  playback: videoPlaybackSchema.default({ mode: "manual", muted: false, loop: false, controls: true })
+  playback: audioPlaybackSchema.default({ mode: "manual", muted: false, loop: false, controls: true, display: "controls" })
 });
 
 export const htmlElementSchema = baseElementSchema.extend({
@@ -286,6 +290,7 @@ export const counterElementSchema = baseElementSchema.extend({
   decimals: z.number().int().min(0).max(6).default(0),
   prefix: z.string().max(40).default(""),
   suffix: z.string().max(40).default(""),
+  format: z.string().max(16).regex(/^$|^%0?\d{0,2}(?:\.\d)?[df]$/).default(""),
   curve: z.enum(["linear", "ease-in", "ease-out"]).default("linear"),
   motion: z.enum(["none", "pulse", "slide"]).default("pulse"),
   bindMorph: z.boolean().default(false),
@@ -369,7 +374,8 @@ export const morphPoseSchema = z.object({
   height: nonNegative,
   rotation: finite.default(0),
   opacity: finite.min(0).max(1).default(1),
-  value: finite.optional()
+  value: finite.optional(),
+  audioPlay: z.boolean().optional()
 });
 
 export const morphStateSchema = z.object({

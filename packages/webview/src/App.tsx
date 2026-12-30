@@ -35,6 +35,7 @@ import {
   slideSize,
   slideAtMorphState,
   morphStateCount,
+  ensureMorphStates,
   fitLockedAspectBox,
   heightForLockedAspect,
   renderMarkdown,
@@ -288,8 +289,14 @@ export default function App() {
         setCroppingId(undefined);
         return;
       }
+      if (!deck || !slide || editingTextId || textEntry) return;
+      if ((event.key === "Delete" || event.key === "Backspace") && selectedElements.length) {
+        event.preventDefault();
+        deleteElements(slide.id, selectedElements.map((item) => item.id), store.mutate, store.selectElement);
+        return;
+      }
       if (!isCanvasShortcutTarget(event.target)) return;
-      if (!deck || !slide || !selectedElements.length || editingTextId || textEntry) return;
+      if (!selectedElements.length) return;
       if ((event.key === "Enter" || event.key === "F2") && selected?.type === "text" && selectedElements.length === 1) {
         event.preventDefault();
         setSelectAllOnEdit(false);
@@ -319,9 +326,6 @@ export default function App() {
         });
         store.scheduleCommit();
         requestAnimationFrame(() => moveableRef.current?.updateRect());
-      } else if (event.key === "Delete" || event.key === "Backspace") {
-        event.preventDefault();
-        deleteElements(slide.id, selectedElements.map((item) => item.id), store.mutate, store.selectElement);
       }
     };
     window.addEventListener("keydown", listener, true);
@@ -362,7 +366,7 @@ export default function App() {
       }
       const common = baseElement(targetElements.length, kind);
       if (kind === "audio") {
-        targetElements.push({ ...common, type: "audio", src: result.reference, storage: result.storage, height: 80, playback: { mode: "manual", muted: false, loop: false, controls: true } });
+        targetElements.push({ ...common, type: "audio", src: result.reference, storage: result.storage, height: 80, playback: { mode: "manual", muted: false, loop: false, controls: true, display: "controls" } });
         return;
       }
       targetElements.push(kind === "image"
@@ -500,6 +504,7 @@ export default function App() {
       decimals: 0,
       prefix: "",
       suffix: "",
+      format: "",
       curve: "linear",
       motion: "pulse",
       bindMorph: false,
@@ -2047,6 +2052,7 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
   collapsed: boolean; onToggleCollapse(): void; tab: Tab; setTab(tab: Tab): void; deck: Deck; slide: Slide; element?: SlideElement; layers: SlideElement[]; slotElement?: SlideElement; designTarget?: { kind: "layout" | "component"; id: string }; setDesignTarget(target?: { kind: "layout" | "component"; id: string }): void; citations: readonly Citation[]; cropping: boolean; batchShapeEdit: boolean; setBatchShapeEdit(enabled: boolean): void; assetUrl(reference: string, storage: MediaStorage): string; mutate(fn: (deck: Deck) => void): void; preview(fn: (deck: Deck) => void): void; scheduleCommit(): void; commit(): void; selectElement(id?: string, additive?: boolean): void; editText(id: string): void; editImage(id: string): void; editChart(id: string): void; relinkMedia(kind: "image" | "video" | "audio", id: string): void; chooseBackgroundImage(): void; chooseSlotImage(id: string): void;
 }) {
   const selectedIds = useDeckStore((state) => state.selectedElementIds);
+  const morphIndex = useDeckStore((state) => state.morphStates[slide.id] ?? 0);
   const page = slideSize(deck.size, designTarget?.kind === "component" ? "landscape" : slide.orientation);
   const update = (patch: Partial<SlideElement>) => element && mutate((draft) => Object.assign(findElement(draft, slide.id, element.id)!, patch));
   const paintSelected = (fn: (target: SlideElement) => void, live = true) => {
@@ -2149,6 +2155,7 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
             <NumberField label="Decimals" value={element.decimals} min={0} max={6} onChange={(decimals) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.decimals = Math.max(0, Math.min(6, Math.round(decimals))); })} onCommit={commit} />
             <label>Prefix<input value={element.prefix} onChange={(event) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.prefix = event.target.value; })} onBlur={commit} /></label>
             <label>Suffix<input value={element.suffix} onChange={(event) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.suffix = event.target.value; })} onBlur={commit} /></label>
+            <label>Format<input value={element.format} placeholder="%3d or %03d" onChange={(event) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.format = event.target.value; })} onBlur={() => { if (element.format && !/^%0?\d{0,2}(?:\.\d)?[df]$/.test(element.format)) preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.format = ""; }); commit(); }} /></label>
             <label>Curve<select value={element.curve} onChange={(event) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.curve = event.target.value as typeof element.curve; })}><option value="linear">Linear</option><option value="ease-in">Slow then fast</option><option value="ease-out">Fast then slow</option></select></label>
             <label>Motion<select value={element.motion} onChange={(event) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.motion = event.target.value as typeof element.motion; })}><option value="none">None</option><option value="pulse">Grow then shrink</option><option value="slide">Slide digits</option></select></label>
             <CheckboxField label="Bind to morph states" checked={element.bindMorph} onChange={(bindMorph) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.bindMorph = bindMorph; })} />
@@ -2219,7 +2226,7 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
           </>}
           {element.type === "html" && <>
             <label>HTML<textarea value={element.html} onChange={(event) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "html") target.html = event.target.value; })} onBlur={commit} /></label>
-            <p className="panel-help">The embed runs in a sandboxed frame. Script cannot reach the editor, the parent page, or the network.</p>
+            <p className="panel-help">The editor shows a still preview of the embed. Present runs it in a sandboxed frame. Script cannot reach the editor, the parent page, or the network.</p>
           </>}
           {element.type === "audio" && <>
             <div className="media-source-card"><span className={`storage-badge ${element.storage}`}>{element.storage}</span><code title={element.src}>{element.src}</code><div><button onClick={() => relinkMedia("audio", element.id)}>Choose linked file…</button>{element.storage === "linked" && <button onClick={() => useDeckStore.getState().postDeferred({ version: 2, type: "embedMedia", elementIds: [element.id] })}>Embed in .assets</button>}</div></div>
@@ -2227,6 +2234,8 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
             <CheckboxField label="Muted" checked={element.playback.muted} onChange={(muted) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "audio") target.playback.muted = muted; })} />
             <CheckboxField label="Loop" checked={element.playback.loop} onChange={(loop) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "audio") target.playback.loop = loop; })} />
             <CheckboxField label="Controls" checked={element.playback.controls} onChange={(controls) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "audio") target.playback.controls = controls; })} />
+            <label>Display<select value={element.playback.display ?? "controls"} onChange={(event) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "audio") target.playback.display = event.target.value as "controls" | "icon" | "hidden"; })}><option value="controls">Player</option><option value="icon">Icon</option><option value="hidden">Hidden</option></select></label>
+            {slide.morphStates.length > 0 && <CheckboxField label="Play on this morph state" checked={Boolean(slide.morphStates[morphIndex]?.poses[element.id]?.audioPlay)} onChange={(audioPlay) => mutate((draft) => { const targetSlide = draft.slides.find((item) => item.id === slide.id); if (!targetSlide) return; ensureMorphStates(targetSlide); const pose = targetSlide.morphStates[morphIndex]?.poses[element.id]; if (pose) pose.audioPlay = audioPlay; })} />}
           </>}
           {element.type === "video" && <>
             <label>Playback<select value={element.playback.mode} onChange={(event) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "video") target.playback.mode = event.target.value as "manual" | "autoplay"; })}><option value="manual">Manual</option><option value="autoplay">Autoplay</option></select></label>

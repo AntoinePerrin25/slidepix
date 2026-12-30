@@ -92,7 +92,7 @@ including thumbnails.
   duplicate them, because selection and Moveable target lookup require a unique
   main-canvas element.
 - A locked item cannot be manipulated from the canvas.
-- Deleting an element also removes timeline steps that target it.
+- Deleting an element also removes timeline steps that target it. Backspace and Delete remove the current selection unless a text field is focused.
 - Selecting another slide clears element selection and leaves layout or
   component editing. Deleting the displayed slide selects the next slide, or
   the previous one when it was last. Duplicating a slide selects the copy.
@@ -155,7 +155,7 @@ including thumbnails.
   advanced editor, and table cells; Shift+Tab removes one. Rendered text keeps
   those stops. Text properties include **Vertical spacing**, which sets
   `lineHeight`.
-- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. The scrollbar is hidden. An arrow in a rectangle at the end of each row scrolls further; trackpad and wheel scrolling still work. Insert groups **Media** (text, image, video, audio, HTML, counter), **Shape** (rectangle, circle, triangle, path, SVG), and **Arrow** (arrow, elbow). HTML embeds render in a sandboxed iframe loaded from the tokenized loopback host. Clicking an unselected embed selects it; a selected embed receives pointer events. Template, Shape, Arrow, and the other ribbon menus open above that formatting row. **Changes**, beside Undo and Redo, asks the host for the committed file and opens a before/after slide view. Added, removed, and modified elements are outlined and listed. The slide colors themselves stay unchanged.
+- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. The scrollbar is hidden. An arrow in a rectangle at the end of each row scrolls further; trackpad and wheel scrolling still work. Insert groups **Media** (text, image, video, audio, HTML, counter), **Shape** (rectangle, circle, triangle, path, SVG), and **Arrow** (arrow, elbow). HTML embeds render as a non-interactive preview in the editor; Present runs the sandboxed iframe and keeps clicks inside it from advancing the slide. A lone YouTube iframe plays as a YouTube player. Audio can show the player, a speaker icon, or stay hidden, and a morph state can start or pause it. Selecting an element opens and highlights the timeline clicks, groups, and entrances that change it. Template, Shape, Arrow, and the other ribbon menus open above that formatting row. **Changes**, beside Undo and Redo, asks the host for the committed file and opens a before/after slide view. Added, removed, and modified elements are outlined and listed. The slide colors themselves stay unchanged.
 - The stable second toolbar row is contextual. Text and table selections expose
   compact typography plus icon-button horizontal/vertical alignment. During
   inline text editing, Bold, Italic, and list actions transform the active
@@ -243,7 +243,7 @@ including thumbnails.
   chained after it. Drag a grip to reorder or move an element between groups.
   A graph above the cards shows each step's target, effect, trigger, delay,
   duration, and chaining for the current slide, including appear, appear with
-  animation, fade, fly, morph, and count. Graph clicks, groups, and cards start collapsed. **Expand all**
+  animation, fade, fly, morph, and count. A new counter count goes to the counter `to`. A step count keeps later clicks on the slide until `to`. The graph puts repeated count clicks into one panel. Two counters that share those clicks stay nested until one of them finishes. Graph clicks, groups, and cards start collapsed. **Expand all**
   and **Collapse all** open or close the graph and the cards together.
   Delay and duration preview while the field changes and commit once on release.
   Arrows move an element or a whole group. The left arrow on a group's first

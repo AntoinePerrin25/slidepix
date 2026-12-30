@@ -160,7 +160,7 @@ async function addNativeElement(
   const name = nativeObjectName(element, sourceSlide, context.warnings);
   if (element.type === "text") return addTextElement(slide, element, name, sourceSlide, patch, context);
   if (element.type === "counter") {
-    slide.addText(formatCounter(element.value, element.decimals, element.prefix, element.suffix), {
+    slide.addText(formatCounter(element.value, element.decimals, element.prefix, element.suffix, element.format), {
       ...position(element, name),
       fontFace: element.style.fontFamily.split(",")[0]?.replaceAll("\"", "").trim() || "Arial",
       fontSize: Math.max(1, element.style.fontSize * 0.75),

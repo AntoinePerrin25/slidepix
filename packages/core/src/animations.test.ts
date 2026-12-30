@@ -241,6 +241,8 @@ describe("animation groups", () => {
     expect(graph).toHaveLength(2);
     expect(graph[0]).toMatchObject({
       click: 1,
+      clickEnd: 1,
+      repeat: 1,
       endMs: 600,
       lanes: [
         { id: "a", playMs: 0, endMs: 0, effect: "appear" },
@@ -248,12 +250,14 @@ describe("animation groups", () => {
         { id: "c", offsetMs: 0, playMs: 0, endMs: 500, groupId: "g1" }
       ]
     });
-    expect(graph[1]).toMatchObject({ click: 2, endMs: 300, lanes: [{ id: "d", playMs: 0, morphTo: 1 }] });
+    expect(graph[1]).toMatchObject({ click: 2, clickEnd: 2, repeat: 1, endMs: 300, lanes: [{ id: "d", playMs: 0, morphTo: 1 }] });
     expect(describeAnimationEffect({ effect: "fly", direction: "up" })).toBe("fly up");
     expect(describeAnimationEffect({ effect: "morph", morphTo: 2 })).toBe("morph to 3");
     expect(describeAnimationEffect({ effect: "fade" })).toBe("fade");
     expect(animationGraphTicks(0)).toEqual([0]);
-    expect(animationGraphTicks(500)).toEqual([0, 200, 400, 500]);
+    expect(animationGraphTicks(500)).toEqual([0, 200, 500]);
+    expect(animationGraphTicks(1300)).toEqual([0, 500, 1300]);
+    expect(animationGraphTicks(1100)).toEqual([0, 200, 400, 600, 800, 1100]);
   });
 
   it("graphs a together group as overlapping starts and a chained group after it", () => {
@@ -264,11 +268,88 @@ describe("animation groups", () => {
       grouped("together", [{ ...step("t1", target), durationMs: 400 }, { ...step("t2", target), durationMs: 400 }], "together", "click"),
       grouped("chain", [{ ...step("c1", target), durationMs: 200 }, { ...step("c2", target), durationMs: 200 }], "chain", "chain")
     ]);
-    expect(animationGraph(slide.timeline)[0]?.lanes.map((lane) => [lane.id, lane.offsetMs, lane.trigger])).toEqual([
+    expect(animationGraph(slide.timeline, slide.elements)[0]?.lanes.map((lane) => [lane.id, lane.offsetMs, lane.trigger])).toEqual([
       ["t1", 0, "onClick"],
       ["t2", 0, "withPrevious"],
       ["c1", 400, "afterPrevious"],
       ["c2", 600, "afterPrevious"]
+    ]);
+  });
+
+  it("repeats a step count click until the counter reaches To", () => {
+    const deck = createDeck();
+    const slide = deck.slides[0]!;
+    slide.elements.push({
+      id: "counter-1",
+      morphKey: "counter-1",
+      type: "counter",
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 120,
+      rotation: 0,
+      opacity: 1,
+      z: 1,
+      locked: false,
+      hidden: false,
+      value: 0,
+      from: 0,
+      to: 3,
+      step: 1,
+      stages: [],
+      decimals: 0,
+      prefix: "",
+      suffix: "",
+      format: "",
+      curve: "linear",
+      motion: "slide",
+      bindMorph: false,
+      style: { fontFamily: "system-ui", fontSize: 72, fontWeight: 700, color: "#111827", textAlign: "center" }
+    });
+    slide.timeline = [{ id: "count-1", targetElementId: "counter-1", phase: "entrance", effect: "count", trigger: "onClick", countMode: "step", countBy: 1, delayMs: 0, durationMs: 800, easing: "ease-out" }];
+    expect(animationGraph(slide.timeline, slide.elements)).toEqual([
+      expect.objectContaining({ click: 1, clickEnd: 3, repeat: 3, lanes: [expect.objectContaining({ id: "count-1" })] })
+    ]);
+  });
+
+  it("compacts nested counter step clicks until one counter finishes", () => {
+    const deck = createDeck();
+    const slide = deck.slides[0]!;
+    const counter = (id: string, to: number) => ({
+      id,
+      morphKey: id,
+      type: "counter" as const,
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 120,
+      rotation: 0,
+      opacity: 1,
+      z: 1,
+      locked: false,
+      hidden: false,
+      value: 0,
+      from: 0,
+      to,
+      step: 1,
+      stages: [],
+      decimals: 0,
+      prefix: "",
+      suffix: "",
+      format: "",
+      curve: "linear" as const,
+      motion: "slide" as const,
+      bindMorph: false,
+      style: { fontFamily: "system-ui", fontSize: 72, fontWeight: 700, color: "#111827", textAlign: "center" as const }
+    });
+    slide.elements.push(counter("counter-a", 3), counter("counter-b", 2));
+    slide.timeline = [
+      { id: "count-a", targetElementId: "counter-a", phase: "entrance", effect: "count", trigger: "onClick", countMode: "step", countBy: 1, delayMs: 0, durationMs: 800, easing: "ease-out" },
+      { id: "count-b", targetElementId: "counter-b", phase: "entrance", effect: "count", trigger: "withPrevious", countMode: "step", countBy: 1, delayMs: 0, durationMs: 800, easing: "ease-out" }
+    ];
+    expect(animationGraph(slide.timeline, slide.elements).map((click) => [click.click, click.clickEnd, click.repeat, click.lanes.map((lane) => lane.id)])).toEqual([
+      [1, 2, 2, ["count-a", "count-b"]],
+      [3, 3, 1, ["count-a"]]
     ]);
   });
 });

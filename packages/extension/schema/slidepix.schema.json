@@ -1210,7 +1210,8 @@
                         "mode": "manual",
                         "muted": false,
                         "loop": false,
-                        "controls": true
+                        "controls": true,
+                        "display": "controls"
                       },
                       "type": "object",
                       "properties": {
@@ -1233,13 +1234,23 @@
                         "controls": {
                           "default": true,
                           "type": "boolean"
+                        },
+                        "display": {
+                          "default": "controls",
+                          "type": "string",
+                          "enum": [
+                            "controls",
+                            "icon",
+                            "hidden"
+                          ]
                         }
                       },
                       "required": [
                         "mode",
                         "muted",
                         "loop",
-                        "controls"
+                        "controls",
+                        "display"
                       ],
                       "additionalProperties": false
                     }
@@ -3009,6 +3020,12 @@
                       "type": "string",
                       "maxLength": 40
                     },
+                    "format": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 16,
+                      "pattern": "^$|^%0?\\d{0,2}(?:\\.\\d)?[df]$"
+                    },
                     "curve": {
                       "default": "linear",
                       "type": "string",
@@ -3100,6 +3117,7 @@
                     "decimals",
                     "prefix",
                     "suffix",
+                    "format",
                     "curve",
                     "motion",
                     "bindMorph",
@@ -3826,7 +3844,8 @@
                         "mode": "manual",
                         "muted": false,
                         "loop": false,
-                        "controls": true
+                        "controls": true,
+                        "display": "controls"
                       },
                       "type": "object",
                       "properties": {
@@ -3849,13 +3868,23 @@
                         "controls": {
                           "default": true,
                           "type": "boolean"
+                        },
+                        "display": {
+                          "default": "controls",
+                          "type": "string",
+                          "enum": [
+                            "controls",
+                            "icon",
+                            "hidden"
+                          ]
                         }
                       },
                       "required": [
                         "mode",
                         "muted",
                         "loop",
-                        "controls"
+                        "controls",
+                        "display"
                       ],
                       "additionalProperties": false
                     }
@@ -5625,6 +5654,12 @@
                       "type": "string",
                       "maxLength": 40
                     },
+                    "format": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 16,
+                      "pattern": "^$|^%0?\\d{0,2}(?:\\.\\d)?[df]$"
+                    },
                     "curve": {
                       "default": "linear",
                       "type": "string",
@@ -5716,6 +5751,7 @@
                     "decimals",
                     "prefix",
                     "suffix",
+                    "format",
                     "curve",
                     "motion",
                     "bindMorph",
@@ -6071,6 +6107,9 @@
                       },
                       "value": {
                         "type": "number"
+                      },
+                      "audioPlay": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -6804,7 +6843,8 @@
                         "mode": "manual",
                         "muted": false,
                         "loop": false,
-                        "controls": true
+                        "controls": true,
+                        "display": "controls"
                       },
                       "type": "object",
                       "properties": {
@@ -6827,13 +6867,23 @@
                         "controls": {
                           "default": true,
                           "type": "boolean"
+                        },
+                        "display": {
+                          "default": "controls",
+                          "type": "string",
+                          "enum": [
+                            "controls",
+                            "icon",
+                            "hidden"
+                          ]
                         }
                       },
                       "required": [
                         "mode",
                         "muted",
                         "loop",
-                        "controls"
+                        "controls",
+                        "display"
                       ],
                       "additionalProperties": false
                     }
@@ -8603,6 +8653,12 @@
                       "type": "string",
                       "maxLength": 40
                     },
+                    "format": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 16,
+                      "pattern": "^$|^%0?\\d{0,2}(?:\\.\\d)?[df]$"
+                    },
                     "curve": {
                       "default": "linear",
                       "type": "string",
@@ -8694,6 +8750,7 @@
                     "decimals",
                     "prefix",
                     "suffix",
+                    "format",
                     "curve",
                     "motion",
                     "bindMorph",

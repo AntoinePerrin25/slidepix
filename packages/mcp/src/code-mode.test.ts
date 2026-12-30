@@ -219,7 +219,12 @@ describe("code mode", () => {
     await executeDeck(file, `slidepix.addElement(1, { type: "audio", src: "clip.mp3", storage: "linked", playback: { mode: "autoplay" } }); return true;`);
     const deck = await readDeck(file);
     const audio = deck.slides[0]!.elements.find((element) => element.type === "audio");
-    expect(audio).toMatchObject({ type: "audio", src: "clip.mp3", storage: "linked", height: 80, playback: { mode: "autoplay" } });
+    expect(audio).toMatchObject({ type: "audio", src: "clip.mp3", storage: "linked", height: 80, playback: { mode: "autoplay", display: "controls" } });
+    await executeDeck(file, `slidepix.updateElement(1, ${JSON.stringify(audio!.id)}, { playback: { display: "icon" } }); slidepix.addMorphState(1); slidepix.setMorphPose(1, 1, ${JSON.stringify(audio!.id)}, { audioPlay: true }); return true;`);
+    const updated = await readDeck(file);
+    const icon = updated.slides[0]!.elements.find((element) => element.type === "audio");
+    expect(icon).toMatchObject({ playback: { display: "icon" } });
+    expect(updated.slides[0]!.morphStates[1]!.poses[icon!.id]?.audioPlay).toBe(true);
     await expect(executeDeck(file, `slidepix.addElement(1, { type: "audio", src: "../secret.mp3", storage: "embedded" }); return true;`)).rejects.toThrow(/escapes/);
   });
 

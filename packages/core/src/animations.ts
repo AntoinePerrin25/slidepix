@@ -1,4 +1,5 @@
-import type { AnimationStep, Slide } from "./schema.js";
+import { countPlayCount } from "./counter.js";
+import type { AnimationStep, Slide, SlideElement } from "./schema.js";
 
 export type AnimationGroup = Slide["animationGroups"][number];
 export type AnimationBlock =
@@ -186,6 +187,9 @@ export type AnimationGraphLane = {
   trigger: AnimationStep["trigger"];
   direction?: AnimationStep["direction"];
   morphTo?: number;
+  countMode?: AnimationStep["countMode"];
+  countBy?: number;
+  countTo?: number;
   delayMs: number;
   durationMs: number;
   /** Start of the wait relative to this click, from `animationOffsets`. */
@@ -198,6 +202,10 @@ export type AnimationGraphLane = {
 
 export type AnimationGraphClick = {
   click: number;
+  /** Last presentation click covered by this panel when step counts are compacted. */
+  clickEnd: number;
+  /** How many presentation clicks this panel stands for. */
+  repeat: number;
   endMs: number;
   lanes: AnimationGraphLane[];
 };
@@ -220,16 +228,16 @@ export function animationOffsets(steps: readonly Pick<AnimationStep, "trigger" |
   return offsets;
 }
 
-/** Derived Gantt view of a slide timeline. Click sequences match presentation `advance()`; times come from `animationOffsets`. */
-export function animationGraph(steps: readonly AnimationStep[]): AnimationGraphClick[] {
+/** Derived Gantt view of a slide timeline. Click sequences match presentation `advance()`; times come from `animationOffsets`. Step and stages counts compact into one panel, unless two counters share clicks and then finish at different times. */
+export function animationGraph(steps: readonly AnimationStep[], elements: readonly SlideElement[] = []): AnimationGraphClick[] {
   if (!steps.length) return [];
   const offsets = animationOffsets(steps);
-  const clicks: AnimationGraphClick[] = [];
+  const groups: AnimationGraphClick[] = [];
   steps.forEach((step, index) => {
-    if (step.trigger === "onClick" || clicks.length === 0) {
-      clicks.push({ click: clicks.length + 1, endMs: 0, lanes: [] });
+    if (step.trigger === "onClick" || groups.length === 0) {
+      groups.push({ click: groups.length + 1, clickEnd: groups.length + 1, repeat: 1, endMs: 0, lanes: [] });
     }
-    const click = clicks[clicks.length - 1]!;
+    const click = groups[groups.length - 1]!;
     const offsetMs = offsets[index] ?? 0;
     const playMs = offsetMs + step.delayMs;
     const endMs = playMs + step.durationMs;
@@ -242,6 +250,9 @@ export function animationGraph(steps: readonly AnimationStep[]): AnimationGraphC
       trigger: step.trigger,
       direction: step.direction,
       morphTo: step.morphTo,
+      countMode: step.countMode,
+      countBy: step.countBy,
+      countTo: step.countTo,
       delayMs: step.delayMs,
       durationMs: step.durationMs,
       offsetMs,
@@ -250,7 +261,39 @@ export function animationGraph(steps: readonly AnimationStep[]): AnimationGraphC
     });
     click.endMs = Math.max(click.endMs, endMs);
   });
+  const clicks: AnimationGraphClick[] = [];
+  let nextClick = 1;
+  for (const group of groups) {
+    const remaining = group.lanes.map((lane) => countLanePlays(lane, elements));
+    let first = true;
+    while (first || remaining.some((plays) => plays > 0)) {
+      const countRemaining = remaining.filter((plays, index) => group.lanes[index]?.effect === "count" && plays > 0);
+      const repeat = countRemaining.length ? Math.min(...countRemaining) : 1;
+      const lanes = group.lanes.filter((lane, index) => lane.effect !== "count" ? first : remaining[index]! > 0)
+        .map((lane) => first ? lane : { ...lane, trigger: "onClick" as const, offsetMs: 0, playMs: lane.delayMs, endMs: lane.delayMs + lane.durationMs });
+      if (!lanes.length) break;
+      clicks.push({
+        click: nextClick,
+        clickEnd: nextClick + repeat - 1,
+        repeat,
+        endMs: Math.max(...lanes.map((lane) => lane.endMs), 0),
+        lanes
+      });
+      nextClick += repeat;
+      for (let index = 0; index < remaining.length; index += 1) {
+        if (group.lanes[index]?.effect === "count" && remaining[index]! > 0) remaining[index]! -= repeat;
+      }
+      first = false;
+    }
+  }
   return clicks;
+}
+
+function countLanePlays(lane: AnimationGraphLane, elements: readonly SlideElement[]): number {
+  if (lane.effect !== "count") return 0;
+  const counter = elements.find((element) => element.id === lane.targetElementId);
+  if (counter?.type !== "counter") return 1;
+  return countPlayCount(counter, { countMode: lane.countMode, countBy: lane.countBy, countTo: lane.countTo, morphTo: lane.morphTo });
 }
 
 export function describeAnimationEffect(step: Pick<AnimationStep, "effect" | "direction" | "morphTo" | "countMode">): string {
@@ -266,7 +309,11 @@ export function animationGraphTicks(endMs: number): number[] {
   const step = endMs <= 400 ? 100 : endMs <= 1200 ? 200 : endMs <= 3000 ? 500 : 1000;
   const ticks = [0];
   for (let time = step; time < endMs; time += step) ticks.push(time);
-  if (ticks[ticks.length - 1] !== endMs) ticks.push(endMs);
+  const last = ticks[ticks.length - 1] ?? 0;
+  if (last !== endMs) {
+    if (endMs - last < step * 0.75) ticks[ticks.length - 1] = endMs;
+    else ticks.push(endMs);
+  }
   return ticks;
 }
 

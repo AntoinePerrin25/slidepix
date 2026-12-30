@@ -90,6 +90,9 @@ Detailed ownership and method contracts:
    An HTML embed runs only inside a sandboxed iframe without `allow-same-origin`.
    The editor loads that iframe from a tokenized loopback document so the
    embed keeps its own CSP and is not blocked by the webview nonce policy.
+   The editor preview does not receive pointer events; Present keeps clicks
+   inside the embed from advancing the slide. A lone YouTube iframe is the
+   exception: it loads as a cross-origin YouTube player.
 7. Rendering semantics belong in `@slidepix/core`. Editor, presentation, export,
    and MCP should not independently reinterpret deck fields.
 8. Presentation HTTP and WebSocket services, and the editor HTML-embed host,

@@ -30,7 +30,8 @@ The SlidePix MCP server has four tools: `list_slides`, `inspect_slides`, `search
 - Header, footer, and page numbers are deck-wide. `setHeader` and `setFooter` move them on every slide.
 - Put `[@key]` in the text that cites it. Mark one slide with `bibliography: true`. The list contains only keys that appear, numbered by first appearance from the top of each visible slide.
 - `addElement` for an image, video, or audio element stores a path; it does not copy the file and does not check that the file exists. Use a workspace-relative `src` with `storage: "linked"`, or an existing hash name with `storage: "embedded"`.
-- An `html` element stores inline markup. It runs in a sandboxed iframe and cannot reach the editor.
+- An `html` element stores inline markup. Present runs it in a sandboxed iframe that cannot reach the editor. The editor preview does not take clicks. A lone YouTube iframe is played as a YouTube video.
+- Audio `playback.display` is `controls`, `icon`, or `hidden`. A morph pose `audioPlay` starts or pauses that clip on the state.
 
 ## Surprises
 
@@ -40,7 +41,7 @@ The SlidePix MCP server has four tools: `list_slides`, `inspect_slides`, `search
 - A Markdown `#` heading is drawn at 1.3em of `style.fontSize`. `#` plus 72px is about 94px. For a 64–80px title, omit `#` or lower `fontSize`.
 - `setBibliography({ source })` embeds BibTeX. A short `@misc` entry is enough. Put `[@key]` in the citing text, set `bibliography: true` on one slide, and use `citationFormat: "#sup{@number}"` when the marker should be a superscript number.
 - `hidePageNumber: true` also hides the progress bar.
-- An `entrance` animation stays visible in the editor and is hidden until the click only in presentation mode.
+- An `entrance` animation stays visible in the editor and is hidden until the click only in presentation mode. A counter with a count animation stays visible at `from`. Counter `format` can be `%3d`, `%03d`, or `%5.2f` so digits keep a fixed width.
 - `updateSlide(ref, { advance: "afterPrevious", advanceDelayMs })` chains a slide after the previous one. `addMorphState`, `setMorphPose`, and `addAnimation` with `effect: "morph"` author in-slide morphs. Animation groups use `addAnimationGroup` and `groupId`.
 - `progress`, `titleBox`, `listBox`, `shadow`, and `transition` are objects. `progress: true` throws and saves nothing. Copy the objects in the reference script.
 - Morph needs the same `name` on exactly two slides, and `transition: { type: "morph" }` only on the second. The same name twice on one slide does not morph. A repeated name on any later slide, including a kicker, links those objects.

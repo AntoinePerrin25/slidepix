@@ -60,7 +60,7 @@ elements on that slide, and a position that starts at x 96, y 140 and steps by
 
 `slide()` returns full markdown, the timeline, animation groups, morph states,
 and slide chaining. Text longer than 800 characters also includes
-`preview`. A Mermaid element stores `source`. An HTML embed stores `html`; inspection truncates that markup after 800 characters. `updateElement` applies the schema fields that are safe to change,
+`preview`. A Mermaid element stores `source`. An HTML embed stores `html`; inspection truncates that markup after 800 characters. Audio inspection includes `playback.display`. `updateElement` applies the schema fields that are safe to change,
 including `transparent`, `aspectRatio`, `bend`, `outputMedia`, and `morphKey`.
 Unknown fields throw. Unknown style fields are stripped. Video rejects `crop`,
 `edgeFade`, and `border`. Changing a Manim element's orientation refits its box

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { counterCurve, counterTarget, formatCounter, interpolateCounter } from "./counter.js";
+import { countPlayCount, counterCurve, counterLayout, counterMarkup, counterTarget, formatCounter, interpolateCounter } from "./counter.js";
 import { elementSchema } from "./schema.js";
 
 const counter = elementSchema.parse({
@@ -21,6 +21,16 @@ const counter = elementSchema.parse({
 describe("counter helpers", () => {
   it("formats prefix, suffix, and decimals", () => {
     expect(formatCounter(12.345, 1, "$", "%")).toBe("$12.3%");
+    expect(formatCounter(7, 0, "", "", "%3d")).toBe("  7");
+    expect(formatCounter(7, 0, "", "", "%03d")).toBe("007");
+    expect(formatCounter(1.2, 0, "", "", "%5.2f")).toBe(" 1.20");
+  });
+
+  it("keeps a stable digit width from From and To", () => {
+    if (counter.type !== "counter") throw new Error("counter");
+    expect(counterLayout(counter, 7).body).toBe("  7");
+    expect(counterMarkup({ ...counter, prefix: "Text ", value: 7 })).toContain("slidepix-counter-affix");
+    expect(counterMarkup({ ...counter, prefix: "Text ", value: 7 })).toContain("is-pad");
   });
 
   it("eases in slowly then quickly, and the inverse eases out", () => {
@@ -36,5 +46,14 @@ describe("counter helpers", () => {
     expect(counterTarget({ ...counter, value: 25 }, { countMode: "stages" }, { morphStates: [] })).toBe(50);
     expect(counterTarget(counter, { countMode: "to", countTo: 42 }, { morphStates: [] })).toBe(42);
     expect(counterTarget(counter, { countMode: "state", morphTo: 1 }, { morphStates: [{ id: "a", poses: {} }, { id: "b", poses: { c1: { x: 0, y: 0, width: 1, height: 1, rotation: 0, opacity: 1, value: 80 } } }] })).toBe(80);
+    expect(counterTarget(counter, { countMode: "state" }, { morphStates: [{ id: "a", poses: { c1: { x: 0, y: 0, width: 1, height: 1, rotation: 0, opacity: 1, value: 0 } } }, { id: "b", poses: { c1: { x: 0, y: 0, width: 1, height: 1, rotation: 0, opacity: 1, value: 100 } } }] })).toBe(100);
+  });
+
+  it("counts how many clicks a step or stages count needs to reach the end", () => {
+    if (counter.type !== "counter") throw new Error("counter");
+    expect(countPlayCount(counter, { countMode: "step" })).toBe(10);
+    expect(countPlayCount({ ...counter, from: 0, to: 100, step: 1 }, { countMode: "step", countBy: 1 })).toBe(100);
+    expect(countPlayCount(counter, { countMode: "stages" })).toBe(3);
+    expect(countPlayCount(counter, { countMode: "to", countTo: 42 })).toBe(1);
   });
 });

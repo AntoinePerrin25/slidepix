@@ -120,10 +120,10 @@ Element fields worth setting:
 
 - text: `markdown`, `name`, `style.fontSize`, `style.fontWeight`, `style.color`, `style.textAlign`
 - shape: `shape` (`rectangle`, `ellipse`, `triangle`), `fill`, `stroke`, `strokeWidth`, `borderRadius`
-- image, video, and audio: `src`, `storage` (`linked` or `embedded`). Video and audio also take `playback.mode` (`autoplay` or `manual`)
+- image, video, and audio: `src`, `storage` (`linked` or `embedded`). Video and audio also take `playback.mode` (`autoplay` or `manual`). Audio also takes `playback.display` (`controls`, `icon`, or `hidden`)
 - table: `rows`, `columns`, `cells` as an array of markdown rows, `headerRow`
 - chart: `chart` (`bar`, `line`, `area`, `pie`). `sheet` is `{ headers, roles, rows }` with roles `category`, `series`, or `ignore`. `dataLink` is `{ elementId, roles? }` for a table on the same slide. A table link is used first; otherwise the sheet wins over `categories` and `series`.
-- html: `html` inline markup for a sandboxed interactive embed
+- html: `html` inline markup for a sandboxed interactive embed. A lone YouTube iframe is played as a YouTube video
 - manim: `script`, `scene`, `output` (`image` or `video`)
 
 Transitions: `none`, `fade`, `slide-left`, `slide-right`, `slide-up`, `slide-down`, `morph`.
