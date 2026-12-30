@@ -12,3 +12,5 @@ __pycache__/
 *.pyc
 .venv/
 .env
+.cursor/mcp.json
+.vscode/mcp.json

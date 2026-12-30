@@ -26,7 +26,10 @@ every chat's tool list. There is no `apply` operations tool.
 The extension's **AI** action points every host at `dist/mcp.cjs` inside the
 installed extension and launches it with that host's Node (`ELECTRON_RUN_AS_NODE`).
 A separate Node.js runtime is not required. A server process that was already
-running keeps its old tools until that MCP entry is reloaded.
+running keeps its old tools until that MCP entry is reloaded. The Extension
+Development Host binds the workspace MCP files to this checkout instead of
+rewriting the user-level installed server, so iterating in one window does not
+steal the MCP process another IDE already launched.
 
 Guest code returns JSON. Host values cross the sandbox only as JSON, so the
 script cannot receive a filesystem or process handle. The server does not copy

@@ -34,7 +34,12 @@ Private command helpers:
   malformed file is skipped and reported. It also copies `slidepix-pres` and
   `slidepix-mcp-review` into `~/.agents/skills`, `~/.cursor/skills`, and
   `~/.claude/skills`, replacing those skill files when the folders already
-  exist.
+  exist. In `ExtensionMode.Development`, activation and **AI** write only the
+  workspace files `.cursor/mcp.json` and `.vscode/mcp.json`, pointing at this
+  checkout's `dist/mcp.cjs`. User-level configs stay on the installed
+  extension, so another IDE window does not lose its server. A write retries
+  when the file is briefly locked. Reload the SlidePix MCP entry after the
+  path changes.
 - Git collaboration commands configure/remove only repository-local settings
   for the active deck and resolve remaining conflicts from Git index stages.
 
@@ -113,7 +118,8 @@ these acknowledgements, so it never races a pending replacement.
 driver directly and through a temporary Git repository, including paths with
 spaces and marker fallback. `src/document-history.test.ts` covers snapshot
 undo/redo, redo invalidation, and the history cap. `src/mcp-config.test.ts`
-covers the Codex table replacement and JSON merges that keep other servers.
+covers the Codex table replacement, JSON merges that keep other servers, and
+workspace MCP paths used by the Extension Development Host.
 
 ## `src/manim-host.ts`, `src/manim-render.ts`, and `src/manim-setup.ts`
 

@@ -7,7 +7,7 @@ export type McpProcess = {
 };
 
 export type McpTarget = {
-  id: "cursor" | "vscode" | "codex" | "claude-code" | "claude-desktop";
+  id: "cursor" | "vscode" | "codex" | "claude-code" | "claude-desktop" | "cursor-workspace" | "vscode-workspace";
   filePath: string;
   format: "mcpServers" | "vscode" | "codex";
 };
@@ -28,6 +28,40 @@ export function mcpTargets(home: string, userDirectory: string, platform: NodeJS
     { id: "claude-code", filePath: path.join(home, ".claude.json"), format: "mcpServers" },
     { id: "claude-desktop", filePath: claudeDesktopConfig(home, platform), format: "mcpServers" }
   ];
+}
+
+/** Workspace MCP files override the user-level SlidePix server in this folder only. */
+export function workspaceMcpTargets(workspaceRoot: string): McpTarget[] {
+  return [
+    { id: "cursor-workspace", filePath: path.join(workspaceRoot, ".cursor", "mcp.json"), format: "mcpServers" },
+    { id: "vscode-workspace", filePath: path.join(workspaceRoot, ".vscode", "mcp.json"), format: "vscode" }
+  ];
+}
+
+export function configuredSlidepixServerPath(existing: string | undefined, target: McpTarget): string | undefined {
+  if (!existing?.trim()) return undefined;
+  try {
+    if (target.format === "codex") {
+      const match = /\[mcp_servers\.slidepix\][\s\S]*?args\s*=\s*\[\s*"((?:\\.|[^"\\])*)"/.exec(existing);
+      return match?.[1]?.replaceAll("\\\"", "\"").replaceAll("\\\\", "\\");
+    }
+    const parsed = JSON.parse(existing) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    const root = parsed as Record<string, unknown>;
+    const servers = target.format === "vscode" ? root.servers : root.mcpServers;
+    if (!servers || typeof servers !== "object" || Array.isArray(servers)) return undefined;
+    const slidepix = (servers as Record<string, unknown>).slidepix;
+    if (!slidepix || typeof slidepix !== "object" || Array.isArray(slidepix)) return undefined;
+    const args = (slidepix as { args?: unknown }).args;
+    return Array.isArray(args) && typeof args[0] === "string" ? args[0] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function mcpServerPathConflict(existingPath: string | undefined, expectedPath: string): boolean {
+  if (!existingPath) return false;
+  return path.resolve(existingPath) !== path.resolve(expectedPath);
 }
 
 export function mergeMcpTarget(existing: string | undefined, target: McpTarget, server: McpProcess): string {

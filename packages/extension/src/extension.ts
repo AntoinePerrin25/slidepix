@@ -9,7 +9,7 @@ import { exportProject } from "./project-export-command";
 import { exportWeb } from "./web-export-command";
 import { configureGitCollaboration, removeGitCollaboration, resolveGitConflict } from "./git-collaboration";
 import { skillInstallations, skillSourceCandidates } from "./agent-skills";
-import { mcpTargets, mergeMcpTarget, slidepixMcpProcess, type McpTarget } from "./mcp-config";
+import { configuredSlidepixServerPath, mcpServerPathConflict, mcpTargets, mergeMcpTarget, slidepixMcpProcess, workspaceMcpTargets, type McpTarget } from "./mcp-config";
 import { LiveCollaboration } from "./live/manager";
 import { startDevWatchers } from "./dev-reload";
 
@@ -25,6 +25,9 @@ export function activate(context: vscode.ExtensionContext): void {
     onExtensionChange: () => void vscode.commands.executeCommand("workbench.action.reloadWindow"),
     log: (message) => editor.log(message)
   });
+  if (context.extensionMode === vscode.ExtensionMode.Development) {
+    void bindDevelopmentMcp(context, editor);
+  }
   context.subscriptions.push(
     editor.register(),
     live.register(),
@@ -126,14 +129,17 @@ async function withDeck(editor: SlidePixEditorProvider, action: (deck: import("@
 
 async function configureMcp(context: vscode.ExtensionContext, editor: SlidePixEditorProvider): Promise<void> {
   editor.log("command configureMcp");
-  const server = slidepixMcpProcess(
-    process.execPath,
-    vscode.Uri.joinPath(context.extensionUri, "dist", "mcp.cjs").fsPath
-  );
+  const serverPath = vscode.Uri.joinPath(context.extensionUri, "dist", "mcp.cjs").fsPath;
+  const server = slidepixMcpProcess(process.execPath, serverPath);
+  const development = context.extensionMode === vscode.ExtensionMode.Development;
   const userDirectory = path.resolve(context.globalStorageUri.fsPath, "..", "..");
-  const targets = mcpTargets(os.homedir(), userDirectory, process.platform);
+  const targets = development
+    ? workspaceFolders().flatMap((folder) => workspaceMcpTargets(folder))
+    : mcpTargets(os.homedir(), userDirectory, process.platform);
   const choice = await vscode.window.showInformationMessage(
-    "Add the SlidePix MCP server for Cursor, VS Code, Codex, Claude Code, and Claude Desktop, and install the agent skills in the shared skill folders? The server is the copy inside this extension and runs with the editor's Node. Existing SlidePix skills are replaced. Start a new chat. If slidepix is already connected, reload that MCP server so it loads this extension.",
+    development
+      ? "Point this workspace's SlidePix MCP at the Extension Development Host build? User-level MCP configs and other IDE windows stay on their current server. Reload the SlidePix MCP server in this window after adding it."
+      : "Add the SlidePix MCP server for Cursor, VS Code, Codex, Claude Code, and Claude Desktop, and install the agent skills in the shared skill folders? The server is the copy inside this extension and runs with the editor's Node. Existing SlidePix skills are replaced. Start a new chat. If slidepix is already connected, reload that MCP server so it loads this extension.",
     "Add",
     "Cancel"
   );
@@ -143,10 +149,15 @@ async function configureMcp(context: vscode.ExtensionContext, editor: SlidePixEd
   }
   const written: string[] = [];
   const failed: string[] = [];
+  if (development && !targets.length) failed.push("Open the SlidePix folder as a workspace before binding the development MCP server.");
   for (const target of targets) {
     try {
+      const previous = configuredSlidepixServerPath(await readOptionalText(target.filePath), target);
       await writeMcpTarget(target, server);
       written.push(target.filePath);
+      if (mcpServerPathConflict(previous, serverPath)) {
+        editor.log(`configureMcp replaced ${previous} with ${serverPath} in ${target.filePath}`);
+      }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       failed.push(`${target.filePath}: ${detail}`);
@@ -166,16 +177,64 @@ async function configureMcp(context: vscode.ExtensionContext, editor: SlidePixEd
     editor.log(`configureMcp failed: ${failed.join(" ")}`, "error");
     return void vscode.window.showErrorMessage(`SlidePix could not install MCP. ${failed.join(" ")}`);
   }
-  const summary = "SlidePix MCP and agent skills were installed. Existing SlidePix skills were replaced. Start a new chat to use them.";
+  const summary = development
+    ? "This workspace now uses the Extension Development Host SlidePix MCP server. User-level configs were left unchanged. Reload the SlidePix MCP server, then start a new chat."
+    : "SlidePix MCP and agent skills were installed. Existing SlidePix skills were replaced. Start a new chat to use them.";
   editor.log(summary);
   void vscode.window.showInformationMessage(failed.length ? `${summary} Skipped: ${failed.join(" ")}` : summary);
 }
 
+async function bindDevelopmentMcp(context: vscode.ExtensionContext, editor: SlidePixEditorProvider): Promise<void> {
+  const serverPath = vscode.Uri.joinPath(context.extensionUri, "dist", "mcp.cjs").fsPath;
+  try {
+    await vscode.workspace.fs.stat(vscode.Uri.file(serverPath));
+  } catch {
+    editor.log(`Development MCP server is missing at ${serverPath}. Run pnpm build.`, "warn");
+    return;
+  }
+  const server = slidepixMcpProcess(process.execPath, serverPath);
+  const folders = workspaceFolders();
+  if (!folders.length) {
+    editor.log("Development MCP was not bound because no workspace folder is open.", "warn");
+    return;
+  }
+  for (const folder of folders) {
+    for (const target of workspaceMcpTargets(folder)) {
+      try {
+        const previous = configuredSlidepixServerPath(await readOptionalText(target.filePath), target);
+        await writeMcpTarget(target, server);
+        if (mcpServerPathConflict(previous, serverPath)) {
+          editor.log(`Development MCP replaced ${previous} with ${serverPath} in ${target.filePath}`);
+        } else {
+          editor.log(`Development MCP bound to ${serverPath} in ${target.filePath}`);
+        }
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        editor.log(`Development MCP could not write ${target.filePath}: ${detail}`, "warn");
+      }
+    }
+  }
+}
+
+function workspaceFolders(): string[] {
+  return vscode.workspace.workspaceFolders?.filter((folder) => folder.uri.scheme === "file").map((folder) => folder.uri.fsPath) ?? [];
+}
+
 async function writeMcpTarget(target: McpTarget, server: ReturnType<typeof slidepixMcpProcess>): Promise<void> {
-  const merged = mergeMcpTarget(await readOptionalText(target.filePath), target, server);
   const destination = vscode.Uri.file(target.filePath);
   await vscode.workspace.fs.createDirectory(vscode.Uri.file(path.dirname(target.filePath)));
-  await vscode.workspace.fs.writeFile(destination, Buffer.from(merged, "utf8"));
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      const merged = mergeMcpTarget(await readOptionalText(target.filePath), target, server);
+      await vscode.workspace.fs.writeFile(destination, Buffer.from(merged, "utf8"));
+      return;
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Could not write the MCP configuration.");
 }
 
 async function skillSourceRoot(extensionPath: string): Promise<string> {

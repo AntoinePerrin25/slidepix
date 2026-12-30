@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mcpTargets, mergeMcpTarget, slidepixMcpProcess } from "./mcp-config";
+import { configuredSlidepixServerPath, mcpServerPathConflict, mcpTargets, mergeMcpTarget, slidepixMcpProcess, workspaceMcpTargets } from "./mcp-config";
 
 const server = slidepixMcpProcess("/usr/bin/cursor", "/ext/dist/mcp.cjs");
 
@@ -64,5 +64,22 @@ describe("mergeMcpTarget", () => {
   it("refuses a malformed server map", () => {
     const target = mcpTargets("/home/pix", "/unused", "linux").find((item) => item.id === "cursor")!;
     expect(() => mergeMcpTarget('{"mcpServers":[]}', target, server)).toThrow(/mcpServers/);
+  });
+});
+
+describe("workspace MCP isolation", () => {
+  it("writes Cursor and VS Code workspace files", () => {
+    expect(workspaceMcpTargets("/repo/slidepix").map((target) => [target.id, target.filePath])).toEqual([
+      ["cursor-workspace", "/repo/slidepix/.cursor/mcp.json"],
+      ["vscode-workspace", "/repo/slidepix/.vscode/mcp.json"]
+    ]);
+  });
+
+  it("reads the configured SlidePix server path", () => {
+    const target = workspaceMcpTargets("/repo/slidepix")[0]!;
+    const merged = mergeMcpTarget(undefined, target, server);
+    expect(configuredSlidepixServerPath(merged, target)).toBe("/ext/dist/mcp.cjs");
+    expect(mcpServerPathConflict("/installed/dist/mcp.cjs", "/ext/dist/mcp.cjs")).toBe(true);
+    expect(mcpServerPathConflict("/ext/dist/mcp.cjs", "/ext/dist/mcp.cjs")).toBe(false);
   });
 });
