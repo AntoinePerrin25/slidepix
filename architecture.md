@@ -130,7 +130,7 @@ Edit source files, then regenerate outputs with the documented commands.
 | Command or script | Responsibility |
 | --- | --- |
 | `pnpm build` | Builds core, webview, MCP, extension, and the standalone Git merge driver in dependency order; also generates schema. |
-| `pnpm dev` | Watches the webview and extension packages for local extension development. |
+| `pnpm dev` | Watches core, webview, extension, and MCP sources. Rebuilds wait 5 seconds after the last edit, then compile core, rebuild the webview if needed, and rebuild only the esbuild bundles whose metafile lists a changed file. |
 | `pnpm test` | Runs core schema/rendering tests, extension presentation-state tests, and MCP selection tests. |
 | `pnpm test:mutate` | Runs Stryker mutation testing for asset containment, groups, animations, Manim settings, vector safety, and the presentation server. It is not part of `pnpm test`. |
 | `pnpm typecheck` | Type-checks every workspace package without emitting files. |
@@ -140,6 +140,7 @@ Edit source files, then regenerate outputs with the documented commands.
 | `pnpm package:all` | Builds, runs `vsce package` once, then writes each other target by copying that VSIX and replacing the iroh binary and manifest `TargetPlatform`. Restores the host binary in `dist/native/iroh` afterward. |
 | `pnpm publish:all` | Builds, writes one VSIX per target the same way as `package:all`, then uploads those VSIXes to the Marketplace and Open VSX. The Marketplace upload is one `vsce publish`. In GitHub Actions it uses trusted publishing. `.github/workflows/publish.yml` runs this when a tag matching the extension version is pushed, then attaches those VSIX files to the GitHub release for that tag. A manual run of that workflow publishes the Marketplace only. |
 | `pnpm publish:ovsx` | Same packages as `pnpm publish:all`, uploaded only to Open VSX, concurrently across targets. |
+| `scripts/dev.mjs` | Implements `pnpm dev`: one 5-second debounce for core, webview, extension, and MCP rebuilds. |
 | `packages/extension/scripts/generate-schema.mjs` | Converts the Zod deck schema into the contributed draft-7 JSON Schema. |
 | `scripts/render-smoke.mjs [deck] [output]` | Uses the installed Google Chrome or Microsoft Edge to create a smoke-test PDF, contact sheet, exact-size single-slide PNG, and one exact-size PNG per visible slide from a built deck. |
 | `scripts/build-demo.mjs <hero> [video poster]` | Rebuilds the canonical light-theme product demo through the core schema; the optional embedded reel is generated separately from exported PNGs with FFmpeg. |

@@ -35,68 +35,8 @@ async function main() {
   runScript("generate-schema.mjs");
   runScript("copy-skills.mjs");
 
-  const builds = [
-    {
-      name: "extension",
-      options: {
-        entryPoints: [path.join(extensionDir, "src/extension.ts")],
-        bundle: true,
-        platform: "node",
-        format: "cjs",
-        target: "node20",
-        external: ["vscode", "@number0/iroh"],
-        outfile: path.join(extensionDir, "dist/extension.cjs"),
-        sourcemap: true,
-        logLevel: "info"
-      }
-    },
-    {
-      name: "merge-driver",
-      options: {
-        entryPoints: [path.join(extensionDir, "src/merge-driver.ts")],
-        bundle: true,
-        platform: "node",
-        format: "cjs",
-        target: "node20",
-        outfile: path.join(extensionDir, "dist/merge-driver.cjs"),
-        logLevel: "info"
-      }
-    },
-    {
-      name: "mcp",
-      options: {
-        entryPoints: [path.join(extensionDir, "../mcp/src/server.ts")],
-        bundle: true,
-        platform: "node",
-        format: "cjs",
-        target: "node20",
-        outfile: path.join(extensionDir, "dist/mcp.cjs"),
-        banner: { js: "#!/usr/bin/env node" },
-        logLevel: "info"
-      }
-    }
-  ];
-
-  const bundles = await Promise.all(builds.map(async (build) => {
-    const ctx = await esbuild.context({
-      ...build.options,
-      absWorkingDir: extensionDir,
-      metafile: true
-    });
-    return { name: build.name, ctx, inputs: new Set() };
-  }));
-
-  async function rebuildBundles(targets) {
-    await Promise.all(targets.map(async (bundle) => {
-      const result = await bundle.ctx.rebuild();
-      if (!result.metafile) {
-        throw new Error(`[dev] ${bundle.name} rebuild produced no metafile`);
-      }
-      bundle.inputs = inputsFromMetafile(result.metafile, extensionDir);
-    }));
-  }
-
-  await rebuildBundles(bundles);
+  const bundles = await createExtensionBundles();
+  await rebuildExtensionBundles(bundles);
   runScript("stage-native.mjs");
 
   const pendingFiles = new Set();
@@ -122,7 +62,7 @@ async function main() {
     rebuilding = true;
     console.log(`[dev] rebuilding ${targets.map((bundle) => bundle.name).join(", ")}`);
     try {
-      await rebuildBundles(targets);
+      await rebuildExtensionBundles(bundles, [...targets.map((bundle) => bundle.name)]);
     } catch (error) {
       console.error("[dev] rebuild failed:", error instanceof Error ? error.message : error);
     } finally {
@@ -191,7 +131,7 @@ async function main() {
     if (schemaTimer) clearTimeout(schemaTimer);
     schemaWatcher.close();
     for (const watcher of watchers) watcher.close();
-    await Promise.all(bundles.map((bundle) => bundle.ctx.dispose()));
+    await disposeExtensionBundles(bundles);
     process.exit(0);
   }
 
@@ -199,6 +139,75 @@ async function main() {
 
   process.on("SIGINT", () => void shutdown());
   process.on("SIGTERM", () => void shutdown());
+}
+
+export async function createExtensionBundles() {
+  const builds = [
+    {
+      name: "extension",
+      options: {
+        entryPoints: [path.join(extensionDir, "src/extension.ts")],
+        bundle: true,
+        platform: "node",
+        format: "cjs",
+        target: "node20",
+        external: ["vscode", "@number0/iroh"],
+        outfile: path.join(extensionDir, "dist/extension.cjs"),
+        sourcemap: true,
+        logLevel: "info"
+      }
+    },
+    {
+      name: "merge-driver",
+      options: {
+        entryPoints: [path.join(extensionDir, "src/merge-driver.ts")],
+        bundle: true,
+        platform: "node",
+        format: "cjs",
+        target: "node20",
+        outfile: path.join(extensionDir, "dist/merge-driver.cjs"),
+        logLevel: "info"
+      }
+    },
+    {
+      name: "mcp",
+      options: {
+        entryPoints: [path.join(extensionDir, "../mcp/src/server.ts")],
+        bundle: true,
+        platform: "node",
+        format: "cjs",
+        target: "node20",
+        outfile: path.join(extensionDir, "dist/mcp.cjs"),
+        banner: { js: "#!/usr/bin/env node" },
+        logLevel: "info"
+      }
+    }
+  ];
+
+  return Promise.all(builds.map(async (build) => {
+    const ctx = await esbuild.context({
+      ...build.options,
+      absWorkingDir: extensionDir,
+      metafile: true
+    });
+    return { name: build.name, ctx, inputs: new Set() };
+  }));
+}
+
+export async function rebuildExtensionBundles(bundles, names) {
+  const targets = names ? bundles.filter((bundle) => names.includes(bundle.name)) : bundles;
+  await Promise.all(targets.map(async (bundle) => {
+    const result = await bundle.ctx.rebuild();
+    if (!result.metafile) {
+      throw new Error(`[dev] ${bundle.name} rebuild produced no metafile`);
+    }
+    bundle.inputs = inputsFromMetafile(result.metafile, extensionDir);
+  }));
+  return targets;
+}
+
+export async function disposeExtensionBundles(bundles) {
+  await Promise.all(bundles.map((bundle) => bundle.ctx.dispose()));
 }
 
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

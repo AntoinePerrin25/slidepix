@@ -62,19 +62,17 @@ Chrome or Microsoft Edge already installed on the machine.
 3. Press `F5` and choose **VS Code Extension Development** if prompted.
 4. In the new Extension Development Host, run **SlidePix: Create Deck**.
 5. Keep `pnpm dev` running in a terminal for automatic rebuilds and reloads:
-   - `@slidepix/core` runs `tsc --watch` and regenerates the JSON Schema when
-     `packages/core/src/schema.ts` changes.
-   - `@slidepix/webview` runs `vite build --watch` into
-     `packages/extension/media/`; in `ExtensionMode.Development`, open editor
-     webviews refresh automatically with cache-busted asset URLs while keeping
-     the strict CSP.
-   - `slidepix-deck` runs `packages/extension/scripts/dev.mjs`. Source changes
-     wait 5 seconds after the last edit, then rebuild only the esbuild
-     bundles whose metafile lists the changed file: `dist/extension.cjs`,
-     `dist/merge-driver.cjs`, and `dist/mcp.cjs`. The first build still runs
-     immediately. In `ExtensionMode.Development`, a changed
-     `dist/extension.cjs` triggers `workbench.action.reloadWindow`
-     automatically.
+   - `pnpm dev` runs `scripts/dev.mjs`. The first build compiles
+     `@slidepix/core`, generates the JSON Schema, builds the webview into
+     `packages/extension/media/`, and writes `dist/extension.cjs`,
+     `dist/merge-driver.cjs`, and `dist/mcp.cjs`. Later source changes wait
+     5 seconds after the last edit. Then core is compiled if needed, the JSON
+     Schema is regenerated when `packages/core/src/schema.ts` changed, the
+     webview is rebuilt when core or webview sources changed, and only the
+     esbuild bundles whose metafile lists a changed file are rebuilt. In
+     `ExtensionMode.Development`, a changed `dist/extension.cjs` triggers
+     `workbench.action.reloadWindow` automatically, and open editor webviews
+     refresh with cache-busted asset URLs while keeping the strict CSP.
 
 The dev watchers in `packages/extension/src/dev-reload.ts` are disabled outside
 `vscode.ExtensionMode.Development`.
