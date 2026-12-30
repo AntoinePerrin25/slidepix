@@ -1,4 +1,4 @@
-import { bibliographyBody, chartMarkup, expandCitationMarkers, fitChromeBox, formatPageLabel, isPlaceholderImage, manimScriptFileLabel, mermaidMarkup, mermaidTheme, paintLayoutElements, renderMarkdown, roundedEdgeFadeMask, slideSize, vectorMarkup, type Citation, type Deck, type MediaStorage, type Slide, type SlideElement } from "@slidepix/core";
+import { bibliographyBody, chartMarkup, expandCitationMarkers, fitChromeBox, formatCounter, formatPageLabel, isPlaceholderImage, manimScriptFileLabel, mermaidMarkup, mermaidTheme, paintLayoutElements, renderMarkdown, roundedEdgeFadeMask, slideSize, vectorMarkup, type Citation, type Deck, type MediaStorage, type Slide, type SlideElement } from "@slidepix/core";
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { coveredBySelectedGroup } from "./selection";
 
@@ -238,6 +238,7 @@ function ElementView({
       {element.type === "vector" && <div className="vector-frame" dangerouslySetInnerHTML={{ __html: vectorMarkup(element) || `<div class="drawing-placeholder">SVG</div>` }} />}
       {element.type === "chart" && <div className="chart-frame" dangerouslySetInnerHTML={{ __html: chartMarkup(element, peers.filter((item) => item.type === "table")) }} onMouseDown={(event) => { if (selected && (event.target as Element).closest?.("[data-chart-row]")) event.stopPropagation(); }} onPointerDown={(event) => dragChartMark(event, element, selected, onChartValue)} />}
       {element.type === "mermaid" && <div className="mermaid-frame" dangerouslySetInnerHTML={{ __html: mermaidMarkup(element.source, mermaidTheme(theme, element)) }} />}
+      {element.type === "counter" && <div className="slidepix-counter" style={{ fontFamily: element.style.fontFamily, fontSize: element.style.fontSize, fontWeight: element.style.fontWeight, color: element.style.color, textAlign: element.style.textAlign, width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: element.style.textAlign === "left" ? "flex-start" : element.style.textAlign === "right" ? "flex-end" : "center" }}>{formatCounter(element.value, element.decimals, element.prefix, element.suffix)}</div>}
       {element.type === "component" && <ComponentView element={element} component={components[element.componentId]} citations={citations} citationFormat={citationFormat} indent={indent} resolveAsset={resolveAsset} theme={theme} />}
       {element.type === "table" && (
         <table

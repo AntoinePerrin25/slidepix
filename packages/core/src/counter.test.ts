@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { counterCurve, counterTarget, formatCounter, interpolateCounter } from "./counter.js";
+import { elementSchema } from "./schema.js";
+
+const counter = elementSchema.parse({
+  id: "c1",
+  morphKey: "c1",
+  type: "counter",
+  x: 0,
+  y: 0,
+  width: 400,
+  height: 120,
+  value: 0,
+  from: 0,
+  to: 100,
+  step: 10,
+  stages: [0, 25, 50, 100],
+  style: {}
+});
+
+describe("counter helpers", () => {
+  it("formats prefix, suffix, and decimals", () => {
+    expect(formatCounter(12.345, 1, "$", "%")).toBe("$12.3%");
+  });
+
+  it("eases in slowly then quickly, and the inverse eases out", () => {
+    expect(counterCurve(0.5, "linear")).toBe(0.5);
+    expect(counterCurve(0.5, "ease-in")).toBe(0.25);
+    expect(counterCurve(0.5, "ease-out")).toBe(0.75);
+    expect(interpolateCounter(0, 100, 0.5, "ease-in")).toBe(25);
+  });
+
+  it("advances by step, stages, explicit totals, and morph values", () => {
+    if (counter.type !== "counter") throw new Error("counter");
+    expect(counterTarget(counter, { countMode: "step" }, { morphStates: [] })).toBe(10);
+    expect(counterTarget({ ...counter, value: 25 }, { countMode: "stages" }, { morphStates: [] })).toBe(50);
+    expect(counterTarget(counter, { countMode: "to", countTo: 42 }, { morphStates: [] })).toBe(42);
+    expect(counterTarget(counter, { countMode: "state", morphTo: 1 }, { morphStates: [{ id: "a", poses: {} }, { id: "b", poses: { c1: { x: 0, y: 0, width: 1, height: 1, rotation: 0, opacity: 1, value: 80 } } }] })).toBe(80);
+  });
+});

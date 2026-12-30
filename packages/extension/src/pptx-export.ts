@@ -8,6 +8,7 @@ import {
   citedEntries,
   expandCitationMarkers,
   fitChromeBox,
+  formatCounter,
   formatPageLabel,
   isPlaceholderImage,
   morphMatchToken,
@@ -157,6 +158,20 @@ async function addNativeElement(
 ): Promise<string[]> {
   const name = nativeObjectName(element, sourceSlide, context.warnings);
   if (element.type === "text") return addTextElement(slide, element, name, sourceSlide, patch, context);
+  if (element.type === "counter") {
+    slide.addText(formatCounter(element.value, element.decimals, element.prefix, element.suffix), {
+      ...position(element, name),
+      fontFace: element.style.fontFamily.split(",")[0]?.replaceAll("\"", "").trim() || "Arial",
+      fontSize: Math.max(1, element.style.fontSize * 0.75),
+      color: element.style.color.replace("#", ""),
+      align: element.style.textAlign,
+      valign: "middle",
+      bold: Number(element.style.fontWeight) >= 600
+    });
+    addPptxWarning(context.warnings, "counter-static", "The counter is exported as its current value. Count animations stay in the SlidePix presentation.", sourceSlide.id, element.id);
+    context.nativeObjectCount += 1;
+    return [name];
+  }
   if (element.type === "shape") {
     const fill = pptxColor(element.fill, element.opacity, context.warnings, sourceSlide.id, element.id);
     const stroke = pptxColor(element.stroke, element.opacity, context.warnings, sourceSlide.id, element.id);

@@ -113,7 +113,7 @@ export function AnimationBoard({ slide, selectedId, selectElement, mutate, previ
     </div>
     <AnimationTimelineGraph slide={slide} selectedId={selectedId} selectElement={selectElement} openClicks={openClicks} toggleClick={toggleClick} />
     <button type="button" className="add-animation" onClick={() => edit((current) => insertAnimationGroup(current, { id: crypto.randomUUID(), mode: "together", start: "click", at: current.length }))}><span className="codicon codicon-group-by-ref-type" /> New group</button>
-    <button type="button" className="add-animation" disabled={!selected} onClick={() => selected && edit((current) => insertAnimationStep(current, defaultAnimation(selected.id)))}><span className="codicon codicon-add" /> Add entrance{selected ? ` for ${elementLabel(selected)}` : ""}</button>
+    <button type="button" className="add-animation" disabled={!selected} onClick={() => selected && edit((current) => insertAnimationStep(current, defaultAnimation(selected.id, selected.type)))}><span className="codicon codicon-add" /> Add entrance{selected ? ` for ${elementLabel(selected)}` : ""}</button>
     <div className="animation-list">
       {blocks.map((block, index) => <div key={block.kind === "step" ? block.step.id : block.group.id}>
         <DropZone active={sameDrop(hover, { kind: "block", index })} onOver={() => setHover({ kind: "block", index })} onDrop={(event) => dropAt(event, { kind: "block", index })} />
@@ -167,7 +167,7 @@ function GroupCard({ block, index, flowLabel, elements, selected, blocks, morphS
       {acceptMembers && <DropZone active={sameDrop(hover, { kind: "member", block: index, index: block.members.length })} onOver={() => setHover({ kind: "member", block: index, index: block.members.length })} onDrop={(event) => dropAt(event, { kind: "member", block: index, index: block.members.length })} />}
       {block.members.length === 0 && <p className="panel-help">Drop an element here, or add the selection.</p>}
     </div>
-    <button type="button" className="add-animation" disabled={!selected} onClick={() => selected && edit((current) => insertAnimationStep(current, defaultAnimation(selected.id), index))}>Add {selected ? elementLabel(selected) : "selected element"}</button>
+    <button type="button" className="add-animation" disabled={!selected} onClick={() => selected && edit((current) => insertAnimationStep(current, defaultAnimation(selected.id, selected.type), index))}>Add {selected ? elementLabel(selected) : "selected element"}</button>
     </>}
   </section>;
 }
@@ -203,10 +203,19 @@ function StepCard({ step, flowLabel, element, morphStateCount, showStart, open, 
     </header>
     <div className="animation-summary">{step.phase} · {step.effect}</div>
     {open && <>
-    <label>Effect<select value={step.effect} onChange={(event) => patch({ effect: event.target.value as AnimationStep["effect"], morphTo: event.target.value === "morph" ? (step.morphTo ?? 1) : undefined })}><option value="appear">appear</option><option value="pop">appear with animation</option><option value="fade">fade</option><option value="fly">fly</option><option value="morph">morph</option></select></label>
+    <label>Effect<select value={step.effect} onChange={(event) => patch({ effect: event.target.value as AnimationStep["effect"], morphTo: event.target.value === "morph" || event.target.value === "count" ? (step.morphTo ?? 1) : undefined, countMode: event.target.value === "count" ? (step.countMode ?? "step") : undefined })}><option value="appear">appear</option><option value="pop">appear with animation</option><option value="fade">fade</option><option value="fly">fly</option><option value="morph">morph</option><option value="count">count</option></select></label>
     {showStart && <label>Start<select value={step.trigger} onChange={(event) => patch({ trigger: event.target.value as AnimationStep["trigger"] })}><option value="onClick">On click</option><option value="withPrevious">With previous</option><option value="afterPrevious">After previous</option></select></label>}
     {step.effect === "fly" && <label>Direction<select value={step.direction ?? "left"} onChange={(event) => patch({ direction: event.target.value as NonNullable<AnimationStep["direction"]> })}><option>left</option><option>right</option><option>up</option><option>down</option></select></label>}
     {step.effect === "morph" && <label>Morph to<select value={step.morphTo ?? 1} onChange={(event) => patch({ morphTo: Number(event.target.value) })}>{Array.from({ length: Math.max(1, morphStateCount) }, (_, index) => <option key={index} value={index}>{index + 1}</option>)}</select></label>}
+    {step.effect === "count" && <>
+      <label>Count<select value={step.countMode ?? "step"} onChange={(event) => patch({ countMode: event.target.value as NonNullable<AnimationStep["countMode"]> })}><option value="step">Step</option><option value="stages">Stages</option><option value="state">Morph state</option><option value="to">Go to</option></select></label>
+      {(step.countMode ?? "step") === "step" && <NumberField label="Step" value={step.countBy ?? 1} onChange={(countBy) => patch({ countBy }, true)} onCommit={commit} />}
+      {step.countMode === "to" && <NumberField label="Target" value={step.countTo ?? 0} onChange={(countTo) => patch({ countTo }, true)} onCommit={commit} />}
+      {step.countMode === "stages" && <NumberField label="Stage" value={(step.countStage ?? 0) + 1} min={1} onChange={(stage) => patch({ countStage: Math.max(0, Math.round(stage) - 1) }, true)} onCommit={commit} />}
+      {step.countMode === "state" && <label>Morph to<select value={step.morphTo ?? 1} onChange={(event) => patch({ morphTo: Number(event.target.value) })}>{Array.from({ length: Math.max(1, morphStateCount) }, (_, index) => <option key={index} value={index}>{index + 1}</option>)}</select></label>}
+      <label>Curve<select value={step.countCurve ?? "linear"} onChange={(event) => patch({ countCurve: event.target.value as NonNullable<AnimationStep["countCurve"]> })}><option value="linear">Linear</option><option value="ease-in">Slow then fast</option><option value="ease-out">Fast then slow</option></select></label>
+      <label>Motion<select value={step.countMotion ?? "pulse"} onChange={(event) => patch({ countMotion: event.target.value as NonNullable<AnimationStep["countMotion"]> })}><option value="none">None</option><option value="pulse">Grow then shrink</option><option value="slide">Slide digits</option></select></label>
+    </>}
     <div className="field-grid"><NumberField label="Delay ms" value={step.delayMs} min={0} max={60000} onChange={(delayMs) => patch({ delayMs }, true)} onCommit={commit} /><NumberField label="Duration ms" value={step.durationMs} min={0} max={60000} onChange={(durationMs) => patch({ durationMs }, true)} onCommit={commit} /></div>
     <button type="button" className="danger-quiet" onClick={remove}>Remove animation</button>
     </>}
@@ -244,8 +253,8 @@ function readAddress(event: ReactDragEvent): AnimationAddress | null {
   }
 }
 
-function defaultAnimation(targetElementId: string): AnimationStep {
-  return { id: crypto.randomUUID(), targetElementId, phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out" };
+function defaultAnimation(targetElementId: string, type?: SlideElement["type"]): AnimationStep {
+  return { id: crypto.randomUUID(), targetElementId, phase: "entrance", effect: type === "counter" ? "count" : "fade", trigger: "onClick", delayMs: 0, durationMs: type === "counter" ? 800 : 500, easing: "ease-out", ...(type === "counter" ? { countMode: "step" as const } : {}) };
 }
 
 function elementLabel(element: SlideElement): string {

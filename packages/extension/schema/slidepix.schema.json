@@ -2608,6 +2608,233 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "morphKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "default": 1,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "z": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "locked": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "hidden": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "alt": {
+                      "type": "string"
+                    },
+                    "parentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "placeholder": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "title",
+                            "subtitle",
+                            "body",
+                            "content",
+                            "image",
+                            "chart"
+                          ]
+                        },
+                        "prompt": {
+                          "default": "Edit",
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "counter"
+                    },
+                    "value": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "from": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "to": {
+                      "default": 100,
+                      "type": "number"
+                    },
+                    "step": {
+                      "default": 1,
+                      "type": "number"
+                    },
+                    "stages": {
+                      "default": [],
+                      "maxItems": 40,
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "decimals": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 6
+                    },
+                    "prefix": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "suffix": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "curve": {
+                      "default": "linear",
+                      "type": "string",
+                      "enum": [
+                        "linear",
+                        "ease-in",
+                        "ease-out"
+                      ]
+                    },
+                    "motion": {
+                      "default": "pulse",
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "pulse",
+                        "slide"
+                      ]
+                    },
+                    "bindMorph": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "style": {
+                      "type": "object",
+                      "properties": {
+                        "fontFamily": {
+                          "default": "system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+                          "type": "string"
+                        },
+                        "fontSize": {
+                          "default": 72,
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "fontWeight": {
+                          "default": 700,
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ]
+                        },
+                        "color": {
+                          "default": "#111827",
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "textAlign": {
+                          "default": "center",
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "center",
+                            "right"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "fontFamily",
+                        "fontSize",
+                        "fontWeight",
+                        "color",
+                        "textAlign"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "morphKey",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "rotation",
+                    "opacity",
+                    "z",
+                    "locked",
+                    "hidden",
+                    "type",
+                    "value",
+                    "from",
+                    "to",
+                    "step",
+                    "stages",
+                    "decimals",
+                    "prefix",
+                    "suffix",
+                    "curve",
+                    "motion",
+                    "bindMorph",
+                    "style"
+                  ],
+                  "additionalProperties": false
                 }
               ]
             }
@@ -4726,6 +4953,233 @@
                     "source"
                   ],
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "morphKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "default": 1,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "z": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "locked": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "hidden": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "alt": {
+                      "type": "string"
+                    },
+                    "parentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "placeholder": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "title",
+                            "subtitle",
+                            "body",
+                            "content",
+                            "image",
+                            "chart"
+                          ]
+                        },
+                        "prompt": {
+                          "default": "Edit",
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "counter"
+                    },
+                    "value": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "from": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "to": {
+                      "default": 100,
+                      "type": "number"
+                    },
+                    "step": {
+                      "default": 1,
+                      "type": "number"
+                    },
+                    "stages": {
+                      "default": [],
+                      "maxItems": 40,
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "decimals": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 6
+                    },
+                    "prefix": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "suffix": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "curve": {
+                      "default": "linear",
+                      "type": "string",
+                      "enum": [
+                        "linear",
+                        "ease-in",
+                        "ease-out"
+                      ]
+                    },
+                    "motion": {
+                      "default": "pulse",
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "pulse",
+                        "slide"
+                      ]
+                    },
+                    "bindMorph": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "style": {
+                      "type": "object",
+                      "properties": {
+                        "fontFamily": {
+                          "default": "system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+                          "type": "string"
+                        },
+                        "fontSize": {
+                          "default": 72,
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "fontWeight": {
+                          "default": 700,
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ]
+                        },
+                        "color": {
+                          "default": "#111827",
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "textAlign": {
+                          "default": "center",
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "center",
+                            "right"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "fontFamily",
+                        "fontSize",
+                        "fontWeight",
+                        "color",
+                        "textAlign"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "morphKey",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "rotation",
+                    "opacity",
+                    "z",
+                    "locked",
+                    "hidden",
+                    "type",
+                    "value",
+                    "from",
+                    "to",
+                    "step",
+                    "stages",
+                    "decimals",
+                    "prefix",
+                    "suffix",
+                    "curve",
+                    "motion",
+                    "bindMorph",
+                    "style"
+                  ],
+                  "additionalProperties": false
                 }
               ]
             }
@@ -4890,7 +5344,8 @@
                     "fade",
                     "fly",
                     "morph",
-                    "pop"
+                    "pop",
+                    "count"
                   ]
                 },
                 "trigger": {
@@ -4915,6 +5370,42 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
+                },
+                "countMode": {
+                  "type": "string",
+                  "enum": [
+                    "step",
+                    "stages",
+                    "state",
+                    "to"
+                  ]
+                },
+                "countBy": {
+                  "type": "number"
+                },
+                "countTo": {
+                  "type": "number"
+                },
+                "countStage": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "countCurve": {
+                  "type": "string",
+                  "enum": [
+                    "linear",
+                    "ease-in",
+                    "ease-out"
+                  ]
+                },
+                "countMotion": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "pulse",
+                    "slide"
+                  ]
                 },
                 "delayMs": {
                   "default": 0,
@@ -5035,6 +5526,9 @@
                         "type": "number",
                         "minimum": 0,
                         "maximum": 1
+                      },
+                      "value": {
+                        "type": "number"
                       }
                     },
                     "required": [
@@ -7164,6 +7658,233 @@
                     "hidden",
                     "type",
                     "source"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "morphKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "default": 1,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "z": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "locked": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "hidden": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "alt": {
+                      "type": "string"
+                    },
+                    "parentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "placeholder": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "title",
+                            "subtitle",
+                            "body",
+                            "content",
+                            "image",
+                            "chart"
+                          ]
+                        },
+                        "prompt": {
+                          "default": "Edit",
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "counter"
+                    },
+                    "value": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "from": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "to": {
+                      "default": 100,
+                      "type": "number"
+                    },
+                    "step": {
+                      "default": 1,
+                      "type": "number"
+                    },
+                    "stages": {
+                      "default": [],
+                      "maxItems": 40,
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "decimals": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 6
+                    },
+                    "prefix": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "suffix": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "curve": {
+                      "default": "linear",
+                      "type": "string",
+                      "enum": [
+                        "linear",
+                        "ease-in",
+                        "ease-out"
+                      ]
+                    },
+                    "motion": {
+                      "default": "pulse",
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "pulse",
+                        "slide"
+                      ]
+                    },
+                    "bindMorph": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "style": {
+                      "type": "object",
+                      "properties": {
+                        "fontFamily": {
+                          "default": "system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+                          "type": "string"
+                        },
+                        "fontSize": {
+                          "default": 72,
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "fontWeight": {
+                          "default": 700,
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ]
+                        },
+                        "color": {
+                          "default": "#111827",
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "textAlign": {
+                          "default": "center",
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "center",
+                            "right"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "fontFamily",
+                        "fontSize",
+                        "fontWeight",
+                        "color",
+                        "textAlign"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "morphKey",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "rotation",
+                    "opacity",
+                    "z",
+                    "locked",
+                    "hidden",
+                    "type",
+                    "value",
+                    "from",
+                    "to",
+                    "step",
+                    "stages",
+                    "decimals",
+                    "prefix",
+                    "suffix",
+                    "curve",
+                    "motion",
+                    "bindMorph",
+                    "style"
                   ],
                   "additionalProperties": false
                 }

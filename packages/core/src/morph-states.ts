@@ -7,12 +7,13 @@ export type MorphPose = {
   height: number;
   rotation: number;
   opacity: number;
+  value?: number;
 };
 
 export type MorphState = Slide["morphStates"][number];
 
-export function captureMorphPose(element: Pick<SlideElement, "x" | "y" | "width" | "height" | "rotation" | "opacity">): MorphPose {
-  return {
+export function captureMorphPose(element: Pick<SlideElement, "x" | "y" | "width" | "height" | "rotation" | "opacity"> & { type?: SlideElement["type"]; value?: number }): MorphPose {
+  const pose: MorphPose = {
     x: element.x,
     y: element.y,
     width: element.width,
@@ -20,6 +21,8 @@ export function captureMorphPose(element: Pick<SlideElement, "x" | "y" | "width"
     rotation: element.rotation,
     opacity: element.opacity
   };
+  if (element.type === "counter" && typeof element.value === "number") pose.value = element.value;
+  return pose;
 }
 
 export function captureMorphPoses(elements: readonly SlideElement[]): Record<string, MorphPose> {
@@ -34,6 +37,7 @@ export function applyMorphPose(element: SlideElement, pose: MorphPose | undefine
   element.height = pose.height;
   element.rotation = pose.rotation;
   element.opacity = pose.opacity;
+  if (element.type === "counter" && pose.value !== undefined) element.value = pose.value;
 }
 
 export function applyMorphPoses(elements: SlideElement[], poses: Record<string, MorphPose> | undefined): void {

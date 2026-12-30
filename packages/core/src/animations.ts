@@ -253,10 +253,11 @@ export function animationGraph(steps: readonly AnimationStep[]): AnimationGraphC
   return clicks;
 }
 
-export function describeAnimationEffect(step: Pick<AnimationStep, "effect" | "direction" | "morphTo">): string {
+export function describeAnimationEffect(step: Pick<AnimationStep, "effect" | "direction" | "morphTo" | "countMode">): string {
   if (step.effect === "fly") return `fly ${step.direction ?? "left"}`;
   if (step.effect === "morph") return `morph to ${(step.morphTo ?? 1) + 1}`;
   if (step.effect === "pop") return "appear with animation";
+  if (step.effect === "count") return `count ${step.countMode ?? "step"}`;
   return step.effect;
 }
 

@@ -13,6 +13,8 @@ export type PptxExportWarningCode =
   | "morph-match-ambiguous"
   | "in-slide-morph-omitted"
   | "pop-approximated"
+  | "counter-static"
+  | "count-omitted"
   | "manim-not-rendered"
   | "drawn-as-svg"
   | "missing-component"
@@ -202,6 +204,10 @@ function addAnimations(xml: string, patch: PptxSlidePatch, warnings: PptxExportW
       continue;
     }
     if (step.effect === "pop") addPptxWarning(warnings, "pop-approximated", "Appear with animation is exported as a PowerPoint zoom.", patch.slide.id, step.targetElementId);
+    if (step.effect === "count") {
+      addPptxWarning(warnings, "count-omitted", "Count animations stay in the SlidePix presentation and are omitted from PowerPoint.", patch.slide.id, step.targetElementId);
+      continue;
+    }
     const ids = (patch.animationTargets.get(step.targetElementId) ?? []).map((name) => idsByName.get(name)).filter((id): id is number => id !== undefined);
     if (!ids.length) continue;
     const nodeType = step.trigger === "onClick" ? "clickEffect" : step.trigger === "withPrevious" ? "withEffect" : "afterEffect";

@@ -155,7 +155,7 @@ including thumbnails.
   advanced editor, and table cells; Shift+Tab removes one. Rendered text keeps
   those stops. Text properties include **Vertical spacing**, which sets
   `lineHeight`.
-- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. The scrollbar is hidden. An arrow in a rectangle at the end of each row scrolls further; trackpad and wheel scrolling still work. Insert groups **Media** (text, image, video), **Shape** (rectangle, circle, triangle, path, SVG), and **Arrow** (arrow, elbow). Template, Shape, Arrow, and the other ribbon menus open above that formatting row. **Changes**, beside Undo and Redo, asks the host for the committed file and opens a before/after slide view. Added, removed, and modified elements are outlined and listed. The slide colors themselves stay unchanged.
+- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. The scrollbar is hidden. An arrow in a rectangle at the end of each row scrolls further; trackpad and wheel scrolling still work. Insert groups **Media** (text, image, video, counter), **Shape** (rectangle, circle, triangle, path, SVG), and **Arrow** (arrow, elbow). Template, Shape, Arrow, and the other ribbon menus open above that formatting row. **Changes**, beside Undo and Redo, asks the host for the committed file and opens a before/after slide view. Added, removed, and modified elements are outlined and listed. The slide colors themselves stay unchanged.
 - The stable second toolbar row is contextual. Text and table selections expose
   compact typography plus icon-button horizontal/vertical alignment. During
   inline text editing, Bold, Italic, and list actions transform the active
@@ -243,7 +243,7 @@ including thumbnails.
   chained after it. Drag a grip to reorder or move an element between groups.
   A graph above the cards shows each step's target, effect, trigger, delay,
   duration, and chaining for the current slide, including appear, appear with
-  animation, fade, fly, and morph. Graph clicks, groups, and cards start collapsed. **Expand all**
+  animation, fade, fly, morph, and count. Graph clicks, groups, and cards start collapsed. **Expand all**
   and **Collapse all** open or close the graph and the cards together.
   Delay and duration preview while the field changes and commit once on release.
   Arrows move an element or a whole group. The left arrow on a group's first

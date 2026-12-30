@@ -264,6 +264,28 @@ const chartSeriesSchema = z.object({
   color: color.optional()
 });
 
+export const counterElementSchema = baseElementSchema.extend({
+  type: z.literal("counter"),
+  value: finite.default(0),
+  from: finite.default(0),
+  to: finite.default(100),
+  step: finite.default(1),
+  stages: z.array(finite).max(40).default([]),
+  decimals: z.number().int().min(0).max(6).default(0),
+  prefix: z.string().max(40).default(""),
+  suffix: z.string().max(40).default(""),
+  curve: z.enum(["linear", "ease-in", "ease-out"]).default("linear"),
+  motion: z.enum(["none", "pulse", "slide"]).default("pulse"),
+  bindMorph: z.boolean().default(false),
+  style: z.object({
+    fontFamily: z.string().default("system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"),
+    fontSize: nonNegative.default(72),
+    fontWeight: z.union([z.string(), z.number()]).default(700),
+    color: color.default("#111827"),
+    textAlign: z.enum(["left", "center", "right"]).default("center")
+  })
+});
+
 export const mermaidElementSchema = baseElementSchema.extend({
   type: z.literal("mermaid"),
   source: z.string().max(20_000).default("flowchart TD\n  Start --> Finish"),
@@ -302,17 +324,24 @@ export const elementSchema = z.discriminatedUnion("type", [
   groupElementSchema,
   componentInstanceSchema,
   chartElementSchema,
-  mermaidElementSchema
+  mermaidElementSchema,
+  counterElementSchema
 ]);
 
 export const animationStepSchema = z.object({
   id: z.string().min(1),
   targetElementId: z.string().min(1),
   phase: z.enum(["entrance", "exit"]).default("entrance"),
-  effect: z.enum(["appear", "fade", "fly", "morph", "pop"]).default("fade"),
+  effect: z.enum(["appear", "fade", "fly", "morph", "pop", "count"]).default("fade"),
   trigger: z.enum(["onClick", "withPrevious", "afterPrevious"]).default("onClick"),
   direction: z.enum(["left", "right", "up", "down"]).optional(),
   morphTo: z.number().int().min(0).optional(),
+  countMode: z.enum(["step", "stages", "state", "to"]).optional(),
+  countBy: finite.optional(),
+  countTo: finite.optional(),
+  countStage: z.number().int().min(0).optional(),
+  countCurve: z.enum(["linear", "ease-in", "ease-out"]).optional(),
+  countMotion: z.enum(["none", "pulse", "slide"]).optional(),
   delayMs: z.number().int().min(0).max(60_000).default(0),
   durationMs: z.number().int().min(0).max(60_000).default(500),
   easing: z.string().default("ease-out"),
@@ -325,7 +354,8 @@ export const morphPoseSchema = z.object({
   width: nonNegative,
   height: nonNegative,
   rotation: finite.default(0),
-  opacity: finite.min(0).max(1).default(1)
+  opacity: finite.min(0).max(1).default(1),
+  value: finite.optional()
 });
 
 export const morphStateSchema = z.object({
@@ -485,6 +515,15 @@ export const deckSchema = z.object({
           context.addIssue({ code: "custom", path: ["slides", slideIndex, "timeline", stepIndex, "morphTo"], message: `Unknown morph state: ${morphTo}` });
         }
       }
+      if (step.effect === "count") {
+        const target = slide.elements.find((element) => element.id === step.targetElementId);
+        if (target && target.type !== "counter") {
+          context.addIssue({ code: "custom", path: ["slides", slideIndex, "timeline", stepIndex, "targetElementId"], message: "A count animation must target a counter" });
+        }
+        if ((step.countMode ?? "state") === "state" && step.morphTo !== undefined && slide.morphStates.length && step.morphTo >= slide.morphStates.length) {
+          context.addIssue({ code: "custom", path: ["slides", slideIndex, "timeline", stepIndex, "morphTo"], message: `Unknown morph state: ${step.morphTo}` });
+        }
+      }
     });
     const morphStateIds = new Set<string>();
     slide.morphStates.forEach((state, stateIndex) => {
@@ -576,6 +615,7 @@ export type GroupElement = z.infer<typeof groupElementSchema>;
 export type ComponentInstanceElement = z.infer<typeof componentInstanceSchema>;
 export type ChartElement = z.infer<typeof chartElementSchema>;
 export type MermaidElement = z.infer<typeof mermaidElementSchema>;
+export type CounterElement = z.infer<typeof counterElementSchema>;
 export type MediaStorage = z.infer<typeof mediaStorageSchema>;
 export type AnimationStep = z.infer<typeof animationStepSchema>;
 export type Transition = z.infer<typeof transitionSchema>;

@@ -70,6 +70,10 @@ function compactStep(step: Slide["timeline"][number]) {
   if (step.phase !== "entrance") view.phase = step.phase;
   if (step.direction) view.direction = step.direction;
   if (step.morphTo !== undefined) view.morphTo = step.morphTo;
+  if (step.countMode) view.countMode = step.countMode;
+  if (step.countBy !== undefined) view.countBy = step.countBy;
+  if (step.countTo !== undefined) view.countTo = step.countTo;
+  if (step.countStage !== undefined) view.countStage = step.countStage;
   if (step.delayMs) view.delayMs = step.delayMs;
   if (step.durationMs !== 500) view.durationMs = step.durationMs;
   if (step.groupId) view.groupId = step.groupId;
@@ -112,6 +116,12 @@ function compactElement(element: SlideElement) {
   } else if (element.type === "chart") {
     view.chart = element.chart;
     view.series = element.series;
+  } else if (element.type === "counter") {
+    view.value = element.value;
+    view.from = element.from;
+    view.to = element.to;
+    view.step = element.step;
+    if (element.stages.length) view.stages = element.stages;
   } else if (element.type === "mermaid") {
     view.source = element.source;
   } else if (element.type === "manim") {

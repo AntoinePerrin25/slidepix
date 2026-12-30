@@ -119,6 +119,25 @@ describe("shared document rendering", () => {
     expect(html).toContain("applyPoses(s,morphStates[index]?.[a.morphTo||0]?.poses)");
   });
 
+  it("renders a counter and plays count animations", () => {
+    const deck = createDeck("Count");
+    deck.slides[0]!.elements.push(elementSchema.parse({
+      id: "counter-1",
+      morphKey: "counter-1",
+      type: "counter",
+      x: 100,
+      y: 100,
+      width: 400,
+      height: 140,
+      value: 0,
+      style: {}
+    }));
+    const html = renderDeckDocument(deck, undefined, { mode: "present" });
+    expect(html).toContain("slidepix-counter");
+    expect(html).toContain("a.effect==='count'");
+    expect(html).toContain("function playCount");
+  });
+
   it("plays appear-with-animation as a grow-then-settle pop", () => {
     const html = renderDeckDocument(createDeck("Pop"), undefined, { mode: "present" });
     expect(html).toContain("a.effect==='pop'");

@@ -480,6 +480,28 @@ export default function App() {
     setSelectAllOnEdit(true);
     setEditingTextId(common.id);
   };
+  const addCounter = () => {
+    const common = baseElement(activeElements.length, "counter");
+    store.mutate((draft) => hostElements(draft, slide.id).push({
+      ...common,
+      type: "counter",
+      width: 480,
+      height: 160,
+      value: 0,
+      from: 0,
+      to: 100,
+      step: 1,
+      stages: [],
+      decimals: 0,
+      prefix: "",
+      suffix: "",
+      curve: "linear",
+      motion: "pulse",
+      bindMorph: false,
+      style: { fontFamily: deck.theme.fontFamily, fontSize: 72, fontWeight: 700, color: deck.theme.foreground, textAlign: "center" }
+    }));
+    store.selectElement(common.id);
+  };
   const beginTextEditing = (id: string, selectAll = false): boolean => {
     const holder = textLockHolder(collaboration.peers, collaboration.self?.id, id);
     if (holder) {
@@ -824,6 +846,7 @@ export default function App() {
         slide={slide}
         element={selected}
         addText={addText}
+        addCounter={addCounter}
         addShape={addShape}
         addVector={addVector}
         addChart={addChart}
@@ -1253,11 +1276,12 @@ export default function App() {
   );
 }
 
-function Toolbar({ slide, element, selectedElements, addText, addShape, addVector, addChart, addMermaid, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, manimQualityDisabled, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection, resolveAsset }: {
+function Toolbar({ slide, element, selectedElements, addText, addCounter, addShape, addVector, addChart, addMermaid, addTable, chooseImage, chooseVideo, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, manimQualityDisabled, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection, resolveAsset }: {
   slide: Slide;
   element?: SlideElement;
   selectedElements: SlideElement[];
   addText(): void;
+  addCounter(): void;
   addShape(shape: "rectangle" | "ellipse" | "triangle"): void;
   addVector(kind: "path" | "connector" | "elbow" | "svg"): void;
   addChart(chart: "bar" | "line" | "area" | "pie"): void;
@@ -1408,7 +1432,8 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
         <RibbonMenu icon="symbol-string" label="Media" items={[
           { icon: "symbol-string", label: "Text", onClick: addText },
           { icon: "file-media", label: "Image", onClick: chooseImage },
-          { icon: "device-camera-video", label: "Video", onClick: chooseVideo }
+          { icon: "device-camera-video", label: "Video", onClick: chooseVideo },
+          { icon: "symbol-numeric", label: "Counter", onClick: addCounter }
         ]} />
         <RibbonButton icon="table" label="Table" onClick={addTable} />
         <TemplateMenu disabled={templateLocked} blankSlide={templateBlank} onPick={insertTemplate} />
@@ -2092,6 +2117,20 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
             <FontFamilyPicker value={element.style.fontFamily} onChange={(fontFamily) => paintSelected((target) => { if (target.type === "text") target.style.fontFamily = fontFamily; }, false)} />
             <span className="inspector-control-label">Horizontal alignment</span><AlignmentButtons label="Horizontal alignment" value={element.style.textAlign} values={["left", "center", "right"]} onChange={(value) => paintSelected((target) => { if (target.type === "text") target.style.textAlign = value as "left" | "center" | "right"; }, false)} />
             <span className="inspector-control-label">Vertical alignment</span><AlignmentButtons label="Vertical alignment" value={element.style.verticalAlign} values={["top", "middle", "bottom"]} onChange={(value) => paintSelected((target) => { if (target.type === "text") target.style.verticalAlign = value as "top" | "middle" | "bottom"; }, false)} />
+          </>}
+          {element.type === "counter" && <>
+            <NumberField label="Value" value={element.value} onChange={(value) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.value = value; })} onCommit={commit} />
+            <div className="field-grid"><NumberField label="From" value={element.from} onChange={(from) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.from = from; })} onCommit={commit} /><NumberField label="To" value={element.to} onChange={(to) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.to = to; })} onCommit={commit} /></div>
+            <NumberField label="Step" value={element.step} onChange={(step) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.step = step; })} onCommit={commit} />
+            <label>Stages<input value={element.stages.join(", ")} onChange={(event) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.stages = event.target.value.split(",").map((item) => Number(item.trim())).filter((item) => Number.isFinite(item)); })} onBlur={commit} /></label>
+            <NumberField label="Decimals" value={element.decimals} min={0} max={6} onChange={(decimals) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.decimals = Math.max(0, Math.min(6, Math.round(decimals))); })} onCommit={commit} />
+            <label>Prefix<input value={element.prefix} onChange={(event) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.prefix = event.target.value; })} onBlur={commit} /></label>
+            <label>Suffix<input value={element.suffix} onChange={(event) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.suffix = event.target.value; })} onBlur={commit} /></label>
+            <label>Curve<select value={element.curve} onChange={(event) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.curve = event.target.value as typeof element.curve; })}><option value="linear">Linear</option><option value="ease-in">Slow then fast</option><option value="ease-out">Fast then slow</option></select></label>
+            <label>Motion<select value={element.motion} onChange={(event) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.motion = event.target.value as typeof element.motion; })}><option value="none">None</option><option value="pulse">Grow then shrink</option><option value="slide">Slide digits</option></select></label>
+            <CheckboxField label="Bind to morph states" checked={element.bindMorph} onChange={(bindMorph) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.bindMorph = bindMorph; })} />
+            <ColorField label="Text color" value={element.style.color} onChange={(color) => paintSelected((target) => { if (target.type === "counter") target.style.color = color; })} onCommit={commit} />
+            <NumberField label="Font size" value={element.style.fontSize} onChange={(fontSize) => paintSelected((target) => { if (target.type === "counter") target.style.fontSize = fontSize; })} onCommit={commit} />
           </>}
           {element.type === "shape" && <>
             <h4 className="property-heading">Batch edit</h4>

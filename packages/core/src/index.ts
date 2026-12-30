@@ -13,3 +13,4 @@ export * from "./groups.js";
 export * from "./vector.js";
 export * from "./mermaid.js";
 export * from "./warnings.js";
+export * from "./counter.js";

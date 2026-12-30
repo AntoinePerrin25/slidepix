@@ -90,7 +90,7 @@ so a conflicting key can be chosen without dropping entries the other side added
 All extension, presentation, export, and MCP asset reads must use these helpers.
 Add security tests for path-handling changes.
 
-`src/vector.ts`, `src/charts.ts`, `src/chart-sheet.ts`, `src/mermaid.ts`, `src/groups.ts`, and `src/compose.ts` own
+`src/counter.ts` formats and interpolates counter values. `src/vector.ts`, `src/charts.ts`, `src/chart-sheet.ts`, `src/mermaid.ts`, `src/groups.ts`, and `src/compose.ts` own
 connector geometry, chart markup, chart grids parsed from text or XLSX, Mermaid SVG, group membership, and the layout/component
 paint order. `render.ts` and the editor call those helpers instead of keeping
 a second implementation. `mermaidMarkup` renders `source` with Pele, rejects
@@ -224,8 +224,8 @@ reach into `src`.
 JSON, future schema versions, identity/reference integrity, morph-key
 duplication, and asset traversal. `src/assets.test.ts` covers which media a
 deck points at and the real-path containment of embedded and linked files.
-`src/groups.test.ts`, `src/animations.test.ts`, `src/morph-states.test.ts`, `src/manim.test.ts`, and
-`src/vector.test.ts` cover grouping, animation timing, morph states, Manim settings, and
+`src/groups.test.ts`, `src/animations.test.ts`, `src/morph-states.test.ts`, `src/manim.test.ts`,
+`src/counter.test.ts`, and `src/vector.test.ts` cover grouping, animation timing, morph states, Manim settings, counters, and
 SVG/path safety. `pnpm test:mutate` mutation-tests those modules.
 `src/merge.test.ts` covers clean semantic
 merges, additions, cells, delete/edit and value conflicts, resolutions,

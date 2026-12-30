@@ -125,10 +125,16 @@ group's steps contiguous and writes each step's `trigger` from those choices:
 the first step follows `start`, and later steps follow `mode`. Playback still
 reads `trigger`. A `fly` step with no `direction` enters from the left or
 leaves toward the left. A `pop` step grows past its size, then settles; an
-exit grows slightly, then shrinks away. A `morph` step moves every element to the pose stored
+exit grows slightly, then shrinks away. A `count` step targets a `counter`.
+`countMode` is `step` (add `countBy` or the counter `step`), `stages` (advance
+through `stages` or jump to `countStage`), `state` (read `value` from
+`morphStates[morphTo]`), or `to` (`countTo`). `countCurve` is `linear`,
+`ease-in` (slow then fast), or `ease-out` (fast then slow). `countMotion` is
+`none`, `pulse` (grow then shrink), or `slide` (digits fade in from the top and
+out toward the bottom). A `morph` step moves every element to the pose stored
 in `morphStates[morphTo]`. `morphStates` is an ordered list of `{ id, poses }`.
 Each pose stores `x`, `y`, `width`, `height`, `rotation`, and `opacity` for one
-element id. The saved element geometry is morph state 1.
+element id, and a counter pose may also store `value`. The saved element geometry is morph state 1.
 Background images stretch to the exact logical slide
 rectangle in every renderer and export. A bibliography slide lists the deck's
 reference file. Text can cite an entry with `[@citation-key]`; the in-slide
@@ -136,7 +142,7 @@ citation format decides whether that marker shows a number, the author, the
 date, or another token.
 
 Element types are `text`, `image`, `video`, `manim`, `shape`, `table`, `vector`,
-`group`, `component`, `chart`, and `mermaid`. Shared geometry fields
+`group`, `component`, `chart`, `mermaid`, and `counter`. Shared geometry fields
 are `x`, `y`, `width`, `height`, `rotation`, `opacity`, and `z`. The editor
 writes `x`, `y`, `width`, `height`, and `rotation` as whole numbers. `opacity`
 stays between 0 and 1. Shared behavior
@@ -167,6 +173,8 @@ stores `source` text. Optional `background`, `foreground`, and `accent` colors
 override the deck theme for that diagram. The shared renderer draws that source
 as SVG, including indented diagrams such as mindmap. Invalid
 source stays in the deck and the element shows the parse error.
+A `counter` stores `value`, `from`, `to`, `step`, optional `stages`, `decimals`,
+`prefix`, `suffix`, `curve`, `motion`, `bindMorph`, and text style.
 Image and video elements also carry `storage: "linked" | "embedded"`; the
 `src` string alone is never enough to decide its security boundary. A video
 poster uses `posterStorage` (`embedded` when omitted) and is resolved like

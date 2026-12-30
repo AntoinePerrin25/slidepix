@@ -38,7 +38,7 @@ export const codemodeCatalog = {
     { name: "setFooter", signature: "slidepix.setFooter({ enabled, text, color, fontSize, align, x, y, width, height })" },
     { name: "setPageNumbers", signature: "slidepix.setPageNumbers({ enabled, format, color, fontSize, align, x, y, width, height, progress })" },
     { name: "setBibliography", signature: "slidepix.setBibliography({ file, storage, source, title, format, citationFormat, indent, titleBox, listBox })" },
-    { name: "addAnimation", signature: "slidepix.addAnimation(ref, { targetElementId, phase, effect, trigger, direction, morphTo, delayMs, durationMs, groupId })", note: "effect morph needs morphTo, a 0-based morph state index. effect pop grows then settles. groupId puts the step in that group." },
+    { name: "addAnimation", signature: "slidepix.addAnimation(ref, { targetElementId, phase, effect, trigger, direction, morphTo, countMode, countBy, countTo, countStage, countCurve, countMotion, delayMs, durationMs, groupId })", note: "effect morph needs morphTo, a 0-based morph state index. effect pop grows then settles. effect count targets a counter: countMode is step, stages, state, or to. groupId puts the step in that group." },
     { name: "updateAnimation", signature: "slidepix.updateAnimation(ref, animationId, patch)" },
     { name: "removeAnimation", signature: "slidepix.removeAnimation(ref, animationId)" },
     { name: "addAnimationGroup", signature: "slidepix.addAnimationGroup(ref, { mode, start })", note: "mode is together or chain. start is click, together, or chain." },
@@ -46,7 +46,7 @@ export const codemodeCatalog = {
     { name: "removeAnimationGroup", signature: "slidepix.removeAnimationGroup(ref, groupId)", note: "Ungroups the members and leaves the steps in place." },
     { name: "addMorphState", signature: "slidepix.addMorphState(ref)", returns: "0-based index of the new state" },
     { name: "removeMorphState", signature: "slidepix.removeMorphState(ref, index)", note: "index is 0-based. The last remaining state stays." },
-    { name: "setMorphPose", signature: "slidepix.setMorphPose(ref, index, elementId, { x, y, width, height, rotation, opacity })" },
+    { name: "setMorphPose", signature: "slidepix.setMorphPose(ref, index, elementId, { x, y, width, height, rotation, opacity, value })", note: "value is stored for a counter pose." },
     { name: "defineLayout", signature: "slidepix.defineLayout({ id?, name, background, backgroundImage, elements })", note: "elements use the same input as addElement. Text and image elements can set placeholder: { role, prompt }. A chart may set that placeholder, but setSlot cannot fill it. background null clears the background. backgroundImage is stored, and null clears it. Passing the same element ids again keeps those ids. backgroundImage.src other than \"placeholder\" requires storage." },
     { name: "defineComponent", signature: "slidepix.defineComponent({ id?, name, width, height, elements })", note: "element coordinates are local to the component box. A component cannot contain another component." },
     { name: "applyLayout", signature: "slidepix.applyLayout(ref, layoutId | null)" },
@@ -98,9 +98,10 @@ export const codemodeCatalog = {
     group: { fields: ["parentId"], note: "Members point at the group with parentId. Groups can contain groups. duplicateFollowing copies the descendants." },
     component: { fields: ["componentId"], note: "An instance of a component created with defineComponent." },
     chart: { fields: ["chart", "categories", "series", "legend", "valueLabels", "dataLink", "sheet"], chart: ["bar", "line", "area", "pie"], note: "sheet is { headers, roles, rows } with roles category, series, or ignore. dataLink: { elementId, roles? } reads a table on the same slide. Without either, series is [{ name, values }]. A table link is used first. Otherwise a sheet wins over categories. setSlot cannot fill a chart placeholder." },
-    mermaid: { fields: ["source", "background", "foreground", "accent"], note: "source is Mermaid text, including mindmap with indented lines. The shared renderer draws it as SVG. background, foreground, and accent override the deck theme. Invalid source shows the parse error in the element box." }
+    mermaid: { fields: ["source", "background", "foreground", "accent"], note: "source is Mermaid text, including mindmap with indented lines. The shared renderer draws it as SVG. background, foreground, and accent override the deck theme. Invalid source shows the parse error in the element box." },
+    counter: { fields: ["value", "from", "to", "step", "stages", "decimals", "prefix", "suffix", "curve", "motion", "bindMorph", "style"], curve: ["linear", "ease-in", "ease-out"], motion: ["none", "pulse", "slide"], note: "A count animation advances the value. bindMorph reads pose.value from the chosen morph state. ease-in starts slow, ease-out starts fast." }
   },
   transitions: ["none", "fade", "slide-left", "slide-right", "slide-up", "slide-down", "morph"],
-  effects: ["appear", "pop", "fade", "fly", "morph"],
+  effects: ["appear", "pop", "fade", "fly", "morph", "count"],
   triggers: ["onClick", "withPrevious", "afterPrevious"]
 } as const;

@@ -63,7 +63,8 @@ const ELEMENT_PATCH: Record<SlideElement["type"], { scalars: readonly string[]; 
   group: { scalars: [], nested: {} },
   component: { scalars: ["componentId"], nested: {} },
   chart: { scalars: ["chart", "categories", "series", "legend", "valueLabels"], nested: { dataLink: DATA_LINK_KEYS, sheet: SHEET_KEYS } },
-  mermaid: { scalars: ["source", "background", "foreground", "accent"], nested: {} }
+  mermaid: { scalars: ["source", "background", "foreground", "accent"], nested: {} },
+  counter: { scalars: ["value", "from", "to", "step", "stages", "decimals", "prefix", "suffix", "curve", "motion", "bindMorph"], nested: { style: ["fontFamily", "fontSize", "fontWeight", "color", "textAlign"] } }
 };
 
 type Storage = "embedded" | "linked";
@@ -345,7 +346,7 @@ function updateAnimation(deck: Deck, ref: unknown, animationId: unknown, patch: 
   const id = stringArg(animationId, "animation id");
   const current = slide.timeline.find((step) => step.id === id);
   if (!current) throw new Error(`Unknown animation ID: ${id}`);
-  const next = animationStepSchema.parse({ ...current, ...pick(patch, ["targetElementId", "phase", "effect", "trigger", "direction", "morphTo", "delayMs", "durationMs", "easing", "groupId"]) });
+  const next = animationStepSchema.parse({ ...current, ...pick(patch, ["targetElementId", "phase", "effect", "trigger", "direction", "morphTo", "countMode", "countBy", "countTo", "countStage", "countCurve", "countMotion", "delayMs", "durationMs", "easing", "groupId"]) });
   if (!slide.elements.some((element) => element.id === next.targetElementId)) throw new Error(`Unknown element ID: ${next.targetElementId}`);
   if (next.effect === "morph") prepareMorphAnimation(slide, next);
   const blocks = readAnimationBlocks(slide).map((block) => {
@@ -422,7 +423,7 @@ function setMorphPose(deck: Deck, ref: unknown, index: unknown, elementId: unkno
   ensureMorphStates(slide);
   const state = slide.morphStates[index];
   if (!state) throw new Error("Unknown morph state.");
-  state.poses[id] = captureMorphPose({ ...element, ...pick(pose, ["x", "y", "width", "height", "rotation", "opacity"]) } as SlideElement);
+  state.poses[id] = captureMorphPose({ ...element, ...pick(pose, ["x", "y", "width", "height", "rotation", "opacity", "value"]) } as SlideElement);
   return { id };
 }
 
@@ -499,6 +500,23 @@ function elementInput(input: Record<string, unknown>, defaults: ElementDefaults)
       ...(typeof input.background === "string" ? { background: input.background } : {}),
       ...(typeof input.foreground === "string" ? { foreground: input.foreground } : {}),
       ...(typeof input.accent === "string" ? { accent: input.accent } : {})
+    };
+  }
+  if (type === "counter") {
+    return {
+      ...base,
+      value: numberOr(input.value, 0),
+      from: numberOr(input.from, 0),
+      to: numberOr(input.to, 100),
+      step: numberOr(input.step, 1),
+      stages: Array.isArray(input.stages) ? input.stages : [],
+      decimals: numberOr(input.decimals, 0),
+      prefix: typeof input.prefix === "string" ? input.prefix : "",
+      suffix: typeof input.suffix === "string" ? input.suffix : "",
+      curve: input.curve ?? "linear",
+      motion: input.motion ?? "pulse",
+      bindMorph: input.bindMorph === true,
+      style: { fontFamily: defaults.theme.fontFamily, fontSize: 72, fontWeight: 700, color: defaults.theme.foreground, textAlign: "center", ...knownFields(input.style, ["fontFamily", "fontSize", "fontWeight", "color", "textAlign"], "style") }
     };
   }
   throw new Error(`Unknown element type: ${type}`);
@@ -611,6 +629,7 @@ function viewElement(element: SlideElement) {
   if (element.type === "component") return { ...common, componentId: element.componentId };
   if (element.type === "chart") return { ...common, chart: element.chart, categories: element.categories, series: element.series.map((series) => series.name) };
   if (element.type === "mermaid") return { ...common, source: element.source, background: element.background, foreground: element.foreground, accent: element.accent };
+  if (element.type === "counter") return { ...common, value: element.value, from: element.from, to: element.to, step: element.step, stages: element.stages, curve: element.curve, motion: element.motion, bindMorph: element.bindMorph };
   if (element.type === "manim") return { ...common, output: element.output, scene: element.scene ?? "" };
   return common;
 }
