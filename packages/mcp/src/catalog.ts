@@ -38,7 +38,7 @@ export const codemodeCatalog = {
     { name: "setFooter", signature: "slidepix.setFooter({ enabled, text, color, fontSize, align, x, y, width, height })" },
     { name: "setPageNumbers", signature: "slidepix.setPageNumbers({ enabled, format, color, fontSize, align, x, y, width, height, progress })" },
     { name: "setBibliography", signature: "slidepix.setBibliography({ file, storage, source, title, format, citationFormat, indent, titleBox, listBox })" },
-    { name: "addAnimation", signature: "slidepix.addAnimation(ref, { targetElementId, phase, effect, trigger, direction, morphTo, delayMs, durationMs, groupId })", note: "effect morph needs morphTo, a 0-based morph state index. groupId puts the step in that group." },
+    { name: "addAnimation", signature: "slidepix.addAnimation(ref, { targetElementId, phase, effect, trigger, direction, morphTo, delayMs, durationMs, groupId })", note: "effect morph needs morphTo, a 0-based morph state index. effect pop grows then settles. groupId puts the step in that group." },
     { name: "updateAnimation", signature: "slidepix.updateAnimation(ref, animationId, patch)" },
     { name: "removeAnimation", signature: "slidepix.removeAnimation(ref, animationId)" },
     { name: "addAnimationGroup", signature: "slidepix.addAnimationGroup(ref, { mode, start })", note: "mode is together or chain. start is click, together, or chain." },
@@ -101,6 +101,6 @@ export const codemodeCatalog = {
     mermaid: { fields: ["source", "background", "foreground", "accent"], note: "source is Mermaid text, including mindmap with indented lines. The shared renderer draws it as SVG. background, foreground, and accent override the deck theme. Invalid source shows the parse error in the element box." }
   },
   transitions: ["none", "fade", "slide-left", "slide-right", "slide-up", "slide-down", "morph"],
-  effects: ["appear", "fade", "fly", "morph"],
+  effects: ["appear", "pop", "fade", "fly", "morph"],
   triggers: ["onClick", "withPrevious", "afterPrevious"]
 } as const;

@@ -124,7 +124,8 @@ index used while the group has no steps, default `0`). The editor keeps a
 group's steps contiguous and writes each step's `trigger` from those choices:
 the first step follows `start`, and later steps follow `mode`. Playback still
 reads `trigger`. A `fly` step with no `direction` enters from the left or
-leaves toward the left. A `morph` step moves every element to the pose stored
+leaves toward the left. A `pop` step grows past its size, then settles; an
+exit grows slightly, then shrinks away. A `morph` step moves every element to the pose stored
 in `morphStates[morphTo]`. `morphStates` is an ordered list of `{ id, poses }`.
 Each pose stores `x`, `y`, `width`, `height`, `rotation`, and `opacity` for one
 element id. The saved element geometry is morph state 1.

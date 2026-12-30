@@ -149,7 +149,7 @@ and `data-height` so each slide letterboxes from its own page. `slidepixComplete
 finishes the current slide's timeline when steps remain, leaving it ready for
 the next slide. `withPrevious` starts when the previous step starts.
 `afterPrevious` waits for the latest end of the steps that started together,
-so a group that appears all at once can follow a chained group. The presentation script plays those precomputed offsets and drops pending timers when the slide resets, finishes, or changes. An exit plays from the visible state to the hidden state. `{n}` and
+so a group that appears all at once can follow a chained group. The presentation script plays those precomputed offsets and drops pending timers when the slide resets, finishes, or changes. An exit plays from the visible state to the hidden state. A `pop` entrance grows past the resting size, then settles; a `pop` exit grows slightly, then shrinks away. `{n}` and
 `{total}` are the only format tokens. A bibliography slide uses `bibliography.format`. `[@key]` markers use
 `bibliography.citationFormat`. Both use the reference text passed as
 `bibliographySource`; the core package does not read that file. Tables render cell Markdown through the

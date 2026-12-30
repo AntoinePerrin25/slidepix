@@ -309,7 +309,7 @@ export const animationStepSchema = z.object({
   id: z.string().min(1),
   targetElementId: z.string().min(1),
   phase: z.enum(["entrance", "exit"]).default("entrance"),
-  effect: z.enum(["appear", "fade", "fly", "morph"]).default("fade"),
+  effect: z.enum(["appear", "fade", "fly", "morph", "pop"]).default("fade"),
   trigger: z.enum(["onClick", "withPrevious", "afterPrevious"]).default("onClick"),
   direction: z.enum(["left", "right", "up", "down"]).optional(),
   morphTo: z.number().int().min(0).optional(),

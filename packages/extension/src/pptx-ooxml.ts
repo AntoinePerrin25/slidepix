@@ -12,6 +12,7 @@ export type PptxExportWarningCode =
   | "easing-approximated"
   | "morph-match-ambiguous"
   | "in-slide-morph-omitted"
+  | "pop-approximated"
   | "manim-not-rendered"
   | "drawn-as-svg"
   | "missing-component"
@@ -200,6 +201,7 @@ function addAnimations(xml: string, patch: PptxSlidePatch, warnings: PptxExportW
       addPptxWarning(warnings, "in-slide-morph-omitted", "In-slide morph animations stay in the SlidePix presentation and are omitted from PowerPoint.", patch.slide.id, step.targetElementId);
       continue;
     }
+    if (step.effect === "pop") addPptxWarning(warnings, "pop-approximated", "Appear with animation is exported as a PowerPoint zoom.", patch.slide.id, step.targetElementId);
     const ids = (patch.animationTargets.get(step.targetElementId) ?? []).map((name) => idsByName.get(name)).filter((id): id is number => id !== undefined);
     if (!ids.length) continue;
     const nodeType = step.trigger === "onClick" ? "clickEffect" : step.trigger === "withPrevious" ? "withEffect" : "afterEffect";
@@ -234,11 +236,13 @@ function timingAcceleration(step: AnimationStep, warnings: PptxExportWarning[], 
 function animationPreset(step: AnimationStep): { id: number; subtype: number } {
   if (step.effect === "appear") return { id: 1, subtype: 0 };
   if (step.effect === "fade") return { id: 10, subtype: 0 };
+  if (step.effect === "pop") return { id: 53, subtype: 16 };
   return { id: 2, subtype: ({ left: 8, right: 6, up: 2, down: 4 } as const)[step.direction ?? "down"] };
 }
 
 function animationFilter(step: AnimationStep): string {
   if (step.effect === "fade") return "fade";
+  if (step.effect === "pop") return step.phase === "entrance" ? "zoom(in)" : "zoom(out)";
   const direction = ({ left: "Left", right: "Right", up: "Top", down: "Bottom" } as const)[step.direction ?? "down"];
   return step.phase === "entrance" ? `slide(from${direction})` : `slide(to${direction})`;
 }

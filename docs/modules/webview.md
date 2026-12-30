@@ -242,8 +242,8 @@ including thumbnails.
   after another, and starts on click, together with the previous item, or
   chained after it. Drag a grip to reorder or move an element between groups.
   A graph above the cards shows each step's target, effect, trigger, delay,
-  duration, and chaining for the current slide, including appear, fade, fly,
-  and morph. Graph clicks, groups, and cards start collapsed. **Expand all**
+  duration, and chaining for the current slide, including appear, appear with
+  animation, fade, fly, and morph. Graph clicks, groups, and cards start collapsed. **Expand all**
   and **Collapse all** open or close the graph and the cards together.
   Delay and duration preview while the field changes and commit once on release.
   Arrows move an element or a whole group. The left arrow on a group's first

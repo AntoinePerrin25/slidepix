@@ -256,6 +256,7 @@ export function animationGraph(steps: readonly AnimationStep[]): AnimationGraphC
 export function describeAnimationEffect(step: Pick<AnimationStep, "effect" | "direction" | "morphTo">): string {
   if (step.effect === "fly") return `fly ${step.direction ?? "left"}`;
   if (step.effect === "morph") return `morph to ${(step.morphTo ?? 1) + 1}`;
+  if (step.effect === "pop") return "appear with animation";
   return step.effect;
 }
 

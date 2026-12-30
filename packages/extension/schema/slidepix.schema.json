@@ -4889,7 +4889,8 @@
                     "appear",
                     "fade",
                     "fly",
-                    "morph"
+                    "morph",
+                    "pop"
                   ]
                 },
                 "trigger": {

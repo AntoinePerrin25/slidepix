@@ -75,7 +75,7 @@ describe("shared document rendering", () => {
     expect(html).toContain("const slides=[...document.querySelectorAll('.slidepix-slide')],transitions=");
     expect(html).toContain(",offsets=");
     expect(html).toContain("play(line[step],offs[step]||0)");
-    expect(html).toContain("frames=a.phase==='exit'?[shown,hidden]");
+    expect(html).toContain("frames=a.effect==='pop'?(a.phase==='exit'?popOut:popIn):a.phase==='exit'?[shown,hidden]");
     expect(html).toContain("function clearTimers()");
     expect(html).not.toContain("</script><script>");
   });
@@ -117,6 +117,13 @@ describe("shared document rendering", () => {
     expect(html).toContain("morphStates=");
     expect(html).toContain("a.effect==='morph'");
     expect(html).toContain("applyPoses(s,morphStates[index]?.[a.morphTo||0]?.poses)");
+  });
+
+  it("plays appear-with-animation as a grow-then-settle pop", () => {
+    const html = renderDeckDocument(createDeck("Pop"), undefined, { mode: "present" });
+    expect(html).toContain("a.effect==='pop'");
+    expect(html).toContain("scale(1.16)");
+    expect(html).toContain("scale(0.62)");
   });
 
   it("initializes the destination timeline before starting its morph animations", () => {

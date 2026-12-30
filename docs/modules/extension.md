@@ -264,7 +264,8 @@ changing the slide.
   There is no screenshot fallback.
 - `src/pptx-ooxml.ts` patches package XML for OfficeMath, picture crop/rounding/
   soft-edge/border effects, fade/push/Morph transitions, `!!` object names
-  taken from the unique element name, and appear/fade/fly animation timing.
+  taken from the unique element name, and appear/pop/fade/fly animation timing.
+  A `pop` step is exported as a PowerPoint zoom and reported as approximated.
 - Hidden slides and elements are omitted. System fonts are referenced rather
   than embedded; unsupported CSS easing and browser-only details use the closest
   native PowerPoint equivalent and produce structured warnings.
