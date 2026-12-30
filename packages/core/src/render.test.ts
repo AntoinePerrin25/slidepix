@@ -199,6 +199,7 @@ describe("shared document rendering", () => {
     expect(html).toContain("holds.filter(countUnfinished)");
     expect(html).toContain("function playImplicit");
     expect(html).toContain("implicitOpen()");
+    expect(html).toContain("stages.indexOf(authored)>=0");
     expect(html).toContain("slidepix-counter-digit");
     expect(html).toContain(">4</span>");
     expect(html).toContain(">2</span>");

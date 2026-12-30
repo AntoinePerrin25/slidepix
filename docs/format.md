@@ -184,8 +184,7 @@ keep the same place while the value changes. A legacy `format` such as `%3d`
 or `%03d` is migrated on parse. A count step that still stores the default
 `countMotion: "pulse"` takes the counter `slide` or `none` motion. Presentation
 starts a counter at `from` unless `bindMorph` reads a morph pose. Without a
-count animation, each click adds `step` until `to`, or advances `stages` when
-that list is set. A count animation does the same with its own Count mode.
+count animation, each click adds `step` until `to`. When `stages` is set, presentation starts at `value` if that value is a stage before the last one, otherwise at the first stage, and each click advances to the next stage. A count animation does the same with its own Count mode.
 A step or stages count keeps the following clicks on the slide until that end
 value.
 An `html` element stores inline `html` (at most 200000 characters). The shared
