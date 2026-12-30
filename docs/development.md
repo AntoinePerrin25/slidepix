@@ -68,11 +68,13 @@ Chrome or Microsoft Edge already installed on the machine.
      `packages/extension/media/`; in `ExtensionMode.Development`, open editor
      webviews refresh automatically with cache-busted asset URLs while keeping
      the strict CSP.
-   - `slidepix-deck` runs `packages/extension/scripts/dev.mjs` using
-     `esbuild.context(...).watch()` for `dist/extension.cjs`,
-     `dist/merge-driver.cjs`, and `dist/mcp.cjs`; in
-     `ExtensionMode.Development`, a changed `dist/extension.cjs` triggers
-     `workbench.action.reloadWindow` automatically.
+   - `slidepix-deck` runs `packages/extension/scripts/dev.mjs`. Source changes
+     wait 5 seconds after the last edit, then rebuild only the esbuild
+     bundles whose metafile lists the changed file: `dist/extension.cjs`,
+     `dist/merge-driver.cjs`, and `dist/mcp.cjs`. The first build still runs
+     immediately. In `ExtensionMode.Development`, a changed
+     `dist/extension.cjs` triggers `workbench.action.reloadWindow`
+     automatically.
 
 The dev watchers in `packages/extension/src/dev-reload.ts` are disabled outside
 `vscode.ExtensionMode.Development`.
