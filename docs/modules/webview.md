@@ -17,6 +17,7 @@ webview. The webview has no direct filesystem or Node access.
 | `src/SlideView.tsx` | Interactive React rendering for slides/elements and thumbnails. Must visually agree with core's headless renderer. |
 | `src/export-capture.ts` | Pre-inlines images and CSS backgrounds, replaces each video with its first frame plus a play control, then rasterizes the slide with `html-to-image`. |
 | `src/align.ts` | Page/selection alignment and equal-gap distribution of element boxes. |
+| `src/ribbon-scroll.tsx` | Horizontal ribbon overflow: hidden scrollbar and an end arrow that scrolls further. |
 | `src/paste.ts` | Places a pasted selection at the pointer when the pointer is on the slide. |
 | `src/snap.ts` | Logical-space edge/center snapping against the page and peer boxes. |
 | `src/shape-batch.ts` | Copies a shape's pose and paint onto same-named shapes on other slides. |
@@ -154,7 +155,7 @@ including thumbnails.
   advanced editor, and table cells; Shift+Tab removes one. Rendered text keeps
   those stops. Text properties include **Vertical spacing**, which sets
   `lineHeight`.
-- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. Template, Shape, Draw, and the other ribbon menus open above that formatting row. **Changes**, beside Undo and Redo, asks the host for the committed file and opens a before/after slide view. Added, removed, and modified elements are outlined and listed. The slide colors themselves stay unchanged.
+- The primary ribbon and the contextual row scroll horizontally when the window is narrower than their buttons. The scrollbar is hidden. An arrow in a rectangle at the end of each row scrolls further; trackpad and wheel scrolling still work. Insert groups **Media** (text, image, video), **Shape** (rectangle, circle, triangle, path, SVG), and **Arrow** (arrow, elbow). Template, Shape, Arrow, and the other ribbon menus open above that formatting row. **Changes**, beside Undo and Redo, asks the host for the committed file and opens a before/after slide view. Added, removed, and modified elements are outlined and listed. The slide colors themselves stay unchanged.
 - The stable second toolbar row is contextual. Text and table selections expose
   compact typography plus icon-button horizontal/vertical alignment. During
   inline text editing, Bold, Italic, and list actions transform the active
@@ -164,7 +165,7 @@ including thumbnails.
   picker. The extension scans platform font directories and returns the chosen
   CSS family through a typed request/response message, avoiding the unreliable
   Local Font Access API inside VS Code/Cursor webviews.
-- The Insert ribbon's Shape control uses the same themed dropdown as Export.
+- The Insert ribbon's Media, Shape, Arrow, Chart, Component, and Manim controls use the same themed dropdown as Export.
   Manim uses the same pattern: **Still image** or **Video** inserts a centered
   box and opens Manim properties for script, scene, quality, and **Render**.
   **Render all** renders every ready Manim scene at the same time and

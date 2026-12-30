@@ -63,6 +63,7 @@ import { pasteDelta } from "./paste";
 import { clamp, cropBoxByEdges, localPointerDelta, panCrop, type CropBox } from "./geometry";
 import { applyAlign, applyDistribute, type AlignAction, type AlignRelativeTo, type DistributeAction } from "./align";
 import { RepeatControl, TemplateMenu, useMenuAnchor } from "./insert-ui";
+import { RibbonScroll } from "./ribbon-scroll";
 import { applyRepeat, planRepeat, type RepeatGrid } from "./repeat";
 import { applySlideTemplate } from "./templates";
 import { coveredBySelectedGroup, defersCanvasDrill, drillSelection, elementsAtPoint, keepsCurrentSelection, nextCanvasClick } from "./selection";
@@ -1383,7 +1384,7 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
     return () => { requestCapture = undefined; };
   });
   return <><header className="toolbar-shell">
-    <div className="toolbar toolbar-primary">
+    <RibbonScroll className="toolbar toolbar-primary" label="Show more ribbon actions">
       <div className="ribbon-group"><div className="ribbon-actions">
         <RibbonButton icon="package" label="Embed all media" disabled={!hasLinkedMedia} onClick={() => useDeckStore.getState().postDeferred({ version: 2, type: "embedMedia" })} />
         <RibbonButton icon="save" label="Save" onClick={() => runCommand("save")} />
@@ -1404,21 +1405,23 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
         <RibbonButton icon="sparkle" label="AI" onClick={() => postMessage({ type: "command", command: "configureMcp" })} />
       </div></div>
       <div className="ribbon-group"><span className="ribbon-label">Insert</span><div className="ribbon-actions">
-        <RibbonButton icon="symbol-string" label="Text" onClick={addText} />
-        <RibbonButton icon="file-media" label="Image" onClick={chooseImage} />
-        <RibbonButton icon="device-camera-video" label="Video" onClick={chooseVideo} />
+        <RibbonMenu icon="symbol-string" label="Media" items={[
+          { icon: "symbol-string", label: "Text", onClick: addText },
+          { icon: "file-media", label: "Image", onClick: chooseImage },
+          { icon: "device-camera-video", label: "Video", onClick: chooseVideo }
+        ]} />
         <RibbonButton icon="table" label="Table" onClick={addTable} />
         <TemplateMenu disabled={templateLocked} blankSlide={templateBlank} onPick={insertTemplate} />
         <RibbonMenu icon="symbol-structure" label="Shape" items={[
           { icon: "symbol-structure", label: "Rectangle", onClick: () => addShape("rectangle") },
           { icon: "circle-large-outline", label: "Circle", onClick: () => addShape("ellipse") },
-          { icon: "triangle-up", label: "Triangle", onClick: () => addShape("triangle") }
-        ]} />
-        <RibbonMenu icon="edit" label="Draw" items={[
+          { icon: "triangle-up", label: "Triangle", onClick: () => addShape("triangle") },
           { icon: "edit", label: "Path", onClick: () => addVector("path") },
-          { icon: "arrow-right", label: "Arrow", onClick: () => addVector("connector") },
-          { icon: "arrow-both", label: "Elbow", onClick: () => addVector("elbow") },
           { icon: "file-code", label: "SVG", onClick: () => addVector("svg") }
+        ]} />
+        <RibbonMenu icon="arrow-right" label="Arrow" items={[
+          { icon: "arrow-right", label: "Arrow", onClick: () => addVector("connector") },
+          { icon: "arrow-both", label: "Elbow", onClick: () => addVector("elbow") }
         ]} />
         <RibbonMenu icon="graph" label="Chart" items={[
           { icon: "graph", label: "Bar", onClick: () => addChart("bar") },
@@ -1447,9 +1450,9 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
         <RibbonButton icon="multiple-windows" label="Presenter" onClick={() => runCommand("presenter")} />
         <RibbonButton icon="broadcast" label={sharing ? "Copy invite" : "Share"} onClick={() => runCommand(sharing ? "copyLiveInvite" : "startLive")} />
       </div></div>
-    </div>
+    </RibbonScroll>
     <div className="context-toolbar" aria-label="Selection formatting">
-      <div className="context-toolbar-main">
+      <RibbonScroll className="context-toolbar-main" label="Show more formatting actions">
       {textLike ? <>
         <CompactFontPicker value={textLike.style.fontFamily} onChange={(fontFamily) => updateStyle({ fontFamily })} />
         <label className="context-number" title="Font size"><span>Size</span><input aria-label="Font size" type="number" min="1" value={textLike.style.fontSize} onChange={(event) => updateStyle({ fontSize: Math.max(1, Number(event.target.value)) }, true)} onBlur={commit} /></label>
@@ -1475,7 +1478,7 @@ function Toolbar({ slide, element, selectedElements, addText, addShape, addVecto
         <ContextIcon icon={element.locked ? "lock" : "unlock"} label={element.locked ? "Unlock" : "Lock"} pressed={element.locked} onClick={() => updateElement((target) => { target.locked = !target.locked; })} />
         <ContextIcon icon="trash" label="Delete" danger onClick={deleteSelected} />
       </div>}
-      </div>
+      </RibbonScroll>
       <div className="zoom-control" aria-label="Canvas zoom" title={`Canvas zoom ${zoomPercent}% · Ctrl/Cmd + mouse wheel also zooms`}>
         <IconButton icon="zoom-out" label={`Zoom out from ${zoomPercent}%`} onClick={() => setZoom(zoom - 0.1)} />
         <span className="zoom-value">{zoomPercent}%</span>

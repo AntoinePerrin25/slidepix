@@ -46,11 +46,16 @@ button:disabled { opacity: .45; cursor: default; }
   align-items: center;
   gap: 3px;
   padding: 6px 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
   background: var(--vscode-editorGroupHeader-tabsBackground);
 }
-.toolbar-primary { min-width: 0; overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--vscode-panel-border); scrollbar-width: thin; }
+.toolbar-primary { min-width: 0; overflow: hidden; border-bottom: 1px solid var(--vscode-panel-border); }
+.ribbon-scroll { min-width: 0; display: flex; align-items: stretch; }
+.ribbon-scroll-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.ribbon-scroll-main::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.ribbon-scroll-next { flex: none; width: 28px; margin: 6px 6px 6px 2px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--vscode-panel-border); border-radius: 4px; background: var(--vscode-editorGroupHeader-tabsBackground); }
+.ribbon-scroll-next:disabled { opacity: 0.35; }
+.context-toolbar .ribbon-scroll-next { margin: 4px 6px 4px 2px; height: 28px; }
 .brand {
   flex: none;
   display: flex;
@@ -159,8 +164,9 @@ button:disabled { opacity: .45; cursor: default; }
 .repeat-ghost { border: 2px dashed var(--vscode-focusBorder, #38bdf8); background: rgba(56, 189, 248, .16); }
 .repeat-ghost.origin { background: transparent; border-style: solid; }
 .context-toolbar { min-width: 0; display: flex; align-items: center; overflow: hidden; }
-.context-toolbar-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 9px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
-.context-toolbar-main > * { flex-shrink: 0; }
+.context-toolbar-main { flex: 1; min-width: 0; }
+.context-toolbar-main .ribbon-scroll-main { gap: 6px; padding: 4px 9px; }
+.context-toolbar-main .ribbon-scroll-main > * { flex-shrink: 0; }
 .context-hint { color: var(--vscode-descriptionForeground); font-size: 11px; }
 .context-font { flex: 0 1 230px; min-width: 145px; display: grid; grid-template-columns: minmax(100px, 1fr) 27px; }
 .context-font select, .context-font button { min-width: 0; height: 28px; border-radius: 3px 0 0 3px; }
