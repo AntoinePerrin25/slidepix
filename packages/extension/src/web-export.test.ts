@@ -34,7 +34,8 @@ describe("standalone web export", () => {
       elementSchema.parse({ id: "embedded-image", morphKey: "embedded-image", type: "image", src: "picture.png", storage: "embedded", x: 0, y: 0, width: 100, height: 100, z: 1 }),
       elementSchema.parse({ id: "linked-image", morphKey: "linked-image", type: "image", src: "workspace-media/duplicate.png", storage: "linked", x: 100, y: 0, width: 100, height: 100, z: 2 }),
       elementSchema.parse({ id: "linked-video", morphKey: "linked-video", type: "video", src: "workspace-media/clip.mp4", storage: "linked", poster: "poster.png", x: 0, y: 100, width: 200, height: 100, z: 3, playback: {} }),
-      elementSchema.parse({ id: "linked-audio", morphKey: "linked-audio", type: "audio", src: "workspace-media/clip.mp3", storage: "linked", x: 0, y: 220, width: 200, height: 80, z: 4, playback: {} })
+      elementSchema.parse({ id: "linked-audio", morphKey: "linked-audio", type: "audio", src: "workspace-media/clip.mp3", storage: "linked", x: 0, y: 220, width: 200, height: 80, z: 4, playback: {} }),
+      elementSchema.parse({ id: "html-embed", morphKey: "html-embed", type: "html", html: "<p>Interactive</p>", x: 220, y: 220, width: 200, height: 120, z: 5 })
     );
     const hidden = duplicateSlide(deck.slides[0]!);
     hidden.id = "hidden-slide";
@@ -66,7 +67,11 @@ describe("standalone web export", () => {
     expect(html).toContain(`assets/${sha256("poster-bytes")}.png`);
     expect(html).toContain(`assets/${sha256("video-bytes")}.mp4`);
     expect(html).toContain(`assets/${sha256("audio-bytes")}.mp3`);
-    expect(html).toContain("event.target.closest?.('audio,video')");
+    expect(html).toContain("slidepix-html");
+    expect(html).toContain("Interactive");
+    expect(html).toContain("sandbox=\"allow-scripts allow-forms\"");
+    expect(html).toContain("event.target.closest?.('audio,video,iframe')");
+    expect(html).toContain("window.slidepixHtmlHold");
     expect(html).not.toContain("workspace-media");
     expect(html).not.toContain(root);
     expect(html).not.toContain("private speaker notes");

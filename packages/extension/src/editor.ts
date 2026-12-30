@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { deckWarnings, manimSettingsFingerprint, parseDeckText, serializeDeck, type Deck, type HistoryEdit, type HostToWebviewMessage, type SelectionHighlight, type WebviewToHostMessage } from "@slidepix/core";
+import { deckWarnings, HTML_EMBED_MAX, manimSettingsFingerprint, parseDeckText, serializeDeck, type Deck, type HistoryEdit, type HostToWebviewMessage, type SelectionHighlight, type WebviewToHostMessage } from "@slidepix/core";
 import { deckAssetDirectory, resolveMediaPath } from "@slidepix/core/assets";
 
 import { exportPptx } from "./pptx-export-command";
 import { exportProject } from "./project-export-command";
 import { exportWeb } from "./web-export-command";
 import { PresentationServer } from "./presentation";
+import { HtmlEmbedHost } from "./html-embed-host";
 import { presenterHtml, presenterSlides } from "./presenter";
 import { cssFontFamily, discoverSystemFontFamilies } from "./fonts";
 import { revisionForText } from "./document-revision";
@@ -61,6 +62,7 @@ export function diskWriteIsExternal(documentText: string, diskText: string, last
 export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
   private readonly panels = new Map<string, Set<vscode.WebviewPanel>>();
   private readonly sessions = new Map<string, PresentationServer>();
+  private readonly htmlEmbeds = new HtmlEmbedHost();
   private readonly presenterPanels = new Map<string, vscode.WebviewPanel>();
   private readonly presentationReloads = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly histories = new Map<string, DocumentHistory>();
@@ -157,7 +159,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const tabs = vscode.window.tabGroups.onDidChangeTabs((event) => { for (const tab of [...event.opened, ...event.changed]) this.watchTab(tab); });
     const settings = vscode.workspace.onDidChangeConfiguration((event) => { if (event.affectsConfiguration("slidepix.selection.highlight")) this.postEditorSettings(); });
     for (const group of vscode.window.tabGroups.all) for (const tab of group.tabs) this.watchTab(tab);
-    return vscode.Disposable.from(provider, changes, saves, tabs, settings, this.recovery, this.diagnostics, { dispose: () => { for (const timer of this.presentationReloads.values()) clearTimeout(timer); for (const session of this.sessions.values()) session.dispose(); for (const watcher of this.bibliographyWatchers.values()) watcher.dispose(); for (const watcher of this.deckWatchers.values()) watcher.dispose(); } });
+    return vscode.Disposable.from(provider, changes, saves, tabs, settings, this.recovery, this.diagnostics, { dispose: () => { for (const timer of this.presentationReloads.values()) clearTimeout(timer); for (const session of this.sessions.values()) session.dispose(); this.htmlEmbeds.dispose(); for (const watcher of this.bibliographyWatchers.values()) watcher.dispose(); for (const watcher of this.deckWatchers.values()) watcher.dispose(); } });
   }
 
   async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): Promise<void> {
@@ -170,13 +172,15 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     this.rememberDisk(document, this.readDiskText(document) ?? document.getText());
     this.lastDocumentText.set(key, document.getText());
     this.watchDeckFile(document);
+    await this.htmlEmbeds.start();
     panel.webview.options = {
       enableScripts: true,
       localResourceRoots: [
         vscode.Uri.joinPath(this.context.extensionUri, "media"),
         vscode.Uri.file(deckAssetDirectory(this.paths(document).deckPath)),
         ...this.resourceRoots(document)
-      ]
+      ],
+      portMapping: this.htmlEmbeds.port ? [{ webviewPort: this.htmlEmbeds.port, extensionHostPort: this.htmlEmbeds.port }] : []
     };
     panel.webview.html = this.webviewHtml(panel.webview);
     this.log(`opened ${document.uri.fsPath}`);
@@ -618,7 +622,14 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     if (message.type === "ready") {
       this.postDeck(document, panel);
       void panel.webview.postMessage(editorSettingsMessage());
+      void panel.webview.postMessage({ version: 2, type: "htmlEmbedHost", origin: this.htmlEmbeds.origin(), token: this.htmlEmbeds.token } satisfies HostToWebviewMessage);
       this.live?.announce(document);
+      return;
+    }
+    if (message.type === "htmlEmbedContent") {
+      if (typeof message.key !== "string" || !message.key || typeof message.html !== "string") return;
+      this.htmlEmbeds.set(message.key, message.html.slice(0, HTML_EMBED_MAX));
+      void panel.webview.postMessage({ version: 2, type: "htmlEmbedReady", requestId: message.requestId, key: message.key } satisfies HostToWebviewMessage);
       return;
     }
     if (message.type === "reloadDeck") {
@@ -1412,7 +1423,7 @@ export class SlidePixEditorProvider implements vscode.CustomTextEditorProvider {
     const script = `${webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media", "webview.js"))}${suffix}`;
     const style = `${webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media", "webview.css"))}${suffix}`;
     const media = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media"));
-    return `<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data: blob:; media-src ${webview.cspSource} blob:; font-src ${webview.cspSource}; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src ${webview.cspSource} data: blob:;"><link rel="stylesheet" href="${style}"></head><body data-media="${media}"><script nonce="${nonce}" type="module" src="${script}"></script></body></html>`;
+    return `<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data: blob:; media-src ${webview.cspSource} blob:; font-src ${webview.cspSource}; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src ${webview.cspSource} data: blob:; frame-src http://127.0.0.1:* http://localhost:*;"><link rel="stylesheet" href="${style}"></head><body data-media="${media}"><script nonce="${nonce}" type="module" src="${script}"></script></body></html>`;
   }
 
   private publishWarnings(document: vscode.TextDocument): void {

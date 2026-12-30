@@ -229,6 +229,20 @@ async function addNativeElement(
     context.nativeObjectCount += 1;
     return [name];
   }
+  if (element.type === "html") {
+    slide.addText("HTML embed", {
+      ...position(element, name),
+      fontFace: "Arial",
+      fontSize: 18,
+      color: "334155",
+      align: "center",
+      valign: "middle",
+      fill: { color: "F8FAFC" }
+    });
+    addPptxWarning(context.warnings, "html-omitted", "Interactive HTML stays in the SlidePix presentation and web export. PowerPoint receives a labeled placeholder.", sourceSlide.id, element.id);
+    context.nativeObjectCount += 1;
+    return [name];
+  }
   if (element.type === "audio") {
     await addAudio(slide, element, name, sourceSlide, context);
     context.nativeObjectCount += 1;

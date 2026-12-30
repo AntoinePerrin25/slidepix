@@ -162,6 +162,11 @@ export const audioElementSchema = baseElementSchema.extend({
   playback: videoPlaybackSchema.default({ mode: "manual", muted: false, loop: false, controls: true })
 });
 
+export const htmlElementSchema = baseElementSchema.extend({
+  type: z.literal("html"),
+  html: z.string().max(200_000).default("")
+});
+
 export const manimQualitySchema = z.enum(["low", "medium", "high", "production"]);
 
 export const manimOrientationSchema = z.enum(["horizontal", "vertical"]);
@@ -325,6 +330,7 @@ export const elementSchema = z.discriminatedUnion("type", [
   imageElementSchema,
   videoElementSchema,
   audioElementSchema,
+  htmlElementSchema,
   manimElementSchema,
   shapeElementSchema,
   tableElementSchema,
@@ -613,6 +619,7 @@ export type TextElement = z.infer<typeof textElementSchema>;
 export type ImageElement = z.infer<typeof imageElementSchema>;
 export type VideoElement = z.infer<typeof videoElementSchema>;
 export type AudioElement = z.infer<typeof audioElementSchema>;
+export type HtmlElement = z.infer<typeof htmlElementSchema>;
 export type ManimElement = z.infer<typeof manimElementSchema>;
 export type ManimQuality = z.infer<typeof manimQualitySchema>;
 export type ManimOrientation = z.infer<typeof manimOrientationSchema>;

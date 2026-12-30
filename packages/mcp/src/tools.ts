@@ -122,6 +122,8 @@ function compactElement(element: SlideElement) {
     view.to = element.to;
     view.step = element.step;
     if (element.stages.length) view.stages = element.stages;
+  } else if (element.type === "html") {
+    view.html = element.html.length > 800 ? `${element.html.slice(0, 800)}…` : element.html;
   } else if (element.type === "mermaid") {
     view.source = element.source;
   } else if (element.type === "manim") {

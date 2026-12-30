@@ -26,6 +26,7 @@ import { morphColorRuntime } from "./color.js";
 import { vectorMarkup } from "./vector.js";
 import { mermaidMarkup, mermaidTheme } from "./mermaid.js";
 import { formatCounter } from "./counter.js";
+import { HTML_EMBED_SANDBOX, htmlEmbedDocument } from "./html-embed.js";
 
 for (const [name, language] of Object.entries({ bash, c, cpp, css: cssLanguage, java, javascript, json, markdown: markdownLanguage, python, rust, typescript, xml })) {
   hljs.registerLanguage(name, language);
@@ -483,6 +484,8 @@ function renderElement(element: SlideElement, elements: readonly SlideElement[],
     case "image":
       if (isPlaceholderImage(element)) return `<div ${common}><div class="slidepix-placeholder">${escapeHtml(element.placeholder?.prompt || "Image")}</div></div>`;
       return `<div ${common}>${imageMarkup(element, resolveAsset)}</div>`;
+    case "html":
+      return `<div ${common}><iframe class="slidepix-html-frame" title="${attr(element.alt || element.name || "HTML embed")}" sandbox="${HTML_EMBED_SANDBOX}" srcdoc="${attr(htmlEmbedDocument(element.html))}"></iframe></div>`;
     case "audio": {
       const autoplay = element.playback.mode === "autoplay" ? " autoplay" : "";
       const muted = element.playback.muted ? " muted" : "";
@@ -602,7 +605,7 @@ main{${contact ? `display:grid;grid-template-columns:repeat(${columns},${deck.si
 .katex{display:inline-block;font-size:1em;white-space:nowrap}.katex-display{display:block;margin:.4em 0;text-align:center}.katex-html{display:none!important}.katex-mathml{display:inline-block}.katex-display .katex-mathml{display:block}.katex-mathml annotation{display:none}
 .slidepix-image-clip,.slidepix-image-clip img,.slidepix-video video,.slidepix-shape-content{position:absolute;width:100%;height:100%}
 .slidepix-image-clip{overflow:hidden}.slidepix-image-clip img{max-width:none;object-fit:fill}.slidepix-manim-still img{object-fit:contain}
-.slidepix-video video,.slidepix-manim video{object-fit:contain}.slidepix-audio audio{position:absolute;width:100%;height:100%}.slidepix-manim-placeholder{position:absolute;inset:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:2px solid #64748b;background:#f1f5f9;color:#334155;text-align:center;padding:16px}.slidepix-manim-placeholder-label{display:block;max-width:100%;font-size:clamp(16px,2.8vmin,30px);font-weight:600;line-height:1.25;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-word}
+.slidepix-video video,.slidepix-manim video{object-fit:contain}.slidepix-audio audio,.slidepix-html iframe{position:absolute;width:100%;height:100%;border:0;background:#fff}.slidepix-manim-placeholder{position:absolute;inset:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:2px solid #64748b;background:#f1f5f9;color:#334155;text-align:center;padding:16px}.slidepix-manim-placeholder-label{display:block;max-width:100%;font-size:clamp(16px,2.8vmin,30px);font-weight:600;line-height:1.25;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-word}
 .slidepix-shape-content{inset:0}
 .slidepix-vector svg,.slidepix-chart,.slidepix-mermaid,.slidepix-mermaid>svg{width:100%;height:100%;display:block;overflow:visible}.slidepix-mermaid>svg{object-fit:contain}
 .slidepix-counter{width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;font-variant-numeric:tabular-nums;white-space:pre}
@@ -685,7 +688,7 @@ function reverseSlide(type){return type==='slide-left'?'slide-right':type==='sli
 function slideShift(type,node){const direction=type.slice(6),own=pageOf(node),sk=Math.min(innerWidth/own.w,innerHeight/own.h)||1,stage=document.querySelector('.slidepix-stage'),spanX=(stage?.offsetWidth||own.w*sk)/sk,spanY=(stage?.offsetHeight||own.h*sk)/sk;return direction==='left'?[-spanX,0]:direction==='right'?[spanX,0]:direction==='up'?[0,-spanY]:[0,spanY]}
 function slideTransition(current,previous,transition){const run=transitionRun,[x,y]=slideShift(transition.type,current),duration=transition.durationMs||0,easing=transition.easing||'ease-in-out',base=current.style.transform;keepTransitionSlides(current,previous);const animations=[current.animate([{transform:base+' translate('+x+'px,'+y+'px)'},{transform:base}],{duration,easing})];if(previous){const priorBase=previous.style.transform,[px,py]=slideShift(reverseSlide(transition.type),previous);animations.push(previous.animate([{transform:priorBase},{transform:priorBase+' translate('+px+'px,'+py+'px)'}],{duration,easing}))}settleTransition(run,current,previous,animations)}
 	function show(next,animationState='initial'){const bounded=Math.max(0,Math.min(slides.length-1,next)),active=slides[index]?.classList.contains('active');if(bounded===index&&active){animationState==='final'?finish():reset();syncVideos();fit();return}const previous=active?slides[index]:null,before=snapshot(previous),fromIndex=index;pauseVideos(previous);stopSlideTransitions();index=bounded;slides.forEach((s,i)=>s.classList.toggle('active',i===index));const incoming=transitions[index]||{type:'none',durationMs:0},traversed=transitions[fromIndex],t=previous&&bounded<fromIndex&&traversed&&String(traversed.type||'').startsWith('slide-')?Object.assign({},traversed,{type:reverseSlide(traversed.type)}):incoming,s=slides[index];animationState==='final'?finish():reset();fit();if(t.type==='morph')morph(s,before,t);else if(t.type==='fade')s.animate([{opacity:0},{opacity:1}],{duration:t.durationMs,easing:t.easing});else if(t.type.startsWith('slide-'))slideTransition(s,previous,t);if(animationState!=='final'&&bounded>fromIndex&&advances[index]?.mode==='afterPrevious'&&(timelines[index]||[]).length)advance();else if(animationState!=='final')maybeChain();syncVideos()}
-window.slidepixShow=show;window.slidepixAdvance=advance;window.slidepixComplete=complete;addEventListener('resize',fit);addEventListener('visibilitychange',()=>{if(document.hidden)slides.forEach(pauseVideos);else syncVideos()});addEventListener('keydown',e=>{if(e.key==='f')document.documentElement.requestFullscreen?.()});show(0)
+window.slidepixShow=show;window.slidepixAdvance=advance;window.slidepixComplete=complete;window.slidepixHtmlHold=false;addEventListener('pointerover',e=>{window.slidepixHtmlHold=Boolean(e.target.closest?.('iframe.slidepix-html-frame,.slidepix-html'))},true);addEventListener('resize',fit);addEventListener('visibilitychange',()=>{if(document.hidden)slides.forEach(pauseVideos);else syncVideos()});addEventListener('keydown',e=>{if(e.key==='f')document.documentElement.requestFullscreen?.()});show(0)
 })();</script>`;
 }
 

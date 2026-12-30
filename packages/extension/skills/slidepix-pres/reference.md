@@ -101,7 +101,7 @@ return slidepix.slides().map((slide) => slide.title);
 | `slidepix.addSlide({ title, after, notes, bibliography, background, transition })` | Inserts after `after`, or at the end. |
 | `slidepix.updateSlide(ref, patch)` | `title`, `notes`, `hidden`, `bibliography`, `hidePageNumber`, `background`, `backgroundImage`, `transition`, `layout`. |
 | `slidepix.removeSlide(ref)` | Refuses to remove the last slide. |
-| `slidepix.addElement(ref, input)` | `input.type` is `text`, `shape`, `image`, `video`, `audio`, `table`, `manim`, `vector`, `group`, `component`, `chart`, `mermaid`, or `counter`. Omitted geometry and style fields get defaults. |
+| `slidepix.addElement(ref, input)` | `input.type` is `text`, `shape`, `image`, `video`, `audio`, `html`, `table`, `manim`, `vector`, `group`, `component`, `chart`, `mermaid`, or `counter`. Omitted geometry and style fields get defaults. |
 | `slidepix.updateElement(ref, elementId, patch)` | Moves, restyles, or rewrites one element. Nested `style`, `crop`, `border`, `shadow`, and `playback` merge. |
 | `slidepix.removeElement(ref, elementId)` | Also removes that group's members and animations that target them. |
 | `slidepix.defineLayout({ name, elements })` | Adds a master layout. Placeholder elements set `placeholder: { role, prompt }`. |
@@ -123,6 +123,7 @@ Element fields worth setting:
 - image, video, and audio: `src`, `storage` (`linked` or `embedded`). Video and audio also take `playback.mode` (`autoplay` or `manual`)
 - table: `rows`, `columns`, `cells` as an array of markdown rows, `headerRow`
 - chart: `chart` (`bar`, `line`, `area`, `pie`). `sheet` is `{ headers, roles, rows }` with roles `category`, `series`, or `ignore`. `dataLink` is `{ elementId, roles? }` for a table on the same slide. A table link is used first; otherwise the sheet wins over `categories` and `series`.
+- html: `html` inline markup for a sandboxed interactive embed
 - manim: `script`, `scene`, `output` (`image` or `video`)
 
 Transitions: `none`, `fade`, `slide-left`, `slide-right`, `slide-up`, `slide-down`, `morph`.

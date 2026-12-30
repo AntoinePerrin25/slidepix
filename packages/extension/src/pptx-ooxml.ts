@@ -10,6 +10,7 @@ export type PptxExportWarningCode =
   | "table-rotation-omitted"
   | "video-playback-approximated"
   | "audio-playback-approximated"
+  | "html-omitted"
   | "easing-approximated"
   | "morph-match-ambiguous"
   | "in-slide-morph-omitted"

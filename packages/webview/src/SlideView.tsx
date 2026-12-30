@@ -1,5 +1,6 @@
-import { bibliographyBody, chartMarkup, expandCitationMarkers, fitChromeBox, formatCounter, formatPageLabel, isPlaceholderImage, manimScriptFileLabel, mermaidMarkup, mermaidTheme, paintLayoutElements, renderMarkdown, roundedEdgeFadeMask, slideSize, vectorMarkup, type Citation, type Deck, type MediaStorage, type Slide, type SlideElement } from "@slidepix/core";
+import { bibliographyBody, chartMarkup, expandCitationMarkers, fitChromeBox, formatCounter, formatPageLabel, HTML_EMBED_SANDBOX, htmlEmbedDocument, isPlaceholderImage, manimScriptFileLabel, mermaidMarkup, mermaidTheme, paintLayoutElements, renderMarkdown, roundedEdgeFadeMask, slideSize, vectorMarkup, type Citation, type Deck, type MediaStorage, type Slide, type SlideElement } from "@slidepix/core";
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { getHtmlEmbedHost, htmlEmbedUrl, publishHtmlEmbed, subscribeHtmlEmbedHost } from "./html-embed-host";
 import { coveredBySelectedGroup } from "./selection";
 
 type Props = {
@@ -84,6 +85,7 @@ export function SlideView({
           indent={deck.bibliography.indent}
           interactive={interactive && Boolean(element.placeholder)}
           selected={selectedElementIds.includes(`slot:${element.id}`)}
+          slideId={slide.id}
           dimmed={dimUnselected && !selectedElementIds.includes(`slot:${element.id}`)}
           blink={false}
           editing={false}
@@ -113,6 +115,7 @@ export function SlideView({
           indent={deck.bibliography.indent}
           interactive={interactive}
           selected={emphasized.has(element.id)}
+          slideId={slide.id}
           dimmed={dimUnselected && !emphasized.has(element.id)}
           blink={blinkSelected && emphasized.has(element.id)}
           passThrough={covered.has(element.id)}
@@ -143,6 +146,7 @@ function ElementView({
   indent,
   interactive,
   selected,
+  slideId,
   dimmed = false,
   blink = false,
   passThrough = false,
@@ -162,6 +166,7 @@ function ElementView({
   indent: number;
   interactive: boolean;
   selected: boolean;
+  slideId: string;
   dimmed?: boolean;
   blink?: boolean;
   passThrough?: boolean;
@@ -193,7 +198,7 @@ function ElementView({
       data-element-id={element.id}
       style={style}
       onMouseDown={(event) => {
-        if ((event.target as HTMLElement).closest("audio,video")) {
+        if ((event.target as HTMLElement).closest("audio,video,iframe")) {
           event.stopPropagation();
           return;
         }
@@ -217,6 +222,7 @@ function ElementView({
         />
       )}
       {element.type === "image" && (isPlaceholderImage(element) ? <div className="drawing-placeholder">{element.placeholder?.prompt || "Image"}</div> : <ImageView element={element} src={resolveAsset(element.src, element.storage)} />)}
+      {element.type === "html" && <HtmlEmbed embedKey={`${slideId}:${element.id}`} html={element.html} title={element.alt || element.name || "HTML embed"} interactive={interactive && selected} />}
       {element.type === "audio" && (
         <audio
           src={resolveAsset(element.src, element.storage)}
@@ -385,7 +391,7 @@ function ComponentView({ element, component, citations, citationFormat, indent, 
   const sy = element.height / component.height;
   return <div className="component-frame"><div className="component-scale" style={{ width: component.width, height: component.height, transform: `scale(${sx}, ${sy})` }}>
     {component.elements.filter((child) => !child.hidden).sort((a, b) => a.z - b.z).map((child) => (
-      <ElementView key={child.id} element={child} peers={component.elements} components={{}} citations={citations} citationFormat={citationFormat} indent={indent} interactive={false} selected={false} editing={false} resolveAsset={resolveAsset} theme={theme} onMouseDown={() => undefined} onDoubleClick={() => undefined} />
+      <ElementView key={child.id} element={child} peers={component.elements} components={{}} citations={citations} citationFormat={citationFormat} indent={indent} interactive={false} selected={false} slideId={`component:${element.id}`} editing={false} resolveAsset={resolveAsset} theme={theme} onMouseDown={() => undefined} onDoubleClick={() => undefined} />
     ))}
   </div></div>;
 }
@@ -544,6 +550,46 @@ function dragChartMark(event: ReactPointerEvent, element: Extract<SlideElement, 
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
+}
+
+function embedRevision(html: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < html.length; index++) {
+    hash ^= html.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+function HtmlEmbed({ embedKey, html, title, interactive }: { embedKey: string; html: string; title: string; interactive: boolean }) {
+  const [src, setSrc] = useState<string>();
+  useEffect(() => {
+    let cancelled = false;
+    let blob: string | undefined;
+    const load = async () => {
+      if (getHtmlEmbedHost()) {
+        await publishHtmlEmbed(embedKey, html);
+        if (cancelled) return;
+        if (blob) {
+          URL.revokeObjectURL(blob);
+          blob = undefined;
+        }
+        setSrc(htmlEmbedUrl(embedKey, embedRevision(html)));
+        return;
+      }
+      if (blob) URL.revokeObjectURL(blob);
+      blob = URL.createObjectURL(new Blob([htmlEmbedDocument(html)], { type: "text/html" }));
+      if (!cancelled) setSrc(blob);
+    };
+    void load();
+    const unsubscribe = subscribeHtmlEmbedHost(() => { void load(); });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      if (blob) URL.revokeObjectURL(blob);
+    };
+  }, [embedKey, html]);
+  return <iframe className="slidepix-html-frame" title={title} sandbox={HTML_EMBED_SANDBOX} src={src} style={{ pointerEvents: interactive ? "auto" : "none" }} />;
 }
 
 export function slidePoint(event: { clientX: number; clientY: number; currentTarget: EventTarget | null; target?: EventTarget | null }, page: { width: number; height: number }, zoom = 1): { x: number; y: number } {

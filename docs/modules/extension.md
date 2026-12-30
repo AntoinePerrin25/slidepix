@@ -61,7 +61,7 @@ Private command helpers:
 | `embedMedia` | Converts selected or all linked media to content-addressed copies and applies the changed deck through `WorkspaceEdit`. |
 | `selectFont` | Scans platform font directories, opens a native searchable quick picker, and returns the selected CSS family through the versioned protocol. |
 | Manim host messages | `selectManimScript`, `createManimScript`, `openManimScript`, `listManimScenes`, `renderManim`, `renderAllManim`, and `setupManim` keep `.py` sources workspace-linked, run Manim Community through `manim-host.ts` / `manim-render.ts` / `manim-setup.ts`, embed rendered media with `WorkspaceEdit`, and report progress through a cancellable notification. Full Manim stdout and stderr go to the SlidePix output channel. |
-| `webviewHtml` | Builds nonce-protected HTML with restricted resource roots and CSP, including `connect-src` limited to `webview.cspSource`, `data:`, and `blob:` so export inlining can fetch already-allowed local assets. |
+| `webviewHtml` | Builds nonce-protected HTML with restricted resource roots and CSP, including `connect-src` limited to `webview.cspSource`, `data:`, and `blob:` so export inlining can fetch already-allowed local assets. `frame-src` is limited to the loopback HTML-embed host. |
 
 `src/document-history.ts` owns the capped snapshot stack used by undo/redo.
 When the current text has drifted, undo and redo merge the other fields and
@@ -165,6 +165,14 @@ assets** copies it into the deck `.assets` folder with `WorkspaceEdit`.
 Presentation, web export, and PowerPoint export use the same read. A linked
 file must stay inside an open workspace root.
 
+## `src/html-embed-host.ts`
+
+`HtmlEmbedHost` binds an ephemeral port on `127.0.0.1` and serves `/embed` only
+when the request token matches. The editor posts the current embed markup, then
+loads that URL in a sandboxed iframe. The response carries its own CSP and a
+`sandbox` directive, so embed script can run without inheriting the webview
+nonce policy and still cannot reach the editor or the network.
+
 ## `src/presentation.ts`
 
 `PresentationServer` owns one short-lived HTTP/WebSocket service.
@@ -218,7 +226,7 @@ Keep notes out of the audience document. New endpoints must retain token checks,
 `no-store`, MIME safety, and loopback-only binding.
 The audience runtime pauses every video and audio element on the slide being left and whenever
 the browser becomes hidden; autoplay media resumes only on the active slide.
-A click on audio or video controls does not advance the slide.
+A click on audio or video controls, or while the pointer is over an HTML embed, does not advance the slide.
 
 `src/presentation.test.ts` verifies boundary navigation, audience-less control
 fallback, the explicit end-of-deck frame, token rejection, hidden-slide
@@ -262,6 +270,7 @@ changing the slide.
   editable linear-math fallback for readers that do not implement OfficeMath;
   unsupported conversions also retain editable linear LaTeX and emit a warning.
   Shapes, tables, pictures, video, audio, notes, and page numbers remain native objects.
+  An HTML embed becomes a labeled placeholder and a warning.
   There is no screenshot fallback.
 - `src/pptx-ooxml.ts` patches package XML for OfficeMath, picture crop/rounding/
   soft-edge/border effects, fade/push/Morph transitions, `!!` object names

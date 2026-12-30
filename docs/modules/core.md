@@ -23,6 +23,7 @@ cross-process message types, and shared DOM/HTML rendering semantics.
 | `Deck`, `Slide`, element and motion types | Types inferred from their schemas; do not maintain parallel handwritten interfaces. |
 | `manimElementSchema`, `manimSettingsFingerprint`, `manimRenderResolution`, `manimElementAspectRatio`, `MANIM_STARTER_SCRIPT` | Manim slide element validation, locked 16:9 / 9:16 aspect helpers, render resolution table, and settings fingerprint in `src/manim.ts`. |
 | `audioElementSchema` | Audio slide element: `src`, `storage`, and `playback`. |
+| `htmlElementSchema` | HTML embed: inline `html`, at most 200000 characters. |
 
 When adding a persisted field, define validation/defaults here, add parser and
 serialization tests, rebuild the contributed JSON Schema, and update
@@ -91,7 +92,7 @@ so a conflicting key can be chosen without dropping entries the other side added
 All extension, presentation, export, and MCP asset reads must use these helpers.
 Add security tests for path-handling changes.
 
-`src/counter.ts` formats and interpolates counter values. `src/vector.ts`, `src/charts.ts`, `src/chart-sheet.ts`, `src/mermaid.ts`, `src/groups.ts`, and `src/compose.ts` own
+`src/counter.ts` formats and interpolates counter values. `src/html-embed.ts` wraps embed markup in a document whose CSP blocks network access and parent access. Presentation and web export load that document with `srcdoc`. The editor loads the same document from the loopback embed host. `src/vector.ts`, `src/charts.ts`, `src/chart-sheet.ts`, `src/mermaid.ts`, `src/groups.ts`, and `src/compose.ts` own
 connector geometry, chart markup, chart grids parsed from text or XLSX, Mermaid SVG, group membership, and the layout/component
 paint order. `render.ts` and the editor call those helpers instead of keeping
 a second implementation. `mermaidMarkup` renders `source` with Pele, rejects
@@ -182,7 +183,7 @@ still paints its own background.
 
 `PROTOCOL_VERSION` (currently 2), `HostToWebviewMessage`, and
 `WebviewToHostMessage` define the
-only extension↔webview messages. `selectMedia` and `linkMedia` accept `kind` of `image`, `video`, or `audio`. Media import, native system-font selection,
+only extension↔webview messages. `selectMedia` and `linkMedia` accept `kind` of `image`, `video`, or `audio`. `htmlEmbedHost` gives the editor the loopback origin and token; `htmlEmbedContent` stores markup for one embed key and `htmlEmbedReady` acknowledges it. Media import, native system-font selection,
 and serialized history use request IDs with typed host responses. History
 results include the authoritative post-command revision before another
 undo/redo runs. Optional `canUndo`/`canRedo` flags and an `edits` list of

@@ -77,14 +77,14 @@ function safeExtension(filePath: string): string {
 }
 
 function addOfflineRuntime(html: string, slideCount: number): string {
-  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: data:; media-src 'self' file:; style-src 'unsafe-inline' data:; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">`;
+  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: data:; media-src 'self' file:; style-src 'unsafe-inline' data:; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; frame-src 'self' data: blob:; base-uri 'none'; form-action 'none'">`;
   const controller = `<script data-slidepix-offline-controller>(function(){
 const count=${slideCount},nextKeys=new Set(['ArrowRight','ArrowDown',' ','PageDown']),previousKeys=new Set(['ArrowLeft','ArrowUp','PageUp']);let index=0;
 function next(){if(window.slidepixAdvance?.())return;if(index<count-1){index++;window.slidepixShow?.(index,'initial')}}
 function previous(){if(index>0){index--;window.slidepixShow?.(index,'final')}}
 function skip(){if(window.slidepixComplete?.())return;if(index<count-1){index++;window.slidepixShow?.(index,'final')}}
 addEventListener('keydown',event=>{if(event.key==='ArrowRight'&&event.shiftKey){event.preventDefault();skip();return}if(nextKeys.has(event.key)){event.preventDefault();next()}else if(previousKeys.has(event.key)){event.preventDefault();previous()}});
-addEventListener('click',event=>{if(event.target.closest?.('audio,video'))return;next()});
+addEventListener('click',event=>{if(window.slidepixHtmlHold||event.target.closest?.('audio,video,iframe'))return;next()});
 })();</script>`;
   return html.replace("<head>", `<head>${csp}`).replace("</body>", `${controller}</body>`);
 }

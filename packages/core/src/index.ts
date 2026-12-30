@@ -14,3 +14,4 @@ export * from "./vector.js";
 export * from "./mermaid.js";
 export * from "./warnings.js";
 export * from "./counter.js";
+export * from "./html-embed.js";

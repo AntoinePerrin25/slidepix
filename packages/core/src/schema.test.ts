@@ -195,6 +195,26 @@ describe("deck schema", () => {
     });
   });
 
+  it("round trips an html embed", () => {
+    const deck = createDeck();
+    const raw = JSON.parse(serializeDeck(deck));
+    raw.slides[0].elements.push({
+      id: "html-1",
+      morphKey: "html-morph",
+      type: "html",
+      html: "<p>Hi</p>",
+      x: 96,
+      y: 140,
+      width: 960,
+      height: 540,
+      z: 1
+    });
+    const parsed = parseDeckText(JSON.stringify(raw));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.deck.slides[0]!.elements.at(-1)).toMatchObject({ type: "html", html: "<p>Hi</p>" });
+  });
+
   it("round trips a manim element with defaults", () => {
     const deck = createDeck();
     const raw = JSON.parse(serializeDeck(deck));

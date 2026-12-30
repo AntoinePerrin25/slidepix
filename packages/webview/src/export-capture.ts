@@ -183,9 +183,38 @@ export async function inlineVideos(root: HTMLElement): Promise<() => void> {
     audio.replaceWith(image);
     restores.push(() => image.replaceWith(audio));
   }
+  for (const frame of [...root.querySelectorAll("iframe")]) {
+    const image = document.createElement("img");
+    image.src = htmlStillDataUri(frame);
+    image.alt = frame.getAttribute("title") || "HTML embed";
+    image.style.position = "absolute";
+    image.style.inset = "0";
+    image.style.width = "100%";
+    image.style.height = "100%";
+    frame.replaceWith(image);
+    restores.push(() => image.replaceWith(frame));
+  }
   return () => {
     for (const restore of restores.reverse()) restore();
   };
+}
+
+function htmlStillDataUri(frame: HTMLIFrameElement): string {
+  const width = Math.max(1, Math.round(frame.clientWidth || frame.parentElement?.clientWidth || 960));
+  const height = Math.max(1, Math.round(frame.clientHeight || frame.parentElement?.clientHeight || 540));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) return "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+  context.fillStyle = "#f8fafc";
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = "#334155";
+  context.font = `${Math.max(16, Math.round(height / 12))}px sans-serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText("HTML embed", width / 2, height / 2);
+  return canvas.toDataURL("image/png");
 }
 
 function audioStillDataUri(audio: HTMLAudioElement): string {

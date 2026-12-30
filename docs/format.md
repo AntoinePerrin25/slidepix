@@ -141,7 +141,7 @@ reference file. Text can cite an entry with `[@citation-key]`; the in-slide
 citation format decides whether that marker shows a number, the author, the
 date, or another token.
 
-Element types are `text`, `image`, `video`, `audio`, `manim`, `shape`, `table`, `vector`,
+Element types are `text`, `image`, `video`, `audio`, `html`, `manim`, `shape`, `table`, `vector`,
 `group`, `component`, `chart`, `mermaid`, and `counter`. Shared geometry fields
 are `x`, `y`, `width`, `height`, `rotation`, `opacity`, and `z`. The editor
 writes `x`, `y`, `width`, `height`, and `rotation` as whole numbers. `opacity`
@@ -175,6 +175,10 @@ as SVG, including indented diagrams such as mindmap. Invalid
 source stays in the deck and the element shows the parse error.
 A `counter` stores `value`, `from`, `to`, `step`, optional `stages`, `decimals`,
 `prefix`, `suffix`, `curve`, `motion`, `bindMorph`, and text style.
+An `html` element stores inline `html` (at most 200000 characters). The shared
+renderer paints it in a sandboxed iframe with `allow-scripts allow-forms` and
+without `allow-same-origin`. Project and web export keep the inline markup.
+PDF, PNG, and PowerPoint use a labeled still or placeholder.
 Image, video, and audio elements also carry `storage: "linked" | "embedded"`; the
 `src` string alone is never enough to decide its security boundary. A video
 poster uses `posterStorage` (`embedded` when omitted) and is resolved like

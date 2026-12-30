@@ -30,6 +30,7 @@ The SlidePix MCP server has four tools: `list_slides`, `inspect_slides`, `search
 - Header, footer, and page numbers are deck-wide. `setHeader` and `setFooter` move them on every slide.
 - Put `[@key]` in the text that cites it. Mark one slide with `bibliography: true`. The list contains only keys that appear, numbered by first appearance from the top of each visible slide.
 - `addElement` for an image, video, or audio element stores a path; it does not copy the file and does not check that the file exists. Use a workspace-relative `src` with `storage: "linked"`, or an existing hash name with `storage: "embedded"`.
+- An `html` element stores inline markup. It runs in a sandboxed iframe and cannot reach the editor.
 
 ## Surprises
 

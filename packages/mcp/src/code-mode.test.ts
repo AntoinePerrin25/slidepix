@@ -223,6 +223,14 @@ describe("code mode", () => {
     await expect(executeDeck(file, `slidepix.addElement(1, { type: "audio", src: "../secret.mp3", storage: "embedded" }); return true;`)).rejects.toThrow(/escapes/);
   });
 
+  it("adds an html embed", async () => {
+    const file = await deckFile();
+    await executeDeck(file, `slidepix.addElement(1, { type: "html", html: "<p>Embed</p>" }); return true;`);
+    const deck = await readDeck(file);
+    const embed = deck.slides[0]!.elements.find((element) => element.type === "html");
+    expect(embed).toMatchObject({ type: "html", html: "<p>Embed</p>", width: 960, height: 540 });
+  });
+
   it("rejects an embedded path that escapes the asset directory", async () => {
     const file = await deckFile();
     const before = await readFile(file, "utf8");

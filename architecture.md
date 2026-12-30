@@ -87,23 +87,28 @@ Detailed ownership and method contracts:
    open editor does not show that banner.
 6. Webview HTML keeps a restrictive content security policy and narrowly scoped
    `localResourceRoots`. Markdown does not execute arbitrary HTML or script.
+   An HTML embed runs only inside a sandboxed iframe without `allow-same-origin`.
+   The editor loads that iframe from a tokenized loopback document so the
+   embed keeps its own CSP and is not blocked by the webview nonce policy.
 7. Rendering semantics belong in `@slidepix/core`. Editor, presentation, export,
    and MCP should not independently reinterpret deck fields.
-8. Presentation HTTP and WebSocket services bind only to `127.0.0.1` and require
-   an unguessable per-session token. Live collaboration is the one non-loopback
+8. Presentation HTTP and WebSocket services, and the editor HTML-embed host,
+   bind only to `127.0.0.1` and require an unguessable token. Live collaboration is the one non-loopback
    service: it runs only during an explicit session, uses encrypted QUIC, and
    admits a peer only after the invitation secret matches and, by default, the
    host approves them.
 9. `list_slides` and `inspect_slides` stay read-only. `search` only reads the authoring catalog. `execute` runs guest JavaScript against the deck API, validates the deck, and writes that one deck file only when it changed. MCP does not write assets. Guest code crosses the host only as JSON.
 10. PDF and PNG exports are captured in the editor webview. A video is painted
     as its first frame with a play control. An audio element is painted as a
-    play control. The PDF does not contain a playable media stream.
+    play control. An HTML embed is painted as a labeled still. The PDF does not
+    contain a playable media stream.
 11. Every document replacement names its exact base revision. Stale edits are
     semantically rebased or surfaced as conflicts; they are never applied
     blindly over newer source.
 12. Remote live peers are untrusted. Every frame is schema-checked, media reads
     go through `resolveMediaPath`, and a peer can only fetch media referenced
-    by the current deck or a recent revision.
+    by the current deck or a recent revision. HTML from a peer stays inside the
+    sandboxed embed frame.
 
 ## Source, generated, and packaged files
 

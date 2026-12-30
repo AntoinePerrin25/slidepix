@@ -57,6 +57,7 @@ const ELEMENT_PATCH: Record<SlideElement["type"], { scalars: readonly string[]; 
   image: { scalars: ["src", "storage", "borderRadius", "edgeFade", "lockAspectRatio", "aspectRatio"], nested: { crop: CROP_KEYS, border: BORDER_KEYS } },
   video: { scalars: ["src", "storage", "poster", "posterStorage", "borderRadius", "lockAspectRatio", "aspectRatio"], nested: { playback: PLAYBACK_KEYS } },
   audio: { scalars: ["src", "storage"], nested: { playback: PLAYBACK_KEYS } },
+  html: { scalars: ["html"], nested: {} },
   manim: { scalars: ["script", "scene", "output", "orientation", "quality", "transparent", "lockAspectRatio", "aspectRatio"], nested: { outputMedia: OUTPUT_MEDIA_KEYS, playback: PLAYBACK_KEYS } },
   shape: { scalars: ["shape", "fill", "stroke", "strokeWidth", "borderRadius"], nested: { shadow: SHADOW_KEYS } },
   table: { scalars: ["rows", "columns", "cells", "headerRow"], nested: { style: TABLE_STYLE_KEYS } },
@@ -477,6 +478,9 @@ function elementInput(input: Record<string, unknown>, defaults: ElementDefaults)
   if (type === "audio") {
     return { ...base, height: numberOr(input.height, 80), src: input.src, storage: mediaStorage(input.storage), playback: { mode: "manual", muted: false, loop: false, controls: true, ...knownFields(input.playback, PLAYBACK_KEYS, "playback") } };
   }
+  if (type === "html") {
+    return { ...base, width: numberOr(input.width, 960), height: numberOr(input.height, 540), html: typeof input.html === "string" ? input.html : "" };
+  }
   if (type === "table") {
     return { ...base, rows: numberOr(input.rows, 3), columns: numberOr(input.columns, 3), cells: Array.isArray(input.cells) ? input.cells : [], headerRow: input.headerRow !== false, style: { fontFamily: defaults.theme.fontFamily, fontSize: TABLE_FONT_SIZE, fontWeight: 400, color: defaults.theme.foreground, headerFill: "#e0e7ff", cellFill: "#ffffff", borderColor: "#94a3b8", borderWidth: 2, textAlign: "left", verticalAlign: "middle", padding: 10, ...knownFields(input.style, TABLE_STYLE_KEYS, "style") } };
   }
@@ -633,6 +637,10 @@ function viewElement(element: SlideElement) {
   if (element.type === "component") return { ...common, componentId: element.componentId };
   if (element.type === "chart") return { ...common, chart: element.chart, categories: element.categories, series: element.series.map((series) => series.name) };
   if (element.type === "mermaid") return { ...common, source: element.source, background: element.background, foreground: element.foreground, accent: element.accent };
+  if (element.type === "html") {
+    const preview = element.html.length > 800 ? `${element.html.slice(0, 800)}…` : undefined;
+    return { ...common, html: element.html, ...(preview === undefined ? {} : { preview }) };
+  }
   if (element.type === "counter") return { ...common, value: element.value, from: element.from, to: element.to, step: element.step, stages: element.stages, curve: element.curve, motion: element.motion, bindMorph: element.bindMorph };
   if (element.type === "manim") return { ...common, output: element.output, scene: element.scene ?? "" };
   return common;

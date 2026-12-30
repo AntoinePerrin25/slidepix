@@ -28,7 +28,8 @@ describe("project export", () => {
     deck.slides[0]!.elements.push(
       elementSchema.parse({ id: "picture", morphKey: "picture", type: "image", src: "picture.png", storage: "embedded", x: 0, y: 0, width: 10, height: 10, z: 1 }),
       elementSchema.parse({ id: "film", morphKey: "film", type: "video", src: "clips/film.mp4", storage: "linked", x: 0, y: 20, width: 10, height: 10, z: 2, playback: {} }),
-      elementSchema.parse({ id: "talk", morphKey: "talk", type: "audio", src: "clips/talk.mp3", storage: "linked", x: 0, y: 40, width: 10, height: 10, z: 3, playback: {} })
+      elementSchema.parse({ id: "talk", morphKey: "talk", type: "audio", src: "clips/talk.mp3", storage: "linked", x: 0, y: 40, width: 10, height: 10, z: 3, playback: {} }),
+      elementSchema.parse({ id: "embed", morphKey: "embed", type: "html", html: "<p>Keep me</p>", x: 0, y: 60, width: 20, height: 20, z: 4 })
     );
 
     const archive = await buildProjectArchive(deck, deckPath, [root]);
@@ -43,6 +44,8 @@ describe("project export", () => {
     expect(video).toMatchObject({ storage: "linked", src: "clips/film.mp4" });
     const audio = exported.deck.slides[0]!.elements.find((element) => element.id === "talk");
     expect(audio).toMatchObject({ storage: "linked", src: "clips/talk.mp3" });
+    const embed = exported.deck.slides[0]!.elements.find((element) => element.id === "embed");
+    expect(embed).toMatchObject({ type: "html", html: "<p>Keep me</p>" });
   });
 
   it("copies media and Manim scripts from outside the deck folder into the asset directory", async () => {

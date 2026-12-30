@@ -74,6 +74,7 @@ import { useDeckStore } from "./store";
 import { insertTextTab, toggleInlineMarkdown, toggleMarkdownList, type TextSelection } from "./text-format";
 import { clearManimProgress, notifyToast, onManimProgress, onManimProgressClear, onToast, publishManimProgress, updateToasts, type ToastMessage } from "./toasts";
 import { VersionDiffPanel } from "./version-diff";
+import { ackHtmlEmbed, setHtmlEmbedHost } from "./html-embed-host";
 import { onHostMessage, postMessage } from "./vscode";
 import { assetCacheKey, collaborationView, ghostPoses, localPreview, noteAssets, peerMarks, setCollaboration, subscribeCollaboration, textLockHolder } from "./presence";
 import { jsPDF } from "jspdf";
@@ -506,6 +507,17 @@ export default function App() {
     }));
     store.selectElement(common.id);
   };
+  const addHtml = () => {
+    const common = baseElement(activeElements.length, "html");
+    store.mutate((draft) => hostElements(draft, slide.id).push({
+      ...common,
+      type: "html",
+      width: 960,
+      height: 540,
+      html: "<button type=\"button\" onclick=\"this.textContent='Clicked'\">Click me</button>"
+    }));
+    store.selectElement(common.id);
+  };
   const beginTextEditing = (id: string, selectAll = false): boolean => {
     const holder = textLockHolder(collaboration.peers, collaboration.self?.id, id);
     if (holder) {
@@ -851,6 +863,7 @@ export default function App() {
         slide={slide}
         element={selected}
         addText={addText}
+        addHtml={addHtml}
         addCounter={addCounter}
         addShape={addShape}
         addVector={addVector}
@@ -1282,11 +1295,12 @@ export default function App() {
   );
 }
 
-function Toolbar({ slide, element, selectedElements, addText, addCounter, addShape, addVector, addChart, addMermaid, addTable, chooseImage, chooseVideo, chooseAudio, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, manimQualityDisabled, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection, resolveAsset }: {
+function Toolbar({ slide, element, selectedElements, addText, addHtml, addCounter, addShape, addVector, addChart, addMermaid, addTable, chooseImage, chooseVideo, chooseAudio, addManim, setManimQuality, renderAllManim, setupManim, hasLinkedMedia, historyBusy, canUndo, canRedo, edits, mutate, preview, scheduleCommit, commit, editAdvanced, formatText, align, distribute, duplicateElement, deleteSelected, insertTemplate, templateLocked, templateBlank, repeatTarget, onRepeatGhosts, onRepeat, manimLocked, manimQualityDisabled, sharing, components, insertComponent, saveComponent, groupSelection, ungroupSelection, resolveAsset }: {
   slide: Slide;
   element?: SlideElement;
   selectedElements: SlideElement[];
   addText(): void;
+  addHtml(): void;
   addCounter(): void;
   addShape(shape: "rectangle" | "ellipse" | "triangle"): void;
   addVector(kind: "path" | "connector" | "elbow" | "svg"): void;
@@ -1441,6 +1455,7 @@ function Toolbar({ slide, element, selectedElements, addText, addCounter, addSha
           { icon: "file-media", label: "Image", onClick: chooseImage },
           { icon: "device-camera-video", label: "Video", onClick: chooseVideo },
           { icon: "unmute", label: "Audio", onClick: chooseAudio },
+          { icon: "code", label: "HTML", onClick: addHtml },
           { icon: "symbol-numeric", label: "Counter", onClick: addCounter }
         ]} />
         <RibbonButton icon="table" label="Table" onClick={addTable} />
@@ -2201,6 +2216,10 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
             <p className="panel-help">Drag the blue point upward from the bottom edge to fade all four sides.</p>
             <button className={`edit-text-button ${cropping ? "active" : ""}`} onClick={() => editImage(element.id)}>{cropping ? "Done cropping" : "Crop edges"}</button>
             <label>Alt text<textarea value={element.alt ?? ""} onChange={(event) => updateContinuous({ alt: event.target.value })} onBlur={commit} /></label>
+          </>}
+          {element.type === "html" && <>
+            <label>HTML<textarea value={element.html} onChange={(event) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "html") target.html = event.target.value; })} onBlur={commit} /></label>
+            <p className="panel-help">The embed runs in a sandboxed frame. Script cannot reach the editor, the parent page, or the network.</p>
           </>}
           {element.type === "audio" && <>
             <div className="media-source-card"><span className={`storage-badge ${element.storage}`}>{element.storage}</span><code title={element.src}>{element.src}</code><div><button onClick={() => relinkMedia("audio", element.id)}>Choose linked file…</button>{element.storage === "linked" && <button onClick={() => useDeckStore.getState().postDeferred({ version: 2, type: "embedMedia", elementIds: [element.id] })}>Embed in .assets</button>}</div></div>
@@ -3011,6 +3030,8 @@ function LayoutFields({ deck, slide, mutate, setDesignTarget }: { deck: Deck; sl
 function handleHostMessage(message: HostToWebviewMessage, setDeck: (deck: Deck, revision: string, uri: string, linkedUri: string, history?: { canUndo?: boolean; canRedo?: boolean; edits?: HistoryEdit[]; external?: boolean; reloaded?: boolean }) => void, setInvalid: (message: string, gitConflict: boolean, uri: string, linkedUri: string) => void, handleEditResult: (message: Extract<HostToWebviewMessage, { type: "documentEditResult" }>) => void, handleHistoryResult: (message: Extract<HostToWebviewMessage, { type: "historyResult" }>) => void, setBibliography: (source: string) => void, setSelectionHighlight: (value: SelectionHighlight) => void) {
   if (message.type === "deck") setDeck(message.deck, message.revision, message.uri, message.linkedUri, { canUndo: message.canUndo, canRedo: message.canRedo, edits: message.edits, external: message.external, reloaded: message.reloaded });
   else if (message.type === "editorSettings") setSelectionHighlight(message.selectionHighlight);
+  else if (message.type === "htmlEmbedHost") setHtmlEmbedHost(message.origin, message.token);
+  else if (message.type === "htmlEmbedReady") ackHtmlEmbed(message.requestId);
   else if (message.type === "bibliography") setBibliography(message.source);
   else if (message.type === "invalidDeck") setInvalid(message.message, message.gitConflict, message.uri, message.linkedUri);
   else if (message.type === "documentEditResult") handleEditResult(message);

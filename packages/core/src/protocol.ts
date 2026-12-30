@@ -25,7 +25,9 @@ export type HostToWebviewMessage =
   | { version: 2; type: "assetsUpdated"; references: string[] }
   | { version: 2; type: "startCapture"; format: "pdf" | "png" }
   | { version: 2; type: "editorSettings"; selectionHighlight: SelectionHighlight }
-  | { version: 2; type: "versionDiffResult"; requestId: string; status: "same" | "different" | "untracked" | "unavailable"; committed?: string; current?: string; message?: string };
+  | { version: 2; type: "versionDiffResult"; requestId: string; status: "same" | "different" | "untracked" | "unavailable"; committed?: string; current?: string; message?: string }
+  | { version: 2; type: "htmlEmbedHost"; origin: string; token: string }
+  | { version: 2; type: "htmlEmbedReady"; requestId: string; key: string };
 
 export type LiveCollaborationStatus = "off" | "hosting" | "joined" | "reconnecting" | "ended";
 
@@ -70,4 +72,5 @@ export type WebviewToHostMessage =
   | { version: 2; type: "saveExport"; format: "pdf" | "png"; data: string }
   | { version: 2; type: "log"; level: "info" | "warn" | "error"; message: string }
   | { version: 2; type: "versionDiff"; requestId: string }
-  | { version: 2; type: "reloadDeck" };
+  | { version: 2; type: "reloadDeck" }
+  | { version: 2; type: "htmlEmbedContent"; requestId: string; key: string; html: string };

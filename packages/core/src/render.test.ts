@@ -117,6 +117,28 @@ describe("shared document rendering", () => {
     expect(html).toContain('<audio src="clip.mp3" autoplay muted loop controls>');
   });
 
+  it("renders a sandboxed html embed and holds slide advance while the pointer is inside", () => {
+    const deck = createDeck("HTML");
+    deck.slides[0]!.elements.push(elementSchema.parse({
+      id: "html-1",
+      morphKey: "html-morph",
+      type: "html",
+      html: "<button>Go</button>",
+      x: 96,
+      y: 140,
+      width: 960,
+      height: 540,
+      z: 1
+    }));
+    const html = renderDeckDocument(deck, undefined, { mode: "present" });
+    expect(html).toContain("slidepix-html");
+    expect(html).toContain('sandbox="allow-scripts allow-forms"');
+    expect(html).not.toContain("allow-same-origin");
+    expect(html).toContain("srcdoc=");
+    expect(html).toContain("window.slidepixHtmlHold");
+    expect(html).toContain("&lt;button&gt;Go&lt;/button&gt;");
+  });
+
   it("chains a slide after the previous one when advance is afterPrevious", () => {
     const deck = createDeck("Chain");
     deck.slides.push({ ...structuredClone(deck.slides[0]!), id: "slide-2", title: "Next", advance: "afterPrevious", advanceDelayMs: 250 });
