@@ -237,7 +237,7 @@ function StepCard({ step, flowLabel, element, selected, morphStateCount, showSta
       {step.countMode === "stages" && <NumberField label="Stage" value={(step.countStage ?? 0) + 1} min={1} onChange={(stage) => patch({ countStage: Math.max(0, Math.round(stage) - 1) }, true)} onCommit={commit} />}
       {step.countMode === "state" && <label>Morph to<select value={step.morphTo ?? 1} onChange={(event) => patch({ morphTo: Number(event.target.value) })}>{Array.from({ length: Math.max(1, morphStateCount) }, (_, index) => <option key={index} value={index}>{index + 1}</option>)}</select></label>}
       <label>Curve<select value={step.countCurve ?? "linear"} onChange={(event) => patch({ countCurve: event.target.value as NonNullable<AnimationStep["countCurve"]> })}><option value="linear">Linear</option><option value="ease-in">Slow then fast</option><option value="ease-out">Fast then slow</option></select></label>
-      <label>Motion<select value={step.countMotion ?? "pulse"} onChange={(event) => patch({ countMotion: event.target.value as NonNullable<AnimationStep["countMotion"]> })}><option value="none">None</option><option value="pulse">Grow then shrink</option><option value="slide">Slide digits</option></select></label>
+      <label>Motion<select value={step.countMotion ?? (element?.type === "counter" ? element.motion : "pulse")} onChange={(event) => patch({ countMotion: event.target.value as NonNullable<AnimationStep["countMotion"]> })}><option value="none">None</option><option value="pulse">Grow then shrink</option><option value="slide">Slide digits</option></select></label>
     </>}
     <div className="field-grid"><NumberField label="Delay ms" value={step.delayMs} min={0} max={60000} onChange={(delayMs) => patch({ delayMs }, true)} onCommit={commit} /><NumberField label="Duration ms" value={step.durationMs} min={0} max={60000} onChange={(durationMs) => patch({ durationMs }, true)} onCommit={commit} /></div>
     <button type="button" className="danger-quiet" onClick={remove}>Remove animation</button>
@@ -277,7 +277,7 @@ function readAddress(event: ReactDragEvent): AnimationAddress | null {
 }
 
 function defaultAnimation(element: SlideElement): AnimationStep {
-  if (element.type === "counter") return { id: crypto.randomUUID(), targetElementId: element.id, phase: "entrance", effect: "count", trigger: "onClick", countMode: "to", countTo: element.to, delayMs: 0, durationMs: 800, easing: "ease-out" };
+  if (element.type === "counter") return { id: crypto.randomUUID(), targetElementId: element.id, phase: "entrance", effect: "count", trigger: "onClick", countMode: "to", countTo: element.to, countMotion: element.motion, delayMs: 0, durationMs: 800, easing: "ease-out" };
   return { id: crypto.randomUUID(), targetElementId: element.id, phase: "entrance", effect: "fade", trigger: "onClick", delayMs: 0, durationMs: 500, easing: "ease-out" };
 }
 

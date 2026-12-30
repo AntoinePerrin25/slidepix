@@ -21,9 +21,10 @@ const counter = elementSchema.parse({
 describe("counter helpers", () => {
   it("formats prefix, suffix, and decimals", () => {
     expect(formatCounter(12.345, 1, "$", "%")).toBe("$12.3%");
-    expect(formatCounter(7, 0, "", "", "%3d")).toBe("  7");
-    expect(formatCounter(7, 0, "", "", "%03d")).toBe("007");
-    expect(formatCounter(1.2, 0, "", "", "%5.2f")).toBe(" 1.20");
+    expect(formatCounter(7, 0, "", "", 3, "right")).toBe("  7");
+    expect(formatCounter(7, 0, "", "", 3, "right", true)).toBe("007");
+    expect(formatCounter(7, 0, "", "", 3, "left")).toBe("7  ");
+    expect(formatCounter(7, 0, "", "", 3, "center")).toBe(" 7 ");
   });
 
   it("keeps a stable digit width from From and To", () => {

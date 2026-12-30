@@ -243,7 +243,7 @@ including thumbnails.
   chained after it. Drag a grip to reorder or move an element between groups.
   A graph above the cards shows each step's target, effect, trigger, delay,
   duration, and chaining for the current slide, including appear, appear with
-  animation, fade, fly, morph, and count. A new counter count goes to the counter `to`. A step count keeps later clicks on the slide until `to`. The graph puts repeated count clicks into one panel. Two counters that share those clicks stay nested until one of them finishes. Graph clicks, groups, and cards start collapsed. **Expand all**
+  animation, fade, fly, morph, and count. A new counter count goes to the counter `to`. A counter with no count animation still counts on click from `from` to `to` by `step`, or through `stages`. A step count keeps later clicks on the slide until `to`. The graph puts repeated count clicks into one panel. Two counters that share those clicks stay nested until one of them finishes. Graph clicks, groups, and cards start collapsed. **Expand all**
   and **Collapse all** open or close the graph and the cards together.
   Delay and duration preview while the field changes and commit once on release.
   Arrows move an element or a whole group. The left arrow on a group's first

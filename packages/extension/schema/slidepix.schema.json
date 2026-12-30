@@ -3020,11 +3020,24 @@
                       "type": "string",
                       "maxLength": 40
                     },
-                    "format": {
-                      "default": "",
+                    "padWidth": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 12
+                    },
+                    "padAlign": {
+                      "default": "right",
                       "type": "string",
-                      "maxLength": 16,
-                      "pattern": "^$|^%0?\\d{0,2}(?:\\.\\d)?[df]$"
+                      "enum": [
+                        "left",
+                        "center",
+                        "right"
+                      ]
+                    },
+                    "padZero": {
+                      "default": false,
+                      "type": "boolean"
                     },
                     "curve": {
                       "default": "linear",
@@ -3117,7 +3130,9 @@
                     "decimals",
                     "prefix",
                     "suffix",
-                    "format",
+                    "padWidth",
+                    "padAlign",
+                    "padZero",
                     "curve",
                     "motion",
                     "bindMorph",
@@ -5654,11 +5669,24 @@
                       "type": "string",
                       "maxLength": 40
                     },
-                    "format": {
-                      "default": "",
+                    "padWidth": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 12
+                    },
+                    "padAlign": {
+                      "default": "right",
                       "type": "string",
-                      "maxLength": 16,
-                      "pattern": "^$|^%0?\\d{0,2}(?:\\.\\d)?[df]$"
+                      "enum": [
+                        "left",
+                        "center",
+                        "right"
+                      ]
+                    },
+                    "padZero": {
+                      "default": false,
+                      "type": "boolean"
                     },
                     "curve": {
                       "default": "linear",
@@ -5751,7 +5779,9 @@
                     "decimals",
                     "prefix",
                     "suffix",
-                    "format",
+                    "padWidth",
+                    "padAlign",
+                    "padZero",
                     "curve",
                     "motion",
                     "bindMorph",
@@ -8653,11 +8683,24 @@
                       "type": "string",
                       "maxLength": 40
                     },
-                    "format": {
-                      "default": "",
+                    "padWidth": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 12
+                    },
+                    "padAlign": {
+                      "default": "right",
                       "type": "string",
-                      "maxLength": 16,
-                      "pattern": "^$|^%0?\\d{0,2}(?:\\.\\d)?[df]$"
+                      "enum": [
+                        "left",
+                        "center",
+                        "right"
+                      ]
+                    },
+                    "padZero": {
+                      "default": false,
+                      "type": "boolean"
                     },
                     "curve": {
                       "default": "linear",
@@ -8750,7 +8793,9 @@
                     "decimals",
                     "prefix",
                     "suffix",
-                    "format",
+                    "padWidth",
+                    "padAlign",
+                    "padZero",
                     "curve",
                     "motion",
                     "bindMorph",

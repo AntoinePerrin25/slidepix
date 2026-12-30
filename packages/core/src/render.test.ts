@@ -192,9 +192,13 @@ describe("shared document rendering", () => {
     expect(html).toContain("countUnfinished");
     expect(html).toContain("motion==='slide'?'slide'");
     expect(html).toContain("function paintGlyph");
+    expect(html).toContain("if(node.dataset.layout&&prev===next)return;");
+    expect(html).toContain("data-pad-align=");
     expect(html).toContain("slidepix-counter-affix");
     expect(html).toContain("position:absolute;left:0;right:0;top:0");
     expect(html).toContain("holds.filter(countUnfinished)");
+    expect(html).toContain("function playImplicit");
+    expect(html).toContain("implicitOpen()");
     expect(html).toContain("slidepix-counter-digit");
     expect(html).toContain(">4</span>");
     expect(html).toContain(">2</span>");

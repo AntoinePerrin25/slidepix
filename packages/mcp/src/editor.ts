@@ -67,7 +67,7 @@ const ELEMENT_PATCH: Record<SlideElement["type"], { scalars: readonly string[]; 
   component: { scalars: ["componentId"], nested: {} },
   chart: { scalars: ["chart", "categories", "series", "legend", "valueLabels"], nested: { dataLink: DATA_LINK_KEYS, sheet: SHEET_KEYS } },
   mermaid: { scalars: ["source", "background", "foreground", "accent"], nested: {} },
-  counter: { scalars: ["value", "from", "to", "step", "stages", "decimals", "prefix", "suffix", "format", "curve", "motion", "bindMorph"], nested: { style: ["fontFamily", "fontSize", "fontWeight", "color", "textAlign"] } }
+  counter: { scalars: ["value", "from", "to", "step", "stages", "decimals", "prefix", "suffix", "padWidth", "padAlign", "padZero", "curve", "motion", "bindMorph"], nested: { style: ["fontFamily", "fontSize", "fontWeight", "color", "textAlign"] } }
 };
 
 type Storage = "embedded" | "linked";
@@ -522,7 +522,9 @@ function elementInput(input: Record<string, unknown>, defaults: ElementDefaults)
       decimals: numberOr(input.decimals, 0),
       prefix: typeof input.prefix === "string" ? input.prefix : "",
       suffix: typeof input.suffix === "string" ? input.suffix : "",
-      format: typeof input.format === "string" ? input.format : "",
+      padWidth: numberOr(input.padWidth, 0),
+      padAlign: input.padAlign === "left" || input.padAlign === "center" || input.padAlign === "right" ? input.padAlign : "right",
+      padZero: input.padZero === true,
       curve: input.curve ?? "linear",
       motion: input.motion ?? "pulse",
       bindMorph: input.bindMorph === true,

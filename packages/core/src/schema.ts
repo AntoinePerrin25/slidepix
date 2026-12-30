@@ -290,7 +290,9 @@ export const counterElementSchema = baseElementSchema.extend({
   decimals: z.number().int().min(0).max(6).default(0),
   prefix: z.string().max(40).default(""),
   suffix: z.string().max(40).default(""),
-  format: z.string().max(16).regex(/^$|^%0?\d{0,2}(?:\.\d)?[df]$/).default(""),
+  padWidth: z.number().int().min(0).max(12).default(0),
+  padAlign: z.enum(["left", "center", "right"]).default("right"),
+  padZero: z.boolean().default(false),
   curve: z.enum(["linear", "ease-in", "ease-out"]).default("linear"),
   motion: z.enum(["none", "pulse", "slide"]).default("pulse"),
   bindMorph: z.boolean().default(false),
@@ -647,6 +649,63 @@ export type ParseDeckResult =
   | { ok: true; deck: Deck }
   | { ok: false; message: string; issues?: z.core.$ZodIssue[] };
 
+function migrateCounterFormat(value: unknown): unknown {
+  if (!value || typeof value !== "object") return value;
+  const raw = { ...(value as Record<string, unknown>) };
+  if (raw.type !== "counter") return raw;
+  const format = typeof raw.format === "string" ? raw.format.trim() : "";
+  const match = /^%(0)?(\d{1,2})?(?:\.(\d))?[df]$/.exec(format);
+  if (match) {
+    if (raw.padWidth == null && match[2]) raw.padWidth = Number(match[2]);
+    if (raw.padZero == null) raw.padZero = Boolean(match[1]);
+    if (raw.padAlign == null) raw.padAlign = "right";
+    if (raw.decimals == null && match[3] != null) raw.decimals = Number(match[3]);
+  }
+  delete raw.format;
+  return raw;
+}
+
+function migrateCountMotion(timeline: unknown, elements: unknown): unknown {
+  if (!Array.isArray(timeline) || !Array.isArray(elements)) return timeline;
+  const motions = new Map<string, unknown>();
+  for (const element of elements) {
+    if (!element || typeof element !== "object") continue;
+    const raw = element as { id?: unknown; type?: unknown; motion?: unknown };
+    if (raw.type === "counter" && typeof raw.id === "string") motions.set(raw.id, raw.motion);
+  }
+  return timeline.map((step) => {
+    if (!step || typeof step !== "object") return step;
+    const raw = step as { effect?: unknown; countMotion?: unknown; targetElementId?: unknown };
+    if (raw.effect !== "count" || raw.countMotion !== "pulse" || typeof raw.targetElementId !== "string") return step;
+    const motion = motions.get(raw.targetElementId);
+    if (motion === "slide" || motion === "none") return { ...raw, countMotion: motion };
+    return step;
+  });
+}
+
+function migrateDeckCounters(value: unknown): unknown {
+  if (!value || typeof value !== "object") return value;
+  const deck = value as { slides?: unknown; layouts?: unknown; components?: unknown };
+  const migrateElements = (elements: unknown) => Array.isArray(elements) ? elements.map(migrateCounterFormat) : elements;
+  if (Array.isArray(deck.slides)) {
+    deck.slides = deck.slides.map((slide) => {
+      if (!slide || typeof slide !== "object") return slide;
+      const raw = slide as { elements?: unknown; timeline?: unknown };
+      const elements = migrateElements(raw.elements);
+      return { ...raw, elements, timeline: migrateCountMotion(raw.timeline, elements) };
+    });
+  }
+  for (const key of ["layouts", "components"] as const) {
+    const collection = deck[key];
+    if (!collection || typeof collection !== "object") continue;
+    deck[key] = Object.fromEntries(Object.entries(collection as Record<string, unknown>).map(([id, item]) => [
+      id,
+      item && typeof item === "object" ? { ...item, elements: migrateElements((item as { elements?: unknown }).elements) } : item
+    ]));
+  }
+  return deck;
+}
+
 export function parseDeckText(text: string): ParseDeckResult {
   let value: unknown;
   try {
@@ -662,7 +721,7 @@ export function parseDeckText(text: string): ParseDeckResult {
     }
   }
 
-  const parsed = deckSchema.safeParse(value);
+  const parsed = deckSchema.safeParse(migrateDeckCounters(value));
   if (!parsed.success) {
     return {
       ok: false,

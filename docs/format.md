@@ -175,14 +175,19 @@ override the deck theme for that diagram. The shared renderer draws that source
 as SVG, including indented diagrams such as mindmap. Invalid
 source stays in the deck and the element shows the parse error.
 A `counter` stores `value`, `from`, `to`, `step`, optional `stages`, `decimals`,
-`prefix`, `suffix`, `format`, `curve`, `motion`, `bindMorph`, and text style. `from` is
+`prefix`, `suffix`, `padWidth`, `padAlign`, `padZero`, `curve`, `motion`, `bindMorph`, and text style. `from` is
 the presentation start, `to` is the end of a step count, and `step` is the
-increment. `format` accepts a C-style width such as `%3d`, `%03d`, or `%5.2f`.
-An empty format still reserves the digit width of `from`, `to`, `value`, and
-`stages`, so prefix, suffix, and digits keep the same place while the value
-changes. Presentation shows `value` unless a count animation targets that
-counter, in which case it starts at `from` and stays visible. A step or stages
-count keeps the following clicks on the slide until that end value.
+increment. `padWidth` is the digit character count; `0` uses the width of
+`from`, `to`, `value`, and `stages`. `padAlign` is `left`, `center`, or `right`.
+`padZero` fills a right-aligned width with zeros. Prefix, suffix, and digits
+keep the same place while the value changes. A legacy `format` such as `%3d`
+or `%03d` is migrated on parse. A count step that still stores the default
+`countMotion: "pulse"` takes the counter `slide` or `none` motion. Presentation
+starts a counter at `from` unless `bindMorph` reads a morph pose. Without a
+count animation, each click adds `step` until `to`, or advances `stages` when
+that list is set. A count animation does the same with its own Count mode.
+A step or stages count keeps the following clicks on the slide until that end
+value.
 An `html` element stores inline `html` (at most 200000 characters). The shared
 renderer paints it in a sandboxed iframe with `allow-scripts allow-forms` and
 without `allow-same-origin`. A lone YouTube iframe is rendered as a cross-origin

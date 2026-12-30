@@ -218,7 +218,7 @@ describe("deck schema", () => {
     expect(parsed.deck.slides[0]!.morphStates[0]!.poses["audio-1"]?.audioPlay).toBe(true);
   });
 
-  it("round trips a counter format and rejects an unknown format", () => {
+  it("migrates a legacy counter format onto pad width and alignment", () => {
     const deck = createDeck();
     const raw = JSON.parse(serializeDeck(deck));
     raw.slides[0].elements.push({
@@ -236,9 +236,39 @@ describe("deck schema", () => {
     const parsed = parseDeckText(JSON.stringify(raw));
     expect(parsed.ok, parsed.ok ? "" : parsed.message).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.deck.slides[0]!.elements.at(-1)).toMatchObject({ type: "counter", format: "%03d", prefix: "", suffix: "" });
-    raw.slides[0].elements.at(-1).format = "width-3";
-    expect(parseDeckText(JSON.stringify(raw)).ok).toBe(false);
+    expect(parsed.deck.slides[0]!.elements.at(-1)).toMatchObject({ type: "counter", padWidth: 3, padAlign: "right", padZero: true, prefix: "", suffix: "" });
+  });
+
+  it("copies a slide counter motion onto a default pulse count step", () => {
+    const deck = createDeck();
+    const raw = JSON.parse(serializeDeck(deck));
+    raw.slides[0].elements.push({
+      id: "counter-1",
+      morphKey: "counter-morph",
+      type: "counter",
+      x: 96,
+      y: 140,
+      width: 480,
+      height: 160,
+      z: 1,
+      motion: "slide",
+      style: {}
+    });
+    raw.slides[0].timeline.push({
+      id: "count-1",
+      targetElementId: "counter-1",
+      phase: "entrance",
+      effect: "count",
+      trigger: "onClick",
+      countMotion: "pulse",
+      delayMs: 0,
+      durationMs: 250,
+      easing: "ease-out"
+    });
+    const parsed = parseDeckText(JSON.stringify(raw));
+    expect(parsed.ok, parsed.ok ? "" : parsed.message).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.deck.slides[0]!.timeline.at(-1)).toMatchObject({ effect: "count", countMotion: "slide" });
   });
 
   it("round trips an html embed", () => {

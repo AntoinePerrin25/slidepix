@@ -504,7 +504,9 @@ export default function App() {
       decimals: 0,
       prefix: "",
       suffix: "",
-      format: "",
+      padWidth: 0,
+      padAlign: "right",
+      padZero: false,
       curve: "linear",
       motion: "pulse",
       bindMorph: false,
@@ -2155,7 +2157,9 @@ function Inspector({ collapsed, onToggleCollapse, tab, setTab, deck, slide, elem
             <NumberField label="Decimals" value={element.decimals} min={0} max={6} onChange={(decimals) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.decimals = Math.max(0, Math.min(6, Math.round(decimals))); })} onCommit={commit} />
             <label>Prefix<input value={element.prefix} onChange={(event) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.prefix = event.target.value; })} onBlur={commit} /></label>
             <label>Suffix<input value={element.suffix} onChange={(event) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.suffix = event.target.value; })} onBlur={commit} /></label>
-            <label>Format<input value={element.format} placeholder="%3d or %03d" onChange={(event) => preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.format = event.target.value; })} onBlur={() => { if (element.format && !/^%0?\d{0,2}(?:\.\d)?[df]$/.test(element.format)) preview((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.format = ""; }); commit(); }} /></label>
+            <span className="inspector-control-label">Digit alignment</span><AlignmentButtons label="Digit alignment" value={element.padAlign} values={["left", "center", "right"]} onChange={(value) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.padAlign = value as "left" | "center" | "right"; })} />
+            <NumberField label="Characters" value={element.padWidth} min={0} max={12} onChange={(padWidth) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.padWidth = Math.max(0, Math.min(12, Math.round(padWidth))); })} onCommit={commit} />
+            <CheckboxField label="Zero pad" checked={element.padZero} onChange={(padZero) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.padZero = padZero; })} />
             <label>Curve<select value={element.curve} onChange={(event) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.curve = event.target.value as typeof element.curve; })}><option value="linear">Linear</option><option value="ease-in">Slow then fast</option><option value="ease-out">Fast then slow</option></select></label>
             <label>Motion<select value={element.motion} onChange={(event) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.motion = event.target.value as typeof element.motion; })}><option value="none">None</option><option value="pulse">Grow then shrink</option><option value="slide">Slide digits</option></select></label>
             <CheckboxField label="Bind to morph states" checked={element.bindMorph} onChange={(bindMorph) => mutate((draft) => { const target = findElement(draft, slide.id, element.id); if (target?.type === "counter") target.bindMorph = bindMorph; })} />
